@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Program\PairingStatus;
 use App\Program\RegistrationRefusedException;
+use App\Program\RoleGroup;
 use App\Program\SessionExpiredException;
 use App\Program\LocalProgramProvider;
 use App\Program\Section;
@@ -227,6 +228,32 @@ final class LocalProgramProviderTest extends TestCase
         self::assertSame(1, $participant->id);
         self::assertNull($participant->nickname);
         self::assertSame([], $participant->programmes);
+    }
+
+    private function roles(): LocalProgramProvider
+    {
+        return new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stateDir);
+    }
+
+    public function testRolesComeFromRolesJson(): void
+    {
+        self::assertEquals([new RoleGroup('ist', [1, 2]), new RoleGroup('tl', [3])], $this->roles()->getRoles());
+    }
+
+    public function testNoRolesFileIsNoRoles(): void
+    {
+        $provider = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/programs/fixtures', $this->stateDir);
+
+        self::assertSame([], $provider->getRoles());
+        self::assertNull($provider->getParticipant(self::pair($provider))->role);
+    }
+
+    public function testTheParticipantsRoleIsTheRoleListingIt(): void
+    {
+        $provider = $this->roles();
+
+        self::assertSame('tl', $provider->getParticipant('stub-3-0000000000000000')->role);
+        self::assertSame('ist', $provider->getParticipant('stub-1-0000000000000000')->role);
     }
 
     public function testTheParticipantHasTheirProgrammesAndNickname(): void

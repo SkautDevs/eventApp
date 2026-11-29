@@ -8,7 +8,8 @@ use App\Storage\Row;
 
 /**
  * One row of the `messages` log as MessageRepository reads it: what an organiser sent, to
- * whom (`programmeId`, null for everyone, under `targetLabel`), the counts its send came to
+ * whom (`programmeId` for one programme, `role` — a kissj role code — for one role, both
+ * null for everyone; under `targetLabel`, the label at send time), the counts its send came to
  * — all four null while the send runs, and for good when it died — and the last hide or
  * show (`toggledAt`, `toggledBy`). `sentAt` and `toggledAt` stay the stored local-time
  * strings (`Y-m-d H:i:s`): the admin page formats them with Twig's `date` filter and
@@ -21,6 +22,7 @@ final readonly class Message
         public string $event,
         public string $sentAt,
         public ?int $programmeId,
+        public ?string $role,
         public string $targetLabel,
         public string $title,
         public string $body,
@@ -46,6 +48,7 @@ final readonly class Message
             event: Row::string($row, 'event'),
             sentAt: Row::string($row, 'sent_at'),
             programmeId: Row::nullableInt($row, 'programme_id'),
+            role: Row::nullableString($row, 'role'),
             targetLabel: Row::string($row, 'target_label'),
             title: Row::string($row, 'title'),
             body: Row::string($row, 'body'),

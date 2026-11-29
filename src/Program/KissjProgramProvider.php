@@ -13,9 +13,9 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Talks to kissj's programme and device API, as kissj's API contract 4.0 describes it: the
- * list (with its places), the device pairing, the participant behind a device session, the
- * write endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
+ * Talks to kissj's programme and device API, as kissj's API contract 4.1 describes it: the
+ * list (with its places), the device pairing, the participant behind a device session (with
+ * their role), the event's roles, the write endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
  * register() and unregister(), its `enrolment` window the RegistrationWindow, its
  * `isAutoenrolled` a programme's `preregistered`, and its refusals `alreadyEnrolled` and
  * `notEnrolled` are `alreadyRegistered` and `notRegistered` (REFUSALS). Everything that
@@ -115,9 +115,19 @@ final class KissjProgramProvider implements ProgramProviderInterface
         if ($nickname !== null && !is_string($nickname)) {
             throw new ProgramDataException(sprintf('kissj sent a nickname that is not a string for %s', $where));
         }
+        // contract 4.1: a 4.0 kissj sends no `role`, which is no role, as null and "" are
+        $role = $participant['role'] ?? null;
+        if ($role !== null && !is_string($role)) {
+            throw new ProgramDataException(sprintf('kissj sent a role that is not a string for %s', $where));
+        }
 
         // an empty nickname is no nickname: the generic heading, not a blank one
-        return new Participant($id, $nickname === '' ? null : $nickname, $this->programmes($data, $where));
+        return new Participant(
+            $id,
+            $nickname === '' ? null : $nickname,
+            $this->programmes($data, $where),
+            $role === '' ? null : $role,
+        );
     }
 
     public function getParticipantIdsForProgramme(int $programmeId): array
@@ -142,6 +152,50 @@ final class KissjProgramProvider implements ProgramProviderInterface
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * Contract 4.1's role list, validated as a whole: one malformed row fails the answer,
+     * as getParticipantIdsForProgramme() does for one bad id. A participant listed twice in
+     * a role is there once. A 4.0 kissj answers 404, a KissjTransferException.
+     */
+    public function getRoles(): array
+    {
+        $where = 'the roles endpoint';
+        $rows = $this->request(
+            'GET',
+            'v3/participant/roles',
+            [],
+            null,
+            'kissj.roles',
+            'GET v3/participant/roles',
+            $where,
+        )['roles'] ?? null;
+        if (!is_array($rows) || !array_is_list($rows)) {
+            throw new ProgramDataException(sprintf('kissj sent no list of roles for %s', $where));
+        }
+        $groups = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                throw new ProgramDataException(sprintf('kissj sent a role entry that is not an object for %s', $where));
+            }
+            $role = $row['role'] ?? null;
+            if (!is_string($role) || $role === '') {
+                throw new ProgramDataException(sprintf('kissj sent a role entry without a role code for %s', $where));
+            }
+            $ids = $row['participantIds'] ?? null;
+            if (!is_array($ids) || !array_is_list($ids)) {
+                throw new ProgramDataException(sprintf('kissj sent a role entry without a list of participantIds for %s', $where));
+            }
+            foreach ($ids as $id) {
+                if (!is_int($id)) {
+                    throw new ProgramDataException(sprintf('kissj sent a participant id that is not an integer for %s', $where));
+                }
+            }
+            $groups[] = new RoleGroup($role, array_values(array_unique($ids)));
+        }
+
+        return $groups;
     }
 
     public function startPairing(string $deviceId): Pairing
@@ -444,7 +498,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * Maps one kissj programme onto a Programme — see kissj's API contract 4.0. The 3.0
+     * Maps one kissj programme onto a Programme — see kissj's API contract 4.1. The 3.0
      * fields are strict; `placeId` (a positive integer, else none) and `images` (malformed
      * elements and photos off the provider's origin left out) are lenient.
      * Fields the contract does not map (`targetRoles`, whatever comes later) are ignored.

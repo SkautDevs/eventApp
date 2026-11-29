@@ -9,6 +9,7 @@ use App\Program\KissjTransferException;
 use App\Program\PairingStatus;
 use App\Program\ProgramDataException;
 use App\Program\RegistrationRefusedException;
+use App\Program\RoleGroup;
 use App\Program\Section;
 use App\Program\SessionExpiredException;
 use GuzzleHttp\Client;
@@ -21,6 +22,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 
@@ -508,6 +510,90 @@ final class KissjProgramProviderTest extends TestCase
             } catch (KissjTransferException $e) {
                 self::assertStringContainsString('on the programme participants endpoint', $e->getMessage());
             }
+        }
+    }
+
+    public function testRolesAreReadFromTheRolesEndpoint(): void
+    {
+        $roles = $this->answering(self::json(['roles' => [
+            ['role' => 'tl', 'participantIds' => [5, 12]],
+            ['role' => 'ist', 'participantIds' => [3, 9, 9]],
+        ]]))->getRoles();
+
+        $request = $this->lastRequest();
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/v3/participant/roles', $request->getUri()->getPath());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertEquals([new RoleGroup('tl', [5, 12]), new RoleGroup('ist', [3, 9])], $roles);
+        self::assertSame([3, 9], $roles[1]->participantIds, 'duplicates dropped, a list again');
+    }
+
+    public function testAnEmptyRoleListIsNoRoles(): void
+    {
+        self::assertSame([], $this->answering(self::json(['roles' => []]))->getRoles());
+    }
+
+    /** @return iterable<string, array{array<mixed>}> */
+    public static function malformedRoles(): iterable
+    {
+        yield 'no roles key' => [['groups' => [['role' => 'sentinelrole', 'participantIds' => [98765]]]]];
+        yield 'roles an object' => [['roles' => ['sentinelrole' => [98765]]]];
+        yield 'a row that is not an object' => [['roles' => ['sentinelrole']]];
+        yield 'a row without a role' => [['roles' => [['participantIds' => [98765]]]]];
+        yield 'an empty role' => [['roles' => [['role' => '', 'participantIds' => [98765]]]]];
+        yield 'a role that is a number' => [['roles' => [['role' => 98765, 'participantIds' => [1]]]]];
+        yield 'participantIds missing' => [['roles' => [['role' => 'sentinelrole']]]];
+        yield 'participantIds not a list' => [['roles' => [['role' => 'sentinelrole', 'participantIds' => ['a' => 98765]]]]];
+        yield 'participantIds a number' => [['roles' => [['role' => 'sentinelrole', 'participantIds' => 98765]]]];
+        yield 'an id that is a string' => [['roles' => [['role' => 'sentinelrole', 'participantIds' => ['98765']]]]];
+        yield 'an id that is a float' => [['roles' => [['role' => 'sentinelrole', 'participantIds' => [98765.5]]]]];
+    }
+
+    /** @param array<mixed> $body */
+    #[DataProvider('malformedRoles')]
+    public function testMalformedRolesAreADataError(array $body): void
+    {
+        try {
+            $this->answering(self::json($body))->getRoles();
+            self::fail('no provider error');
+        } catch (ProgramDataException $e) {
+            self::assertStringContainsString('the roles endpoint', $e->getMessage());
+            self::assertStringNotContainsString('sentinelrole', $e->getMessage());
+            self::assertStringNotContainsString('98765', $e->getMessage());
+        }
+    }
+
+    /** A kissj without contract 4.1 has no roles endpoint: that is an outage like any other. */
+    public function testA404OnTheRolesEndpointIsUnavailable(): void
+    {
+        try {
+            $this->answering(new Response(404))->getRoles();
+            self::fail('a 404 did not fail');
+        } catch (ProgramUnavailableException $e) {
+            self::assertInstanceOf(KissjTransferException::class, $e);
+            self::assertSame('kissj answered HTTP 404 on the roles endpoint', $e->getMessage());
+        }
+    }
+
+    public function testTheParticipantCarriesItsRole(): void
+    {
+        $participant = $this->answering(self::session(['id' => 7, 'nickname' => 'Vlk', 'role' => 'ist']))->getParticipant(self::TOKEN);
+
+        self::assertSame('ist', $participant->role);
+    }
+
+    /** A 4.0 kissj sends no `role`: no role, as `null` and `""` are. */
+    public function testAParticipantWithoutARoleKeyHasNoRole(): void
+    {
+        foreach ([['id' => 7], ['id' => 7, 'role' => null], ['id' => 7, 'role' => '']] as $record) {
+            self::assertNull($this->answering(self::session($record))->getParticipant(self::TOKEN)->role);
+        }
+
+        try {
+            $this->answering(self::session(['id' => 7, 'role' => 98765]))->getParticipant(self::TOKEN);
+            self::fail('a role that is a number was accepted');
+        } catch (ProgramDataException $e) {
+            self::assertStringNotContainsString('98765', $e->getMessage());
         }
     }
 

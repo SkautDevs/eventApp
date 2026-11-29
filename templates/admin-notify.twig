@@ -4,11 +4,11 @@
 
 {% block content %}
 	{% if inbox %}
-		<p><a href="#inbox">Zprávy od účastníků ({{ inbox.countLabel }})</a></p>
+		<p><a href="{{ pageAddress }}#inbox">Zprávy od účastníků ({{ inbox.countLabel }})</a></p>
 	{% endif %}
 
 	{% if result %}
-		<p><strong>Odesláno: {{ result.sent }}</strong>, odstraněno neplatných odběrů: {{ result.removed }}{% if result.failed > 0 %}, nedoručeno: {{ result.failed }}{% endif %}{% if result.unreached is not null %}, přihlášených bez notifikací: {{ result.unreached }}{% endif %}</p>
+		<p><strong>Odesláno: {{ result.sent }}</strong>, odstraněno neplatných odběrů: {{ result.removed }}{% if result.failed > 0 %}, nedoručeno: {{ result.failed }}{% endif %}{% if result.unreached is not null %}, adresátů bez notifikací: {{ result.unreached }}{% endif %}</p>
 	{% endif %}
 
 	{% if notice %}
@@ -22,9 +22,27 @@
 	<form method="post" action="{{ url_for('admin-notify') }}" class="stacked-form" id="notify-form">
 		<input type="hidden" name="csrf" value="{{ csrf }}">
 		<input type="hidden" name="nonce" value="{{ nonce }}">
+		<table class="notify-reach">
+			<caption>Dosah</caption>
+			<thead>
+				<tr><td></td><th scope="col">Účastníků</th><th scope="col">S notifikacemi</th></tr>
+			</thead>
+			<tbody>
+				{% for row in reach %}
+					<tr><th scope="row">{{ row.label }}</th><td>{{ row.participants ?? '–' }}</td><td>{{ row.subscribed }}{% if row.unpaired > 0 %} + {{ row.unpaired }} nepřihlášených{% endif %}</td></tr>
+				{% endfor %}
+			</tbody>
+		</table>
 		<label for="target">Komu</label>
 		<select id="target" name="target">
-			<option value="">Všem odběratelům</option>
+			<option value="">Všem</option>
+			{% if roles is not empty %}
+				<optgroup label="Role">
+					{% for option in roles %}
+						<option value="{{ option.value }}"{% if values.target == option.value %} selected{% endif %}>{{ option.label }}</option>
+					{% endfor %}
+				</optgroup>
+			{% endif %}
 			{% for group in groups %}
 				<optgroup label="{{ group.start|dateToCzechDayName }} {{ group.label }}">
 					{% for option in group.options %}
@@ -40,7 +58,7 @@
 		<input type="text" id="title" name="title" maxlength="60" required value="{{ values.title }}">
 		<label for="body">Zpráva</label>
 		<textarea id="body" name="body" rows="3" maxlength="500" required>{{ values.body }}</textarea>
-		<label for="signature">Podpis</label>
+		<label for="signature">Podpis – účastníkům se nezobrazuje</label>
 		<input type="text" id="signature" name="signature" maxlength="40" required value="{{ values.signature }}">
 		<button type="submit" class="btn btn-primary">Odeslat</button>
 	</form>
@@ -52,11 +70,11 @@
 	<h2>Odeslané zprávy</h2>
 	{% for entry in log %}
 		<article class="notify-log-entry">
-			<p><strong>{{ entry.sentAt|date('j. n. Y H:i') }}</strong> · {{ entry.targetLabel }}</p>
+			<p><strong>{{ entry.sentAt|date('j. n. Y H:i') }}</strong> · {% if entry.role is not null %}Role: {% endif %}{{ entry.targetLabel }}</p>
 			<h3>{{ entry.title }}</h3>
 			<p class="notify-log-body">{{ entry.body }}</p>
 			<p>Podpis: {{ entry.signature }}</p>
-			<p>Odesláno: {{ entry.sent ?? '–' }}, odstraněno neplatných odběrů: {{ entry.removed ?? '–' }}{% if entry.failed > 0 %}, nedoručeno: {{ entry.failed }}{% endif %}{% if entry.unreached is not null %}, přihlášených bez notifikací: {{ entry.unreached }}{% endif %}</p>
+			<p>Odesláno: {{ entry.sent ?? '–' }}, odstraněno neplatných odběrů: {{ entry.removed ?? '–' }}{% if entry.failed > 0 %}, nedoručeno: {{ entry.failed }}{% endif %}{% if entry.unreached is not null %}, adresátů bez notifikací: {{ entry.unreached }}{% endif %}</p>
 			{% if entry.toggledAt %}
 				<p>{{ entry.hidden ? 'Skryto z Informací' : 'Znovu zobrazeno' }} ({{ entry.toggledBy }}, {{ entry.toggledAt|date('j. n. Y H:i') }})</p>
 			{% endif %}

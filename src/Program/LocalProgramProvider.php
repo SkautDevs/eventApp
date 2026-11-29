@@ -19,6 +19,10 @@ use Psr\Clock\ClockInterface;
  *   participants.json an id to a nickname (no file: no nicknames). Every event's fixture
  *   participant is id 1, and an event without registered.json has participant 1 with
  *   nothing registered.
+ * - roles.json maps a role code to its participant ids (`{"ist": [1, 2], "tl": [3]}`, no
+ *   file: no roles), as kissj's roles endpoint lists them (contract 4.1); a participant's
+ *   role is the first role listing them. A row that is not a code with a list of integers
+ *   is left out.
  * - A pairing is approved on the first poll, with a fresh token each time:
  *   `stub-<participant id>-<16 hex>`. The token is all the stub needs to know who asks.
  * - Registrations made in the app and revoked tokens are kept in
@@ -97,6 +101,14 @@ final class LocalProgramProvider implements ProgramProviderInterface
         $nickname = $this->readJson('participants.json')[(string) $id] ?? null;
         $ids = $this->registrations($this->readState())[$id] ?? [];
 
+        $role = null;
+        foreach ($this->getRoles() as $group) {
+            if (in_array($id, $group->participantIds, true)) {
+                $role = $group->role;
+                break;
+            }
+        }
+
         return new Participant(
             $id,
             is_string($nickname) ? $nickname : null,
@@ -104,6 +116,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
                 $this->getPrograms(),
                 static fn(Programme $program): bool => in_array($program->id, $ids, true),
             )),
+            $role,
         );
     }
 
@@ -117,6 +130,28 @@ final class LocalProgramProvider implements ProgramProviderInterface
         }
 
         return $ids;
+    }
+
+    /** roles.json in its order; a participant listed twice in a role is there once. */
+    public function getRoles(): array
+    {
+        $file = $this->readJson('roles.json');
+        // a JSON array instead of an object names no role codes at all
+        if (array_is_list($file)) {
+            return [];
+        }
+        $groups = [];
+        foreach ($file as $role => $ids) {
+            // a code that looks like a number is an integer key once decoded: still a code
+            $role = (string) $role;
+            if ($role === '' || !is_array($ids) || !array_is_list($ids) || !array_all($ids, static fn(mixed $id): bool => is_int($id))) {
+                continue;
+            }
+            /** @var list<int> $ids */
+            $groups[] = new RoleGroup($role, array_values(array_unique($ids)));
+        }
+
+        return $groups;
     }
 
     public function startPairing(string $deviceId): Pairing

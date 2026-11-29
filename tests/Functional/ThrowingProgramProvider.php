@@ -12,7 +12,7 @@ use App\Program\RegistrationWindow;
 
 /**
  * Test program provider that fails where it is told to: the list, every participant read
- * or only the second and later ones, the participants of a programme. It answers no
+ * or only the second and later ones, the participants of a programme, the roles. It answers no
  * pairing and no write: a test of those brings a provider of its own.
  */
 final class ThrowingProgramProvider implements ProgramProviderInterface
@@ -24,6 +24,7 @@ final class ThrowingProgramProvider implements ProgramProviderInterface
         private readonly ?\Throwable $identityExceptionAfterFirstCall = null,
         private readonly ?\Throwable $identityException = null,
         private readonly ?\Throwable $participantIdsException = null,
+        private readonly ?\Throwable $rolesException = null,
     ) {}
 
     public function getPrograms(): array
@@ -81,6 +82,15 @@ final class ThrowingProgramProvider implements ProgramProviderInterface
     {
         if ($this->participantIdsException !== null) {
             throw $this->participantIdsException;
+        }
+
+        return [];
+    }
+
+    public function getRoles(): array
+    {
+        if ($this->rolesException !== null) {
+            throw $this->rolesException;
         }
 
         return [];

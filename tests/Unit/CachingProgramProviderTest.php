@@ -17,6 +17,7 @@ use App\Program\Programme;
 use App\Program\ProgramProviderInterface;
 use App\Program\RegistrationRefusedException;
 use App\Program\RegistrationWindow;
+use App\Program\RoleGroup;
 use App\Program\Section;
 use App\Program\SessionExpiredException;
 use App\Program\ProgramUnavailableException;
@@ -267,6 +268,137 @@ final class CachingProgramProviderTest extends TestCase
         self::assertSame([], glob($this->dir . '/*') ?: []);
     }
 
+    public function testRolesAreNeverCached(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->roles = [new RoleGroup('ist', [1, 2])];
+        $provider = $this->provider($inner);
+
+        self::assertEquals([new RoleGroup('ist', [1, 2])], $provider->getRoles());
+        self::assertEquals([new RoleGroup('ist', [1, 2])], $provider->getRoles());
+
+        self::assertSame(2, $inner->rolesCalls);
+        self::assertSame([], glob($this->dir . '/*') ?: []);
+    }
+
+    public function testRolesAreNotAskedForWhileTheBreakerIsOpen(): void
+    {
+        $this->seed(CachingProgramProvider::DOWN_KEY, null, CachingProgramProvider::BREAKER_SECONDS - 1);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->roles = [new RoleGroup('ist', [1, 2])];
+        $provider = $this->provider($inner);
+
+        try {
+            $provider->getRoles();
+            self::fail('an open breaker answers the roles with an outage');
+        } catch (ProgramUnavailableException) {
+        }
+        self::assertSame(0, $inner->rolesCalls, 'kissj is not asked');
+
+        // once the breaker has closed, kissj is asked again
+        $this->setNow($this->now->modify(sprintf('+%d seconds', 2)));
+        self::assertEquals([new RoleGroup('ist', [1, 2])], $provider->getRoles());
+        self::assertSame(1, $inner->rolesCalls);
+    }
+
+    public function testRolesAreNotAskedForAfterAFailureInTheSameRequest(): void
+    {
+        // a cache that cannot be written keeps no breaker: only the request's own failure remembers the outage
+        $blocker = (string) tempnam(sys_get_temp_dir(), 'cache-blocker');
+        try {
+            $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+            $inner->failure = self::down();
+            $inner->roles = [new RoleGroup('ist', [1, 2])];
+            $freshness = new Freshness(new FixedClock($this->now));
+            $provider = $this->provider($inner, $freshness, cache: new FileCache($blocker . '/cache', $this->clock));
+
+            try {
+                $provider->getPrograms();
+                self::fail('the list is down and nothing is cached');
+            } catch (ProgramUnavailableException) {
+            }
+            try {
+                $provider->getRoles();
+                self::fail('the request already failed');
+            } catch (ProgramUnavailableException) {
+            }
+            self::assertSame(0, $inner->rolesCalls, 'kissj is not asked again in this request');
+
+            // the next request asks
+            $freshness->reset($this->now);
+            self::assertEquals([new RoleGroup('ist', [1, 2])], $provider->getRoles());
+            self::assertSame(1, $inner->rolesCalls);
+        } finally {
+            unlink($blocker);
+        }
+    }
+
+    /** A kissj before contract 4.1 answers the roles with a 404: that must not mark kissj down for the readers. */
+    public function testARolesFailureOpensNoBreakerAndIsNotRemembered(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->rolesFailure = self::down();
+        $provider = $this->provider($inner);
+
+        foreach ([1, 2] as $call) {
+            try {
+                $provider->getRoles();
+                self::fail('the failure passes through');
+            } catch (ProgramUnavailableException $e) {
+                self::assertSame($inner->rolesFailure, $e);
+            }
+            self::assertSame($call, $inner->rolesCalls, 'asked each call');
+        }
+        self::assertNull($this->cache()->get(CachingProgramProvider::DOWN_KEY), 'no breaker');
+        self::assertSame(self::PROGRAMMES, self::rows($provider->getPrograms()), 'the list is still asked for');
+    }
+
+    public function testTheParticipantsRoleIsCached(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->role = 'ist';
+
+        self::assertSame('ist', $this->provider($inner)->getParticipant(self::TOKEN)->role);
+        // the next request: a fresh entry, served without asking
+        self::assertSame('ist', $this->provider($inner)->getParticipant(self::TOKEN)->role);
+
+        self::assertSame(1, $inner->identityCalls);
+        self::assertSame('ist', $this->cache()->get(CachingProgramProvider::sessionKey(self::TOKEN))->data['role']);
+    }
+
+    /** The previous release wrote the session entry without `role`: it reads as no role, fresh or stale. */
+    public function testAnEntryWithoutARoleIsStillUsable(): void
+    {
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        $this->seed($key, self::sessionEntry(self::OLD_PROGRAMMES), 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->role = 'ist';
+
+        $fresh = $this->provider($inner)->getParticipant(self::TOKEN);
+        self::assertNull($fresh->role);
+        self::assertSame(self::OLD_PROGRAMMES, self::rows($fresh->programmes));
+        self::assertSame(0, $inner->identityCalls);
+
+        $this->seed($key, self::sessionEntry(self::OLD_PROGRAMMES), 301);
+        $inner->identityFailure = self::down();
+
+        $stale = $this->provider($inner)->getParticipant(self::TOKEN);
+        self::assertNull($stale->role);
+        self::assertSame(self::OLD_PROGRAMMES, self::rows($stale->programmes));
+        self::assertSame(1, $inner->identityCalls);
+        self::assertCount(1, $this->reported);
+    }
+
+    public function testAnEntryWithARoleThatIsNoStringIsTreatedAsMissing(): void
+    {
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), self::sessionEntry(self::OLD_PROGRAMMES) + ['role' => 5], 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->role = 'tl';
+
+        self::assertSame('tl', $this->provider($inner)->getParticipant(self::TOKEN)->role);
+        self::assertSame(1, $inner->identityCalls);
+    }
+
     /** A pairing is a conversation with kissj, never an entry: every call reaches it. */
     public function testPairingAndRevokingPassThroughUncached(): void
     {
@@ -316,7 +448,7 @@ final class CachingProgramProviderTest extends TestCase
         // the entry and the lock that serialises fetching it: both named by the hash
         self::assertSame([$expected . '.json', $expected . '.lock'], array_map('basename', glob($this->dir . '/*') ?: []));
         self::assertStringNotContainsString(self::TOKEN, (string) file_get_contents($this->dir . '/' . $expected . '.json'));
-        self::assertSame(self::sessionEntry(self::PROGRAMMES), $this->cache()->get($expected)->data);
+        self::assertSame(self::sessionEntry(self::PROGRAMMES) + ['role' => null], $this->cache()->get($expected)->data);
     }
 
     public function testAFreshSessionEntryIsServedWithoutAsking(): void
@@ -1024,6 +1156,14 @@ final class FakeProgramProvider implements ProgramProviderInterface
 
     public int $participantIdCalls = 0;
 
+    public int $rolesCalls = 0;
+
+    /** @var list<RoleGroup> what getRoles() answers */
+    public array $roles = [];
+
+    /** the role getParticipant() answers with */
+    public ?string $role = null;
+
     public int $startCalls = 0;
 
     public int $pollCalls = 0;
@@ -1038,6 +1178,9 @@ final class FakeProgramProvider implements ProgramProviderInterface
 
     /** thrown by getParticipant() */
     public ?\Throwable $identityFailure = null;
+
+    /** thrown by getRoles() */
+    public ?\Throwable $rolesFailure = null;
 
     /** thrown by register() and unregister() */
     public ?\Throwable $writeFailure = null;
@@ -1110,7 +1253,7 @@ final class FakeProgramProvider implements ProgramProviderInterface
         if ($this->identityFailure !== null) {
             throw $this->identityFailure;
         }
-        $answer = new Participant(1, 'Jana', array_values(array_filter(array_map(Programme::fromArray(...), $this->mine))));
+        $answer = new Participant(1, 'Jana', array_values(array_filter(array_map(Programme::fromArray(...), $this->mine))), $this->role);
         if ($this->duringIdentity !== null) {
             ($this->duringIdentity)();
         }
@@ -1123,6 +1266,16 @@ final class FakeProgramProvider implements ProgramProviderInterface
         $this->participantIdCalls++;
 
         return [1];
+    }
+
+    public function getRoles(): array
+    {
+        $this->rolesCalls++;
+        if ($this->rolesFailure !== null) {
+            throw $this->rolesFailure;
+        }
+
+        return $this->roles;
     }
 
     public function startPairing(string $deviceId): Pairing

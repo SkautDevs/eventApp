@@ -15,11 +15,16 @@ use App\Module\Admin\View\InboxSection;
 use App\Module\Admin\View\NotifyResult;
 use App\Module\Admin\View\ProgrammeGroup;
 use App\Module\Admin\View\ProgrammeOption;
+use App\Module\Admin\View\ReachRow;
+use App\Module\Admin\View\RoleOption;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\Programme;
 use App\Program\ProgramUnavailableException;
+use App\Program\RoleGroup;
+use App\Program\RoleLabel;
 use App\Push\MessageRepository;
+use App\Push\SubscriptionRepository;
 use App\Time\Zone;
 use App\View\TemplateContext;
 use Psr\Clock\ClockInterface;
@@ -29,10 +34,10 @@ use Slim\Views\Twig;
 
 /**
  * The admin page as the admin actions render it (View\AdminPage): the send form (with a
- * fresh one-time nonce), the result a send flashed, the programme picker grouped by day,
- * the participants' messages for an event with `inbox` (View\InboxSection), and the
- * message log fifty to a page; and the 403 page of a refused POST, which hands back what
- * was typed.
+ * fresh one-time nonce), the result a send flashed, the Dosah table, the roles and the
+ * programme picker grouped by day, the participants' messages for an event with `inbox`
+ * (View\InboxSection), and the message log fifty to a page; and the 403 page of a refused
+ * POST, which hands back what was typed.
  */
 final class AdminPageRenderer
 {
@@ -44,15 +49,26 @@ final class AdminPageRenderer
 
     public const string SIGNATURE_ERROR = 'Podpis je povinný a smí mít nejvýš 40 znaků.';
 
+    /**
+     * roles() per request: a send and the page it re-renders ask kissj once between them.
+     * Keyed by the request object, so it ends with the request in a long-lived app too.
+     *
+     * @var \WeakMap<ServerRequestInterface, array{roles: list<RoleGroup>|null}>
+     */
+    private readonly \WeakMap $roleReads;
+
     public function __construct(
         private readonly EventConfig $event,
         private readonly AdminSession $admin,
         private readonly MessageRepository $messages,
         private readonly InboxRepository $inbox,
+        private readonly SubscriptionRepository $subscriptions,
         private readonly ProgramProviderInterface $provider,
         private readonly Twig $twig,
         private readonly ClockInterface $clock,
-    ) {}
+    ) {
+        $this->roleReads = new \WeakMap();
+    }
 
     /**
      * The admin page; a caller states the errors, the values typed and a notice, a fresh
@@ -71,12 +87,14 @@ final class AdminPageRenderer
         $params = $request->getMethod() === 'GET' ? $request->getQueryParams() : (array) $request->getParsedBody();
         $page = max(1, FormField::int($params, 'page', 1));
         [$programmes, $unavailable] = $this->programmes();
+        $roles = $this->roles($request);
 
         // the result of a send is flashed by the POST and shown once, on the GET it redirects to
         $flash = $request->getMethod() === 'GET' ? $this->admin->takeResult() : null;
         $result = $flash['result'] ?? null;
 
         $nonce = $this->admin->issueNonce();
+        $values ??= new FormValues('', '', '', $flash === null ? '' : FormField::text($flash, 'signature'));
 
         $view = new AdminPage(
             csrf: $this->admin->csrf(),
@@ -84,7 +102,9 @@ final class AdminPageRenderer
             notice: $notice,
             result: is_array($result) ? NotifyResult::fromArray($result) : null,
             errors: $errors,
-            values: $values ?? new FormValues('', '', '', $flash === null ? '' : FormField::text($flash, 'signature')),
+            values: $values,
+            reach: $this->reach($roles),
+            roles: self::roleOptions($roles ?? [], $values->target),
             groups: self::programmeOptions($programmes, $this->clock->now()->setTimezone(Zone::prague())),
             programmesUnavailable: $unavailable,
             log: $this->messages->page($slug, $page, self::LOG_PAGE),
@@ -127,6 +147,86 @@ final class AdminPageRenderer
         } catch (ProgramUnavailableException|ProgramDataException) {
             return [[], true];
         }
+    }
+
+    /**
+     * The event's roles for Komu and the Dosah table; never cached across requests, so the
+     * page always counts kissj's current lists, but read once per request: the page a role
+     * send re-renders after kissj failed reuses that failure instead of waiting for another
+     * timeout. An outage leaves no roles and the reach of `Všem` unknown.
+     *
+     * @return list<RoleGroup>|null null when the roles could not be read
+     */
+    public function roles(ServerRequestInterface $request): ?array
+    {
+        if (!isset($this->roleReads[$request])) {
+            try {
+                $roles = $this->provider->getRoles();
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                $roles = null;
+            }
+            $this->roleReads[$request] = ['roles' => $roles];
+        }
+
+        return $this->roleReads[$request]['roles'];
+    }
+
+    /**
+     * The roles for Komu, in kissj's order. A refused role send keeps its target: a role
+     * kissj could not list just now (an outage, or a role gone since the page was opened)
+     * is offered after them and stays selected, so a retry cannot fall back to `Všem` and
+     * reach every subscriber. A fresh form, with no role typed, offers only kissj's roles.
+     *
+     * @param list<RoleGroup> $roles
+     * @return list<RoleOption>
+     */
+    private static function roleOptions(array $roles, string $target): array
+    {
+        $options = [];
+        foreach ($roles as $group) {
+            $options[] = new RoleOption('role:' . $group->role, RoleLabel::of($group->role));
+        }
+        if (str_starts_with($target, 'role:') && !in_array($target, array_column($options, 'value'), true)) {
+            $code = substr($target, strlen('role:'));
+            // a bare `role:` has no label of its own: it shows as typed
+            $options[] = new RoleOption($target, $code === '' ? $target : RoleLabel::of($code));
+        }
+
+        return $options;
+    }
+
+    /**
+     * The Dosah table: `Všem` first, then each role in kissj's order. A role's participants
+     * are its ids and its subscribed ones those of them with a subscription; `Všem` has the
+     * sum over the roles (unknown without roles), every participant with a subscription, and
+     * the subscriptions saved by no logged-in participant.
+     *
+     * @param list<RoleGroup>|null $roles
+     * @return list<ReachRow>
+     */
+    private function reach(?array $roles): array
+    {
+        $slug = $this->event->slug;
+        $subscribed = $this->subscriptions->subscribedParticipantIds($slug);
+        $rows = [];
+        $participants = 0;
+        foreach ($roles ?? [] as $group) {
+            $participants += count($group->participantIds);
+            $rows[] = new ReachRow(
+                RoleLabel::of($group->role),
+                count($group->participantIds),
+                count(array_intersect($group->participantIds, $subscribed)),
+                0,
+            );
+        }
+        $everyone = new ReachRow(
+            'Všem',
+            $rows === [] ? null : $participants,
+            count($subscribed),
+            $this->subscriptions->countUnpaired($slug),
+        );
+
+        return [$everyone, ...$rows];
     }
 
     /** Podpis: required, at most 40 characters. */

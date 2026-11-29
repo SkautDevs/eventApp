@@ -9,7 +9,8 @@ namespace App\Push;
  * on Domů: `when` is the server's relative time and `at` the same instant as DATE_ATOM,
  * from which www/js/ui/reltime.js redraws `when` on the device clock; `sentAt` is that instant in
  * Prague, which the day groups are made from. `programme` is the name of the programme the
- * message is about, or null for a message to everyone.
+ * message is about, and `role` the Czech label (RoleLabel) of the role it was sent to; both
+ * are null for a message to everyone.
  */
 final readonly class Notification
 {
@@ -21,5 +22,6 @@ final readonly class Notification
         public string $title,
         public string $body,
         public ?string $programme,
+        public ?string $role,
     ) {}
 }

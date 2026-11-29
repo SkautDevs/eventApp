@@ -11,6 +11,7 @@ use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\Programme;
 use App\Program\ProgramUnavailableException;
+use App\Program\RoleLabel;
 use App\Push\MessageRepository;
 use App\Push\PushSenderInterface;
 use App\Push\SubscriptionRepository;
@@ -20,19 +21,21 @@ use Psr\Log\LoggerInterface;
 use Slim\Routing\RouteContext;
 
 /**
- * POST /admin/notify: sends a notification to everyone or to one programme's registered
- * participants. The form is validated, the programme's participants are read, and only
- * then is the form's one-time nonce used up, so a double tap or a re-send after a 504
- * sends nothing (409, the text handed back). The result is flashed for the GET the 303
- * lands on (Post/Redirect/Get: a refresh must not send it again).
+ * POST /admin/notify: sends a notification to everyone, to one role's participants (the
+ * target `role:<code>`) or to one programme's registered participants. The form is
+ * validated, the role's or the programme's participants are read, and only then is the
+ * form's one-time nonce used up, so a double tap or a re-send after a 504 sends nothing
+ * (409, the text handed back); a role kissj does not list is refused (422), and so is a
+ * role send while kissj cannot list the roles (502). The result is flashed for the GET the
+ * 303 lands on (Post/Redirect/Get: a refresh must not send it again).
  *
  * Every send needs a Podpis (log only, never in the notification) and is written to the
  * `messages` log (`App\Push\MessageRepository`, same database) **before** it is sent —
  * `begin()` stores it with NULL counts and `finish()` fills `sent`, `removed`, `failed` and
- * `unreached` (a programme's participants with no subscription) when the send returns, so a
- * send that dies half-way still leaves the message on Informace, with `–` for the counts in
- * the admin log; the result line adds `nedoručeno: N` when anything failed and
- * `přihlášených bez notifikací: N` for a programme send.
+ * `unreached` (a role's or a programme's participants with no subscription) when the send
+ * returns, so a send that dies half-way still leaves the message on Informace, with `–` for
+ * the counts in the admin log; the result line adds `nedoručeno: N` when anything failed and
+ * `adresátů bez notifikací: N` for a role or a programme send.
  */
 final class SendAction
 {
@@ -72,9 +75,33 @@ final class SendAction
 
         $event = $this->event;
         $base = RouteContext::fromRequest($request)->getBasePath();
-        $programme = $programmesById[$values->target] ?? null;
+        $role = self::roleCode($values->target);
+        $programme = $role === null ? $programmesById[$values->target] ?? null : null;
         $participantIds = null;
-        if ($programme !== null) {
+        if ($role !== null) {
+            $roles = $this->page->roles($request);
+            if ($roles === null) {
+                return $this->page->render(
+                    $request,
+                    $response->withStatus(502),
+                    errors: ['Nepodařilo se načíst účastníky role z KissJ, nic nebylo odesláno.'],
+                    values: $values,
+                );
+            }
+            foreach ($roles as $group) {
+                if ($group->role === $role) {
+                    $participantIds = $group->participantIds;
+                }
+            }
+            if ($participantIds === null) {
+                return $this->page->render(
+                    $request,
+                    $response->withStatus(422),
+                    errors: ['Vybraná role neexistuje.'],
+                    values: $values,
+                );
+            }
+        } elseif ($programme !== null) {
             try {
                 $participantIds = $this->provider->getParticipantIdsForProgramme($programme->id);
             } catch (ProgramUnavailableException|ProgramDataException) {
@@ -108,7 +135,12 @@ final class SendAction
         $messageId = $this->messages->begin(
             event: $event->slug,
             programmeId: $programme?->id,
-            targetLabel: $programme === null ? 'Všem' : $programme->name,
+            role: $role,
+            targetLabel: match (true) {
+                $role !== null => RoleLabel::of($role),
+                $programme !== null => $programme->name,
+                default => 'Všem',
+            },
             title: $values->title,
             body: $values->body,
             signature: $values->signature,
@@ -124,6 +156,7 @@ final class SendAction
                 : sprintf('%s/programy#section-%d-program-%d', $base, $programme->sectionId, $programme->id),
             participantIds: $participantIds,
             programme: $programme?->id,
+            role: $role,
         );
         $unreached = $participantIds === null
             ? null
@@ -136,6 +169,7 @@ final class SendAction
             'removed' => $result->removed,
             'failed' => $result->failed,
             'programme' => $programme?->id,
+            'role' => $role,
         ]);
 
         // Post/Redirect/Get: a refresh of the result must not send the message again. The
@@ -166,10 +200,17 @@ final class SendAction
         if (!AdminPageRenderer::signatureValid($values->signature)) {
             $errors[] = AdminPageRenderer::SIGNATURE_ERROR;
         }
-        if ($values->target !== '' && !isset($programmesById[$values->target])) {
+        // a role target is checked against kissj's roles once the fields are valid
+        if ($values->target !== '' && self::roleCode($values->target) === null && !isset($programmesById[$values->target])) {
             $errors[] = 'Vybraný program neexistuje.';
         }
 
         return $errors;
+    }
+
+    /** The role code of a `role:<code>` target ('' for a bare `role:`), null for any other target. */
+    private static function roleCode(string $target): ?string
+    {
+        return str_starts_with($target, 'role:') ? substr($target, strlen('role:')) : null;
     }
 }

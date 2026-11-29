@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Program;
 
 /**
- * Where an event's programme comes from: kissj (its API contract 4.0) or the event's local
+ * Where an event's programme comes from: kissj (its API contract 4.1) or the event's local
  * fixture files.
  * Every method may throw ProgramUnavailableException or ProgramDataException when the
  * source fails; the personal ones throw SessionExpiredException when the device session
@@ -50,6 +50,15 @@ interface ProgramProviderInterface
      * @throws ProgramUnavailableException|ProgramDataException when the provider fails
      */
     public function getParticipantIdsForProgramme(int $programmeId): array;
+
+    /**
+     * The event's roles, each with the ids of every participant who holds it (contract 4.1).
+     *
+     * @return list<RoleGroup> in the source's order; empty when the event has none
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails (a
+     *         kissj without the roles endpoint, 4.0, answers 404: unavailable)
+     */
+    public function getRoles(): array;
 
     /**
      * @param string $deviceId 64 lowercase hex, the SHA-256 of eventApp's session id

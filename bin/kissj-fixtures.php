@@ -17,7 +17,8 @@
 // it has none (the stub reads a missing file as no window). registered.json gives the
 // fixture participant, read through the session endpoint from participant.json, the
 // programmes kissj lists for them, keyed by their participant id. participants.json
-// (nicknames) is hand-written and not touched.
+// (nicknames) and roles.json (each role code with its participant ids) are hand-written and
+// not touched.
 // --clamp-all-day moves calendar-export "all day" entries (00:00-23:59) to the given hours
 // in the served fixtures only; the kissj corpus under tests/ stays verbatim.
 

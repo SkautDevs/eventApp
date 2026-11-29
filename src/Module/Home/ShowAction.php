@@ -23,8 +23,8 @@ use Slim\Views\Twig;
 
 /**
  * GET / (Domů), built by HomeModel from the event's dates. Before the start nothing
- * personal is read; from it the participant's programmes, the sections and the messages
- * are read best effort — a `SessionExpiredException` logs the reader out and this very
+ * personal is read; from it the participant (their programmes and their role, which picks
+ * the role messages they see), the sections and the messages are read best effort — a `SessionExpiredException` logs the reader out and this very
  * page carries the toast that says why, an outage just leaves its part out. The message
  * log is a lazy service: it is read, and the database opened, only from the event's start.
  */
@@ -50,16 +50,22 @@ final class ShowAction
         $programs = in_array('programs', $event->features, true);
         $provider = $programs ? $this->provider : null;
 
+        // today's notifications, from the start
+        $showsNews = $phase !== 'before' && in_array('info', $event->features, true);
+
         // Every provider read is best effort: whatever the provider says, the homepage
         // renders. A session kissj no longer knows logs the reader out (Profil says
         // why); an outage logs nobody out and only leaves its part of the screen out.
-        // Before the start the screen shows no programme of the day, so nothing
-        // personal is read.
+        // Before the start the screen shows no programme of the day and no notification,
+        // so nothing personal is read. The participant is read once, for their programmes
+        // (with `programs`) and for their role, which the notifications need (with `info`).
         $mine = [];
+        $role = null;
         $toast = null;
-        if ($provider !== null && $phase !== 'before') {
+        if ($phase !== 'before' && ($provider !== null || $showsNews)) {
             $read = $this->participant->read();
-            $mine = $read->participant->programmes ?? [];
+            $mine = $provider !== null ? ($read->participant->programmes ?? []) : [];
+            $role = $read->participant?->role;
             if ($read->gone) {
                 // this very page renders logged out, so it says why itself
                 $toast = $this->toasts->gone();
@@ -81,20 +87,20 @@ final class ShowAction
                 // no window card
             }
         }
-        // today's notifications, from the start: the ones this reader may see
-        $news = [];
-        if ($phase !== 'before' && in_array('info', $event->features, true)) {
+        // the notifications this reader may see
+        $items = [];
+        if ($showsNews) {
             $names = [];
             foreach ($mine as $programme) {
                 $names[$programme->id] = $programme->name;
             }
-            $news = NotificationList::items($this->messages->visible($event->slug), $names, $now);
+            $items = NotificationList::items($this->messages->visible($event->slug), $names, $now, $role);
         }
 
         $page = new HomePage(
             links: $event->links(),
             // asked after the read, which may have logged the reader out
-            home: HomeModel::build($event, $news, $mine, $sections, $this->auth->isLogged(), $window, $now),
+            home: HomeModel::build($event, $items, $mine, $sections, $this->auth->isLogged(), $window, $now),
             toast: $toast,
         );
 

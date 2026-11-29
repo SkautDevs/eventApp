@@ -216,6 +216,11 @@ final class ProgramsTest extends AppTestCase
                 return [];
             }
 
+            public function getRoles(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 throw new \LogicException('not used by this test');
@@ -373,6 +378,11 @@ final class ProgramsTest extends AppTestCase
             }
 
             public function getParticipantIdsForProgramme(int $programmeId): array
+            {
+                return [];
+            }
+
+            public function getRoles(): array
             {
                 return [];
             }

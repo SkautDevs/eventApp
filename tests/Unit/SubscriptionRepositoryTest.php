@@ -133,6 +133,18 @@ final class SubscriptionRepositoryTest extends TestCase
         self::assertSame([1], $repo->subscribedParticipantIds('obrok27'));
     }
 
+    public function testCountUnpairedCountsOnlySubscriptionsWithoutAParticipant(): void
+    {
+        $repo = $this->repo();
+        $keys = ['p256dh' => 'PK', 'auth' => 'AT'];
+        $repo->save(['endpoint' => 'https://push.example/a', 'keys' => $keys], 'korbo26');
+        $repo->save(['endpoint' => 'https://push.example/b', 'keys' => $keys], 'korbo26');
+        $repo->save(['endpoint' => 'https://push.example/c', 'keys' => $keys], 'korbo26', 7);
+        $repo->save(['endpoint' => 'https://push.example/d', 'keys' => $keys], 'obrok19');
+
+        self::assertSame(2, $repo->countUnpaired('korbo26'));
+    }
+
     public function testTheConstructorRunsNoDdl(): void
     {
         $pdo = Database::open(':memory:');

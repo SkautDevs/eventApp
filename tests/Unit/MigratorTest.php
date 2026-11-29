@@ -44,20 +44,29 @@ final class MigratorTest extends TestCase
         return array_column($pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll(\PDO::FETCH_ASSOC), 'name');
     }
 
+    /** @return array<string, mixed> one column's PRAGMA table_info row */
+    private static function column(\PDO $pdo, string $table, string $name): array
+    {
+        return array_values(array_filter(
+            $pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll(\PDO::FETCH_ASSOC),
+            static fn(array $column): bool => $column['name'] === $name,
+        ))[0];
+    }
+
     /** @return list<string> */
     private static function tables(\PDO $pdo): array
     {
         return $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchAll(\PDO::FETCH_COLUMN);
     }
 
-    public function testAFreshDatabaseIsAtVersionTwoWithTheInboxTable(): void
+    public function testAFreshDatabaseIsAtVersionThreeWithTheInboxTable(): void
     {
         $pdo = Database::open(':memory:');
 
         (new Migrator())->migrate($pdo);
 
-        self::assertSame(2, Migrator::VERSION);
-        self::assertSame(2, Migrator::version($pdo));
+        self::assertSame(3, Migrator::VERSION);
+        self::assertSame(3, Migrator::version($pdo));
         self::assertSame(['inbox_messages', 'messages', 'pairing_attempts', 'subscribe_attempts', 'subscriptions'], self::tables($pdo));
         self::assertSame(
             ['id', 'event', 'sent_at', 'participant_id', 'nickname', 'kind', 'body', 'contact', 'handled', 'handled_at', 'handled_by'],
@@ -68,7 +77,7 @@ final class MigratorTest extends TestCase
     }
 
     /** A production file that ran step 1 before step 2 existed. */
-    public function testAVersionOneDatabaseMovesToTwoAndKeepsItsRows(): void
+    public function testAVersionOneDatabaseMovesToTheLatestAndKeepsItsRows(): void
     {
         $pdo = Database::open($this->path);
         // step1 is private; calling it through reflection builds exactly the shipped schema
@@ -81,10 +90,34 @@ final class MigratorTest extends TestCase
 
         (new Migrator())->migrate($pdo);
 
-        self::assertSame(2, Migrator::version($pdo));
-        self::assertSame($messages, $pdo->query('SELECT * FROM messages')->fetchAll(\PDO::FETCH_ASSOC));
+        self::assertSame(Migrator::VERSION, Migrator::version($pdo));
+        // step 3 adds the role column, NULL for a row from before it
+        self::assertSame(
+            array_map(static fn(array $row): array => $row + ['role' => null], $messages),
+            $pdo->query('SELECT * FROM messages')->fetchAll(\PDO::FETCH_ASSOC),
+        );
         self::assertSame($subscriptions, $pdo->query('SELECT * FROM subscriptions')->fetchAll(\PDO::FETCH_ASSOC));
         self::assertContains('inbox_messages', self::tables($pdo));
+    }
+
+    /** A production file at version 2 gains the nullable role column and keeps its message. */
+    public function testAVersionTwoDatabaseMovesToThreeWithANullRole(): void
+    {
+        $pdo = Database::open($this->path);
+        // step1 and step2 are private; calling them through reflection builds exactly the shipped schema
+        (new \ReflectionMethod(Migrator::class, 'step1'))->invoke(new Migrator(), $pdo);
+        (new \ReflectionMethod(Migrator::class, 'step2'))->invoke(new Migrator(), $pdo);
+        $pdo->exec('PRAGMA user_version = 2');
+        $pdo->exec("INSERT INTO messages (event, sent_at, target_label, title, body, signature) VALUES ('korbo26', '2026-10-02 14:05:00', 'Všem', 'Změna', 'text', 'Lung')");
+
+        (new Migrator())->migrate($pdo);
+
+        self::assertSame(3, Migrator::version($pdo));
+        $rows = $pdo->query('SELECT title, role FROM messages')->fetchAll(\PDO::FETCH_ASSOC);
+        self::assertSame([['title' => 'Změna', 'role' => null]], $rows);
+        $role = self::column($pdo, 'messages', 'role');
+        self::assertSame('TEXT', $role['type']);
+        self::assertSame(0, (int) $role['notnull']);
     }
 
     public function testVersionIsTheHighestStep(): void
@@ -92,7 +125,7 @@ final class MigratorTest extends TestCase
         // STEPS is private; reading it through reflection leaves its visibility alone
         $steps = (new \ReflectionClassConstant(Migrator::class, 'STEPS'))->getValue();
 
-        self::assertSame([1 => 'step1', 2 => 'step2'], $steps);
+        self::assertSame([1 => 'step1', 2 => 'step2', 3 => 'step3'], $steps);
         self::assertSame(max(array_keys($steps)), Migrator::VERSION);
     }
 
@@ -106,10 +139,7 @@ final class MigratorTest extends TestCase
             ['event' => 1, 'endpoint' => 2, 'public_key' => 0, 'auth_token' => 0, 'created_at' => 0, 'participant_id' => 0, 'failures' => 0],
             self::primaryKey($pdo, 'subscriptions'),
         );
-        $participantId = array_values(array_filter(
-            $pdo->query('PRAGMA table_info(subscriptions)')->fetchAll(\PDO::FETCH_ASSOC),
-            static fn(array $column): bool => $column['name'] === 'participant_id',
-        ))[0];
+        $participantId = self::column($pdo, 'subscriptions', 'participant_id');
         self::assertSame('INTEGER', $participantId['type']);
         self::assertSame(0, (int) $participantId['notnull']);
     }
@@ -121,10 +151,13 @@ final class MigratorTest extends TestCase
         (new Migrator())->migrate($pdo);
 
         self::assertSame(
-            ['id', 'event', 'sent_at', 'programme_id', 'target_label', 'title', 'body', 'signature', 'sent', 'removed', 'failed', 'unreached', 'hidden', 'toggled_at', 'toggled_by'],
+            ['id', 'event', 'sent_at', 'programme_id', 'target_label', 'title', 'body', 'signature', 'sent', 'removed', 'failed', 'unreached', 'hidden', 'toggled_at', 'toggled_by', 'role'],
             self::columns($pdo, 'messages'),
         );
-        $id = (new \App\Push\MessageRepository($pdo))->begin('korbo26', null, 'Všem', 'Změna', 'text', 'Lung');
+        $role = self::column($pdo, 'messages', 'role');
+        self::assertSame('TEXT', $role['type']);
+        self::assertSame(0, (int) $role['notnull']);
+        $id = (new \App\Push\MessageRepository($pdo))->begin(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
         self::assertNull($pdo->query('SELECT sent FROM messages WHERE id = ' . $id)->fetchColumn(), 'sent accepts NULL until the send returns');
     }
 

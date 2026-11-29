@@ -59,9 +59,61 @@ final class NotificationListTest extends TestCase
         ];
     }
 
-    private static function message(int $id, string $sentAt, ?int $programmeId, string $targetLabel, string $title, string $body): Message
+    private static function message(int $id, string $sentAt, ?int $programmeId, string $targetLabel, string $title, string $body, ?string $role = null): Message
     {
-        return new Message($id, 'korbo26', $sentAt, $programmeId, $targetLabel, $title, $body, 'Lung', null, null, null, null, false, null, null);
+        return new Message($id, 'korbo26', $sentAt, $programmeId, $role, $targetLabel, $title, $body, 'Lung', null, null, null, null, false, null, null);
+    }
+
+    /** @return list<Message> one message for everyone, one for `ist`, one for `tl`, newest first */
+    private static function roleMessages(): array
+    {
+        return [
+            self::message(3, '2027-05-21 09:00:00', null, 'Vedoucí oddílů', 'Pro TL', 'c', 'tl'),
+            self::message(2, '2027-05-21 08:00:00', null, 'IST', 'Pro IST', 'b', 'ist'),
+            self::message(1, '2027-05-21 07:00:00', null, 'Všem', 'Pro všechny', 'a'),
+        ];
+    }
+
+    public function testARoleMessageIsKeptOnlyForThatRole(): void
+    {
+        $now = self::prague('2027-05-21 10:00:00');
+
+        self::assertSame([2, 1], array_column(NotificationList::items(self::roleMessages(), [], $now, role: 'ist'), 'id'));
+        self::assertSame([1], array_column(NotificationList::items(self::roleMessages(), [], $now, role: null), 'id'));
+        self::assertSame([1], array_column(NotificationList::items(self::roleMessages(), [], $now), 'id'), 'no role given is no role');
+    }
+
+    public function testARoleMessageCarriesItsLabel(): void
+    {
+        $items = NotificationList::items(self::roleMessages(), [], self::prague('2027-05-21 10:00:00'), role: 'ist');
+
+        self::assertSame('IST', $items[0]->role);
+        self::assertNull($items[0]->programme);
+        self::assertNull($items[1]->role);
+    }
+
+    /** The label is the current map's, whatever the message was logged under; an unknown code is its own. */
+    public function testARoleMessagesLabelIsTheMapsNotTheLoggedOne(): void
+    {
+        $messages = [
+            self::message(2, '2027-05-21 08:00:00', null, 'Stará značka', 'Pro TL', 'b', 'tl'),
+            self::message(1, '2027-05-21 07:00:00', null, 'xyz', 'Nová role', 'a', 'xyz'),
+        ];
+
+        self::assertSame('Vedoucí oddílů', NotificationList::items($messages, [], self::prague('2027-05-21 10:00:00'), role: 'tl')[0]->role);
+        self::assertSame('xyz', NotificationList::items($messages, [], self::prague('2027-05-21 10:00:00'), role: 'xyz')[0]->role);
+    }
+
+    public function testAProgrammeMessageIsUnaffectedByTheReadersRole(): void
+    {
+        $now = self::prague('2027-05-21 00:10:00');
+
+        foreach (['ist', 'tl', null] as $role) {
+            $items = NotificationList::items(self::messages(), [7 => 'Raft na Labi'], $now, role: $role);
+            self::assertSame([4, 3, 1], array_column($items, 'id'), 'role ' . var_export($role, true));
+            self::assertSame('Raft na Labi', $items[1]->programme);
+            self::assertNull($items[1]->role);
+        }
     }
 
     public function testItemsKeepEverybodysMessagesAndTheReadersProgrammes(): void

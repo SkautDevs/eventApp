@@ -25,6 +25,7 @@ final class NotificationTimesTest extends BrowserTestCase
         (new MessageRepository($pdo))->add(
             event: 'korbo26',
             programmeId: null,
+            role: null,
             targetLabel: 'Všem',
             title: $title,
             body: 'Zpráva z testu.',

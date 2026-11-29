@@ -82,6 +82,11 @@ final class CurrentParticipantTest extends TestCase
                 throw new \LogicException('not asked');
             }
 
+            public function getRoles(): array
+            {
+                throw new \LogicException('not asked');
+            }
+
             public function startPairing(string $deviceId): Pairing
             {
                 throw new \LogicException('not asked');

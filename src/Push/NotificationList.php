@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Push;
 
+use App\Program\RoleLabel;
 use App\Time\Zone;
 
 /**
@@ -21,22 +22,28 @@ final class NotificationList
 
     /**
      * A message for everyone is every reader's; a message for one programme only a reader
-     * registered for it. Order is kept: MessageRepository::visible() is newest first.
+     * registered for it; a message for one role only a reader whose role it is (`$role`, null
+     * for a reader without one or not paired, who sees no role message). Order is kept:
+     * MessageRepository::visible() is newest first.
      *
      * @param list<Message> $messages MessageRepository::visible() rows, newest first
      * @param array<int, string> $mine programme id => name, of the reader's registrations
      * `when` is the server's relative time and `at` the same instant as DATE_ATOM, from which
      * www/js/ui/reltime.js redraws `when` on the device clock: a copy read later or offline must not
      * keep saying "právě teď".
+     * @param string|null $role the reader's kissj role code
      *
      * @return list<Notification>
      */
-    public static function items(array $messages, array $mine, \DateTimeImmutable $now): array
+    public static function items(array $messages, array $mine, \DateTimeImmutable $now, ?string $role = null): array
     {
         $items = [];
         foreach ($messages as $message) {
             $programmeId = $message->programmeId;
             if ($programmeId !== null && !array_key_exists($programmeId, $mine)) {
+                continue;
+            }
+            if ($message->role !== null && $message->role !== $role) {
                 continue;
             }
             $sentAt = self::sentAt($message->sentAt);
@@ -55,6 +62,7 @@ final class NotificationList
                 programme: $programmeId === null
                     ? null
                     : ($mine[$programmeId] !== '' ? $mine[$programmeId] : $message->targetLabel),
+                role: $message->role === null ? null : RoleLabel::of($message->role),
             );
         }
 

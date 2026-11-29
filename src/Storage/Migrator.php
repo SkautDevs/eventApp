@@ -20,9 +20,10 @@ final class Migrator
     private const array STEPS = [
         1 => 'step1',
         2 => 'step2',
+        3 => 'step3',
     ];
 
-    public const int VERSION = 2;
+    public const int VERSION = 3;
 
     public function migrate(\PDO $pdo): void
     {
@@ -112,6 +113,15 @@ final class Migrator
         )');
         $pdo->exec('CREATE INDEX inbox_messages_list ON inbox_messages (event, handled, sent_at)');
         $pdo->exec('CREATE INDEX inbox_messages_sender ON inbox_messages (event, participant_id, sent_at)');
+    }
+
+    /**
+     * The kissj role code a message was sent to (MessageRepository), NULL for everyone and for
+     * a programme, and for every message logged before this step.
+     */
+    private function step3(\PDO $pdo): void
+    {
+        $pdo->exec('ALTER TABLE messages ADD COLUMN role TEXT NULL');
     }
 
     private static function messagesTable(): string

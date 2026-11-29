@@ -66,6 +66,11 @@ final class CountingProgramProvider implements ProgramProviderInterface
         return $this->inner->getParticipantIdsForProgramme($programmeId);
     }
 
+    public function getRoles(): array
+    {
+        return $this->inner->getRoles();
+    }
+
     public function startPairing(string $deviceId): Pairing
     {
         $this->pairingStarts++;

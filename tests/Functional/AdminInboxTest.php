@@ -138,8 +138,18 @@ final class AdminInboxTest extends AppTestCase
 
         $html = $this->page($app);
 
-        self::assertMatchesRegularExpression('#<a href="\#inbox">Zprávy od účastníků \(2 nevyřízené\)</a>#', $html);
-        self::assertLessThan(strpos($html, 'id="notify-form"'), strpos($html, 'href="#inbox"'));
+        self::assertMatchesRegularExpression('#<a href="/inbox/admin/notify\#inbox">Zprávy od účastníků \(2 nevyřízené\)</a>#', $html);
+        self::assertLessThan(strpos($html, 'id="notify-form"'), strpos($html, 'href="/inbox/admin/notify#inbox"'));
+    }
+
+    /** <base href="/"> would send a bare `#inbox` to the event picker: the link carries the page's address. */
+    public function testTheJumpLinkStaysOnTheAdminPage(): void
+    {
+        $app = $this->app();
+        $this->logIn($app);
+
+        self::assertStringContainsString('<a href="/inbox/admin/notify#inbox">Zprávy od účastníků', $this->page($app));
+        self::assertStringContainsString('<a href="/inbox/admin/notify?page=2#inbox">Zprávy od účastníků', $this->page($app, '?page=2'));
     }
 
     /** @return iterable<string, array{int, string}> */

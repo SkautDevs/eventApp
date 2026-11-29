@@ -109,8 +109,8 @@ final class HomepageTest extends AppTestCase
         // the app first: it sets the process's zone to Prague, which the stamps are written
         // in, so the run does not depend on the zone PHP started in
         $app = $this->fixture('listed-past', [MessageRepository::class => $messages]);
-        $messages->add('listed-past', null, 'Všem', 'Dnešní zpráva', 'dnes', 'Lung', 0, 0, null);
-        $messages->add('listed-past', null, 'Všem', 'Starší zpráva', 'předevčírem', 'Lung', 0, 0, null, new \DateTimeImmutable('-2 days'));
+        $messages->add(event: 'listed-past', programmeId: null, role: null, targetLabel: 'Všem', title: 'Dnešní zpráva', body: 'dnes', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $messages->add(event: 'listed-past', programmeId: null, role: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'předevčírem', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
         $html = (string) $this->request($app, 'GET', '/')->getBody();
 
         // the server's day, and the device clock's once www/js/home/countdown.js redraws it
@@ -122,6 +122,38 @@ final class HomepageTest extends AppTestCase
         self::assertStringNotContainsString('class="emergency', $html);
         self::assertStringNotContainsString('data-countdown', $html);
         self::assertStringNotContainsString('Co tě čeká', $html);
+    }
+
+    /**
+     * The roles fixture event has no dates, so Domů shows today's notifikace; participants
+     * 1 and 2 hold `ist`, participant 3 `tl`, and a role message is for a paired reader of
+     * that role only, under a `Pro:` line.
+     */
+    public function testARoleMessageIsShownOnlyToThatRole(): void
+    {
+        $messages = new MessageRepository(self::memoryDb());
+        // the app first: it sets the process's zone to Prague, which the stamps are written in
+        $ist = $this->fixture('roles', [MessageRepository::class => $messages]);
+        $messages->add(event: 'roles', programmeId: null, role: 'ist', targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'roles', programmeId: null, role: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+
+        $this->loginAs($ist, 1);
+        $html = (string) $this->request($ist, 'GET', '/')->getBody();
+        self::assertMatchesRegularExpression('#<p><strong>Jen IST</strong> <small[^>]*>[^<]*</small></p>\s*<p class="news-programme">Pro: IST</p>#u', $html);
+        self::assertStringContainsString('Pro všechny', $html);
+        self::assertSame(1, substr_count($html, 'class="news-programme"'), 'the message for everyone has no Pro: line');
+
+        foreach (['tl' => 3, 'logged out' => null] as $reader => $participant) {
+            $_SESSION = [];
+            $app = $this->fixture('roles', [MessageRepository::class => $messages]);
+            if ($participant !== null) {
+                $this->loginAs($app, $participant);
+            }
+            $html = (string) $this->request($app, 'GET', '/')->getBody();
+            self::assertStringContainsString('Pro všechny', $html, $reader);
+            self::assertStringNotContainsString('Jen IST', $html, $reader);
+            self::assertStringNotContainsString('Pro: ', $html, $reader);
+        }
     }
 
     public function testAnEventWithoutDatesRendersAsDuringIt(): void

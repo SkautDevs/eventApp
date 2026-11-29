@@ -154,7 +154,7 @@ final class HomeModelTest extends TestCase
 
     public function testTheNewsAreTodaysOnly(): void
     {
-        $item = static fn(int $id, string $at): Notification => new Notification(id: $id, when: '', at: '', sentAt: self::prague($at), title: 't', body: 'b', programme: null);
+        $item = static fn(int $id, string $at): Notification => new Notification(id: $id, when: '', at: '', sentAt: self::prague($at), title: 't', body: 'b', programme: null, role: null);
         $news = [$item(3, '2027-05-21 09:00:00'), $item(2, '2027-05-21 00:05:00'), $item(1, '2027-05-20 23:50:00')];
 
         self::assertSame([3, 2], array_column(self::build('2027-05-21 10:00:00', news: $news)->news, 'id'));

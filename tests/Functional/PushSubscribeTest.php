@@ -183,7 +183,7 @@ final class PushSubscribeTest extends AppTestCase
     public function testASenderThatThrowsIsAFailedWelcome(): void
     {
         $sender = new class implements \App\Push\PushSenderInterface {
-            public function sendToEvent(string $event, string $title, string $body, ?string $icon = null, ?string $url = null, ?array $participantIds = null, ?int $programme = null): \App\Push\SendResult
+            public function sendToEvent(string $event, string $title, string $body, ?string $icon = null, ?string $url = null, ?array $participantIds = null, ?int $programme = null, ?string $role = null): \App\Push\SendResult
             {
                 return new \App\Push\SendResult(0, 0, 0, 0);
             }

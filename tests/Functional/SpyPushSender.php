@@ -34,8 +34,9 @@ final class SpyPushSender implements PushSenderInterface
         ?string $url = null,
         ?array $participantIds = null,
         ?int $programme = null,
+        ?string $role = null,
     ): SendResult {
-        $this->calls[] = [$title, $body, $icon, $event, $url, $participantIds, $programme];
+        $this->calls[] = [$title, $body, $icon, $event, $url, $participantIds, $programme, $role];
 
         return $this->result;
     }

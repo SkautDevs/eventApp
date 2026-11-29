@@ -28,3 +28,25 @@
 	line-height: 44px;
 	cursor: pointer;
 }
+
+/* the send form's Dosah table: the caption reads as a label of the form, the counts line up */
+.notify-reach {
+	border-collapse: collapse;
+	margin: 0 0 16px;
+}
+
+.notify-reach caption {
+	text-align: start;
+	font-weight: bold;
+	padding-bottom: 4px;
+}
+
+.notify-reach th,
+.notify-reach td {
+	padding: 4px 16px 4px 0;
+	text-align: start;
+}
+
+.notify-reach td {
+	font-variant-numeric: tabular-nums;
+}

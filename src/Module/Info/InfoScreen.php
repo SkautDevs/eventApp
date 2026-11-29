@@ -30,6 +30,8 @@ use Slim\Views\Twig;
  * paired participant whose `getParticipant()` programmes include it, under that programme's
  * name (a failing call just leaves those out — Informace logs out only on
  * `SessionExpiredException`), and in that programme's sheet on `/programy` for everyone. A
+ * role message appears only to a paired participant whose role it is, under `Pro: <label>`
+ * (a failing call leaves those out too). A
  * session kissj no longer knows logs the reader out (Profil says why), and an outage logs
  * nobody out and is not explained here, so the list simply shows what everybody sees. A
  * toast a write left (a message sent from Zprávy) is said once, on top.
@@ -61,8 +63,9 @@ final class InfoScreen
         $toast = $this->toasts->take($request);
 
         // programme id => its current name, for the participant's own programmes only
+        $participant = $this->participant->read()->participant;
         $mine = [];
-        foreach ($this->participant->read()->participant->programmes ?? [] as $program) {
+        foreach ($participant->programmes ?? [] as $program) {
             $mine[$program->id] = $program->name;
         }
         // after the read, so a reader it logged out gets the login card, not the form
@@ -71,7 +74,7 @@ final class InfoScreen
         $page = new InfoPage(
             // optional: an event without content/emergency.php shows no contact
             emergency: $event->emergency(),
-            groups: NotificationList::groups(NotificationList::items($messages, $mine, $now)),
+            groups: NotificationList::groups(NotificationList::items($messages, $mine, $now, $participant?->role)),
             links: $event->links(),
             toast: $toast,
             view: $inbox !== null ? $view : 'info',

@@ -23,6 +23,7 @@ final class NewsLiveTest extends BrowserTestCase
         (new MessageRepository($pdo))->add(
             event: 'korbo26',
             programmeId: null,
+            role: null,
             targetLabel: 'Všem',
             title: 'Zpráva z testu',
             body: 'Nástup v 18:00 u stožáru.',

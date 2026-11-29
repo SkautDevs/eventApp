@@ -120,6 +120,15 @@ final class SubscriptionRepository
         return array_values(array_map(Row::toInt(...), $statement->fetchAll(\PDO::FETCH_COLUMN)));
     }
 
+    /** How many of this event's subscriptions were saved by no logged-in participant. */
+    public function countUnpaired(string $event): int
+    {
+        $statement = $this->pdo->prepare('SELECT COUNT(*) FROM subscriptions WHERE event = :event AND participant_id IS NULL');
+        $statement->execute(['event' => $event]);
+
+        return Row::toInt($statement->fetchColumn());
+    }
+
     /** Scoped to the event: the same browser may be subscribed to two events, and each keeps its row. */
     public function delete(string $event, string $endpoint): void
     {

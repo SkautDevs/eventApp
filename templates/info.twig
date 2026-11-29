@@ -40,6 +40,7 @@
 				<div class="news" data-key="message-{{ item.id }}">
 					<p><strong>{{ item.title }}</strong> <small class="news-when" data-sent-at="{{ item.at }}">{{ item.when }}</small></p>
 					{% if item.programme is not null %}<p class="news-programme">{{ item.programme }}</p>{% endif %}
+					{% if item.role is not null %}<p class="news-programme">Pro: {{ item.role }}</p>{% endif %}
 					<p class="news-body">{{ item.body }}</p>
 				</div>
 			{% endfor %}
