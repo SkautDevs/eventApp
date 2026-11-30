@@ -19,6 +19,7 @@ use App\Program\RegistrationRefusedException;
 use App\Program\RegistrationWindow;
 use App\Program\RoleGroup;
 use App\Program\Section;
+use App\Program\SubcampGroup;
 use App\Program\SessionExpiredException;
 use App\Program\ProgramUnavailableException;
 use PHPUnit\Framework\TestCase;
@@ -114,9 +115,13 @@ final class CachingProgramProviderTest extends TestCase
     }
 
     /** A session entry as the decorator writes it. */
+    /**
+     * A session entry as a release since contract 4.2 writes it, but without `role`: the
+     * `subcamp` key it must have to be a hit, with no subcamp.
+     */
     private static function sessionEntry(array $programmes): array
     {
-        return ['id' => 1, 'nickname' => 'Jana', 'programmes' => $programmes];
+        return ['id' => 1, 'nickname' => 'Jana', 'programmes' => $programmes, 'subcamp' => null];
     }
 
     /** @return list<array> the programmes of the participant behind TOKEN, through $provider, as rows */
@@ -172,7 +177,7 @@ final class CachingProgramProviderTest extends TestCase
         self::assertSame(2, $inner->listCalls);
         self::assertSame(1, $inner->windowCalls);
         $entry = $this->cache()->get(CachingProgramProvider::LIST_KEY);
-        self::assertSame(self::listEntry(self::PROGRAMMES) + ['places' => []], $entry->data);
+        self::assertSame(self::listEntry(self::PROGRAMMES) + ['places' => [], 'subcamps' => []], $entry->data);
         self::assertSame($this->now->format(\DATE_ATOM), $entry->fetchedAt->format(\DATE_ATOM));
     }
 
@@ -366,7 +371,7 @@ final class CachingProgramProviderTest extends TestCase
         self::assertSame('ist', $this->cache()->get(CachingProgramProvider::sessionKey(self::TOKEN))->data['role']);
     }
 
-    /** The previous release wrote the session entry without `role`: it reads as no role, fresh or stale. */
+    /** An entry without `role` (and with the `subcamp` key) reads as no role, fresh or stale. */
     public function testAnEntryWithoutARoleIsStillUsable(): void
     {
         $key = CachingProgramProvider::sessionKey(self::TOKEN);
@@ -387,6 +392,147 @@ final class CachingProgramProviderTest extends TestCase
         self::assertSame(self::OLD_PROGRAMMES, self::rows($stale->programmes));
         self::assertSame(1, $inner->identityCalls);
         self::assertCount(1, $this->reported);
+    }
+
+    public function testSubcampGroupsAreNeverCached(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->subcampGroups = [new SubcampGroup('orange', [1, 2])];
+        $provider = $this->provider($inner);
+
+        self::assertEquals([new SubcampGroup('orange', [1, 2])], $provider->getSubcampGroups());
+        self::assertEquals([new SubcampGroup('orange', [1, 2])], $provider->getSubcampGroups());
+
+        self::assertSame(2, $inner->subcampGroupsCalls);
+        self::assertSame([], glob($this->dir . '/*') ?: []);
+    }
+
+    public function testSubcampGroupsAreNotAskedForWhileTheBreakerIsOpen(): void
+    {
+        $this->seed(CachingProgramProvider::DOWN_KEY, null, CachingProgramProvider::BREAKER_SECONDS - 1);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->subcampGroups = [new SubcampGroup('orange', [1, 2])];
+        $provider = $this->provider($inner);
+
+        try {
+            $provider->getSubcampGroups();
+            self::fail('an open breaker answers the subcamps with an outage');
+        } catch (ProgramUnavailableException $e) {
+            self::assertSame('kissj is marked down: the subcamps were not asked for', $e->getMessage());
+        }
+        self::assertSame(0, $inner->subcampGroupsCalls, 'kissj is not asked');
+
+        $this->setNow($this->now->modify('+2 seconds'));
+        self::assertEquals([new SubcampGroup('orange', [1, 2])], $provider->getSubcampGroups());
+        self::assertSame(1, $inner->subcampGroupsCalls);
+    }
+
+    public function testSubcampGroupsAreNotAskedForAfterAFailureInTheSameRequest(): void
+    {
+        $blocker = (string) tempnam(sys_get_temp_dir(), 'cache-blocker');
+        try {
+            $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+            $inner->failure = self::down();
+            $inner->subcampGroups = [new SubcampGroup('orange', [1, 2])];
+            $freshness = new Freshness(new FixedClock($this->now));
+            $provider = $this->provider($inner, $freshness, cache: new FileCache($blocker . '/cache', $this->clock));
+
+            try {
+                $provider->getPrograms();
+                self::fail('the list is down and nothing is cached');
+            } catch (ProgramUnavailableException) {
+            }
+            try {
+                $provider->getSubcampGroups();
+                self::fail('the request already failed');
+            } catch (ProgramUnavailableException) {
+            }
+            self::assertSame(0, $inner->subcampGroupsCalls, 'kissj is not asked again in this request');
+
+            $freshness->reset($this->now);
+            self::assertEquals([new SubcampGroup('orange', [1, 2])], $provider->getSubcampGroups());
+            self::assertSame(1, $inner->subcampGroupsCalls);
+        } finally {
+            unlink($blocker);
+        }
+    }
+
+    /** A kissj before contract 4.2 answers the subcamps with a 404: that must not mark kissj down for the readers. */
+    public function testASubcampGroupsFailureOpensNoBreakerAndIsNotRemembered(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->subcampGroupsFailure = self::down();
+        $provider = $this->provider($inner);
+
+        foreach ([1, 2] as $call) {
+            try {
+                $provider->getSubcampGroups();
+                self::fail('the failure passes through');
+            } catch (ProgramUnavailableException $e) {
+                self::assertSame($inner->subcampGroupsFailure, $e);
+            }
+            self::assertSame($call, $inner->subcampGroupsCalls, 'asked each call');
+        }
+        self::assertNull($this->cache()->get(CachingProgramProvider::DOWN_KEY), 'no breaker');
+        self::assertSame(self::PROGRAMMES, self::rows($provider->getPrograms()), 'the list is still asked for');
+    }
+
+    public function testTheParticipantsSubcampIsCached(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->subcamp = 'orange';
+
+        self::assertSame('orange', $this->provider($inner)->getParticipant(self::TOKEN)->subcamp);
+        self::assertSame('orange', $this->provider($inner)->getParticipant(self::TOKEN)->subcamp);
+
+        self::assertSame(1, $inner->identityCalls);
+        self::assertSame('orange', $this->cache()->get(CachingProgramProvider::sessionKey(self::TOKEN))->data['subcamp']);
+    }
+
+    /** Review Focus 4: the previous release wrote the session entry without `subcamp`: it reads as none. */
+    /**
+     * Review Focus 4 (fix wave M4): an entry written before this release has no `subcamp`
+     * key. Read as "no subcamp" it would hide the reader's own subcamp's programmes until it
+     * expired, so even a fresh one is a miss and the participant is read again.
+     */
+    public function testAnEntryWithoutASubcampKeyIsAMiss(): void
+    {
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        $this->seed($key, ['id' => 1, 'nickname' => 'Jana', 'programmes' => self::OLD_PROGRAMMES, 'role' => 'tl'], 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->role = 'tl';
+        $inner->subcamp = 'orange';
+
+        $participant = $this->provider($inner)->getParticipant(self::TOKEN);
+
+        self::assertSame('orange', $participant->subcamp);
+        self::assertSame(self::PROGRAMMES, self::rows($participant->programmes));
+        self::assertSame(1, $inner->identityCalls);
+        self::assertSame('orange', $this->cache()->get($key)->data['subcamp'], 'rewritten with the key');
+    }
+
+    /** `"subcamp": null` is a participant without a subcamp: a fresh entry with it is a hit. */
+    public function testAnEntryWithANullSubcampIsAHit(): void
+    {
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 1, 'nickname' => 'Jana', 'programmes' => self::OLD_PROGRAMMES, 'role' => 'tl', 'subcamp' => null], 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->subcamp = 'orange';
+
+        $participant = $this->provider($inner)->getParticipant(self::TOKEN);
+
+        self::assertNull($participant->subcamp);
+        self::assertSame('tl', $participant->role);
+        self::assertSame(0, $inner->identityCalls);
+    }
+
+    public function testAnEntryWithASubcampThatIsNoStringIsTreatedAsMissing(): void
+    {
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['subcamp' => 5] + self::sessionEntry(self::OLD_PROGRAMMES), 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->subcamp = 'green';
+
+        self::assertSame('green', $this->provider($inner)->getParticipant(self::TOKEN)->subcamp);
+        self::assertSame(1, $inner->identityCalls);
     }
 
     public function testAnEntryWithARoleThatIsNoStringIsTreatedAsMissing(): void
@@ -448,12 +594,12 @@ final class CachingProgramProviderTest extends TestCase
         // the entry and the lock that serialises fetching it: both named by the hash
         self::assertSame([$expected . '.json', $expected . '.lock'], array_map('basename', glob($this->dir . '/*') ?: []));
         self::assertStringNotContainsString(self::TOKEN, (string) file_get_contents($this->dir . '/' . $expected . '.json'));
-        self::assertSame(self::sessionEntry(self::PROGRAMMES) + ['role' => null], $this->cache()->get($expected)->data);
+        self::assertSame(['id' => 1, 'nickname' => 'Jana', 'programmes' => self::PROGRAMMES, 'role' => null, 'subcamp' => null], $this->cache()->get($expected)->data);
     }
 
     public function testAFreshSessionEntryIsServedWithoutAsking(): void
     {
-        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 4711, 'nickname' => null, 'programmes' => self::OLD_PROGRAMMES], 299);
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 4711, 'nickname' => null, 'programmes' => self::OLD_PROGRAMMES, 'role' => null, 'subcamp' => null], 299);
         $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
 
         $participant = $this->provider($inner)->getParticipant(self::TOKEN);
@@ -849,8 +995,11 @@ final class CachingProgramProviderTest extends TestCase
         self::assertSame($list['programmes'], self::rows($provider->getPrograms()));
         self::assertSame($list['sections'], self::sectionRows($provider->getSections()));
         self::assertSame([10, 1], array_keys($provider->getSections()));
-        self::assertSame($session['programmes'], self::mine($provider));
-        self::assertSame([0, 0], [$inner->listCalls, $inner->identityCalls]);
+        self::assertSame(0, $inner->listCalls);
+        // the session entry of a release before contract 4.2 has no `subcamp` key: a miss,
+        // so the participant is read again rather than taken to have no subcamp
+        self::assertSame(self::PROGRAMMES, self::mine($provider));
+        self::assertSame(1, $inner->identityCalls);
     }
 
     public function testPlacesAreCachedWithTheList(): void
@@ -908,6 +1057,69 @@ final class CachingProgramProviderTest extends TestCase
             self::assertSame(self::PROGRAMMES, self::rows($this->provider($inner)->getPrograms()), $label);
             self::assertSame(1, $inner->windowCalls, $label);
         }
+    }
+
+    public function testSubcampNamesAreCachedWithTheList(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->subcampNames = ['orange' => 'Oranžový', '7' => 'Sedmý'];
+
+        self::assertSame(['orange' => 'Oranžový', '7' => 'Sedmý'], $this->provider($inner)->getSubcampNames());
+        // the next request: a fresh entry, served without asking
+        self::assertSame(['orange' => 'Oranžový', '7' => 'Sedmý'], $this->provider($inner)->getSubcampNames());
+
+        self::assertSame(2, $inner->listCalls, 'one inner fetch');
+        // a list, so a code that looks like a number stays a string
+        self::assertSame(
+            [['code' => 'orange', 'name' => 'Oranžový'], ['code' => '7', 'name' => 'Sedmý']],
+            $this->cache()->get(CachingProgramProvider::LIST_KEY)->data['subcamps'],
+        );
+    }
+
+    /** Review Focus 4: an entry written before 4.3 has no `subcamps`; it stays usable and names none. */
+    public function testAListEntryWithoutSubcampsIsStillUsable(): void
+    {
+        $this->seed(CachingProgramProvider::LIST_KEY, self::listEntry(self::OLD_PROGRAMMES), 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->failure = self::down();
+        $provider = $this->provider($inner);
+
+        self::assertSame([], $provider->getSubcampNames());
+        self::assertSame(self::OLD_PROGRAMMES, self::rows($provider->getPrograms()));
+        self::assertSame(0, $inner->listCalls);
+    }
+
+    /** subcamps that are no list of `{code, name}` strings make the entry the wrong shape: a miss, refetched. */
+    public function testAListEntryWithUnusableSubcampsIsTreatedAsMissing(): void
+    {
+        foreach ([
+            'an object' => ['orange' => 'Oranžový'],
+            'a row without a name' => [['code' => 'orange']],
+            'a code that is a number' => [['code' => 7, 'name' => 'Sedmý']],
+            'null' => null,
+        ] as $label => $subcamps) {
+            $this->tearDown();
+            $this->seed(CachingProgramProvider::LIST_KEY, self::listEntry(self::OLD_PROGRAMMES) + ['subcamps' => $subcamps], 10);
+            $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+            $inner->subcampNames = ['green' => 'Zelený'];
+
+            self::assertSame(['green' => 'Zelený'], $this->provider($inner)->getSubcampNames(), $label);
+            self::assertSame(1, $inner->windowCalls, $label);
+        }
+    }
+
+    /** Programme rows keep their targets in the entry; a row of the release before has none. */
+    public function testProgrammeTargetsAreCached(): void
+    {
+        $targeted = [self::PROGRAMMES[0] + ['targetRoles' => ['tl'], 'targetSubcamps' => ['orange']]];
+        $inner = new FakeProgramProvider(self::SECTIONS, $targeted);
+
+        $this->provider($inner)->getPrograms();
+        $programme = $this->provider($inner)->getPrograms()[0];
+
+        self::assertSame(['tl'], $programme->targetRoles);
+        self::assertSame(['orange'], $programme->targetSubcamps);
+        self::assertSame(2, $inner->listCalls, 'the second read was the entry');
     }
 
     /** A list entry from before the window was cached, or one whose window is not two instants, is a miss. */
@@ -1164,6 +1376,20 @@ final class FakeProgramProvider implements ProgramProviderInterface
     /** the role getParticipant() answers with */
     public ?string $role = null;
 
+    /** the subcamp getParticipant() answers with */
+    public ?string $subcamp = null;
+
+    /** @var array<string, string> what getSubcampNames() answers */
+    public array $subcampNames = [];
+
+    public int $subcampGroupsCalls = 0;
+
+    /** @var list<SubcampGroup> what getSubcampGroups() answers */
+    public array $subcampGroups = [];
+
+    /** thrown by getSubcampGroups() */
+    public ?\Throwable $subcampGroupsFailure = null;
+
     public int $startCalls = 0;
 
     public int $pollCalls = 0;
@@ -1253,7 +1479,7 @@ final class FakeProgramProvider implements ProgramProviderInterface
         if ($this->identityFailure !== null) {
             throw $this->identityFailure;
         }
-        $answer = new Participant(1, 'Jana', array_values(array_filter(array_map(Programme::fromArray(...), $this->mine))), $this->role);
+        $answer = new Participant(1, 'Jana', array_values(array_filter(array_map(Programme::fromArray(...), $this->mine))), $this->role, $this->subcamp);
         if ($this->duringIdentity !== null) {
             ($this->duringIdentity)();
         }
@@ -1276,6 +1502,25 @@ final class FakeProgramProvider implements ProgramProviderInterface
         }
 
         return $this->roles;
+    }
+
+    public function getSubcampNames(): array
+    {
+        if ($this->failure !== null) {
+            throw $this->failure;
+        }
+
+        return $this->subcampNames;
+    }
+
+    public function getSubcampGroups(): array
+    {
+        $this->subcampGroupsCalls++;
+        if ($this->subcampGroupsFailure !== null) {
+            throw $this->subcampGroupsFailure;
+        }
+
+        return $this->subcampGroups;
     }
 
     public function startPairing(string $deviceId): Pairing

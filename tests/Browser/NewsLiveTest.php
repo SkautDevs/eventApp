@@ -24,6 +24,7 @@ final class NewsLiveTest extends BrowserTestCase
             event: 'korbo26',
             programmeId: null,
             role: null,
+            subcamp: null,
             targetLabel: 'Všem',
             title: 'Zpráva z testu',
             body: 'Nástup v 18:00 u stožáru.',

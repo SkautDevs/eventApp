@@ -683,6 +683,104 @@ final class PairingTest extends AppTestCase
         self::assertSame(['status' => 'expired'], $this->poll($app));
     }
 
+    /**
+     * The roles fixture event, approved as $participantId: participant 1 is `ist` in `orange`
+     * and registered for 107 (only for `purple`), 3 is `tl` in `orange` with no programmes,
+     * 4 is `ot`.
+     */
+    private function rolesApprovingAs(int $participantId, ?ProgramProviderInterface $inner = null): App
+    {
+        $inner ??= new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState);
+        $provider = new class ($inner, $participantId) extends DelegatingProvider {
+            public function __construct(ProgramProviderInterface $inner, private readonly int $participantId)
+            {
+                parent::__construct($inner);
+            }
+
+            public function pollPairing(string $deviceCode): PairingPoll
+            {
+                return new PairingPoll(\App\Program\PairingStatus::Approved, 'stub-' . $this->participantId . '-0000000000000000', new \DateTimeImmutable('+6 months'));
+            }
+        };
+
+        return $this->createApp('roles', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+    }
+
+    /** A sheet Program would not show the approving reader is no landing: the rules after it decide. */
+    public function testALoginFromASheetNotOfferedToTheReaderFallsThrough(): void
+    {
+        // 103 is for `green` only: participant 1 (in `orange`, with a programme) lands on Moje
+        $app = $this->rolesApprovingAs(1);
+        $this->startWith($app, '103');
+        self::assertSame(['status' => 'approved', 'next' => 'programy/moje'], $this->poll($app));
+
+        // 104 is for `ist` only: participant 3 (`tl`, no programmes) lands on Přehled, here through the check button
+        $_SESSION = [];
+        $app = $this->rolesApprovingAs(3);
+        $this->startWith($app, '104');
+        $response = $this->request($app, 'POST', '/profil/kontrola');
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/roles/programy/prehled', $response->getHeaderLine('Location'));
+    }
+
+    public function testALoginFromASheetOfferedToTheReaderReturnsToIt(): void
+    {
+        // 102 is for `orange`, participant 1's subcamp
+        $app = $this->rolesApprovingAs(1);
+        $this->startWith($app, '102');
+        self::assertSame(['status' => 'approved', 'next' => 'programy#section-1-program-102'], $this->poll($app));
+
+        // 107 is for `purple` only, but participant 1 is registered for it
+        $_SESSION = [];
+        $app = $this->rolesApprovingAs(1);
+        $this->startWith($app, '107');
+        self::assertSame(['status' => 'approved', 'next' => 'programy#section-1-program-107'], $this->poll($app));
+
+        // `ot` is shown every programme, 103 for `green` too
+        $_SESSION = [];
+        $app = $this->rolesApprovingAs(4);
+        $this->startWith($app, '103');
+        self::assertSame(['status' => 'approved', 'next' => 'programy#section-1-program-103'], $this->poll($app));
+    }
+
+    /** A list that cannot be read at the approval keeps the target, as before Program filtered. */
+    public function testAnUnreadableListAtTheApprovalKeepsTheTarget(): void
+    {
+        $inner = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState)) extends DelegatingProvider {
+            public bool $down = false;
+
+            public function getPrograms(): array
+            {
+                if ($this->down) {
+                    throw new \App\Program\ProgramUnavailableException('down');
+                }
+
+                return parent::getPrograms();
+            }
+        };
+        $app = $this->rolesApprovingAs(1, $inner);
+        $this->startWith($app, '103');
+        $inner->down = true;
+
+        self::assertSame(['status' => 'approved', 'next' => 'programy#section-1-program-103'], $this->poll($app));
+    }
+
+    public function testTheApprovalReadsTheListOnlyForAReturnTarget(): void
+    {
+        $provider = $this->counted();
+        $app = $this->korbo($provider);
+        $this->request($app, 'POST', '/profil/propojit');
+        $this->poll($app);
+        self::assertSame(0, $provider->programReads, 'no target, no list');
+
+        $_SESSION = [];
+        $provider = $this->counted();
+        $app = $this->korbo($provider);
+        $this->startWith($app, '1');
+        $this->poll($app);
+        self::assertSame(2, $provider->programReads, 'the start and the approval read it once each');
+    }
+
     // --- secrets stay on the server ---
 
     /** The session token and the device code live in the server-side session only; the user code is the one thing shown. */
@@ -986,5 +1084,140 @@ final class PairingTest extends AppTestCase
     private function auth(App $app): \App\Auth\Authenticator
     {
         return $app->getContainer()->get(\App\Auth\Authenticator::class);
+    }
+
+    // --- what Program shows the reader, on Profil ---
+
+    /**
+     * The roles fixture event: participant 1 is `ist` in `orange` (Oranžový), 3 `tl` in
+     * `orange`, 4 `ot` in no subcamp. Under the name, the role and the subcamp, then what
+     * Program shows them.
+     */
+    public function testProfilSaysTheRoleTheSubcampAndWhatProgramShows(): void
+    {
+        $app = $this->createApp('roles', fixtureEvent: true);
+        $this->loginAs($app, 3, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertMatchesRegularExpression(
+            '#Jana Nováková</h2>\s*<p class="profile-role">Vedoucí oddílů · Oranžový subcamp</p>\s*<p class="profile-filter">V Programu vidíš jen programy určené pro tebe.</p>#u',
+            $html,
+        );
+    }
+
+    public function testProfilTellsOtThatProgramShowsEverything(): void
+    {
+        $app = $this->createApp('roles', fixtureEvent: true);
+        $this->loginAs($app, 4, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        // ot is in no subcamp: the role alone
+        self::assertStringContainsString('<p class="profile-role">Organizační tým</p>', $html);
+        self::assertStringContainsString('<p class="profile-filter">V Programu vidíš všechny programy.</p>', $html);
+        self::assertStringNotContainsString('jen programy určené pro tebe', $html);
+    }
+
+    /** A subcamp name the provider cannot read shows as its code. */
+    public function testProfilShowsTheSubcampCodeWhenTheNamesCannotBeRead(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getSubcampNames(): array
+            {
+                throw new \App\Program\ProgramUnavailableException('kissj is down');
+            }
+        };
+        $app = $this->createApp('roles', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+        $this->loginAs($app, 1, 'Jana Nováková');
+
+        self::assertStringContainsString('<p class="profile-role">IST · orange subcamp</p>', $this->html($app, '/profil'));
+    }
+
+    /** A participant without role and subcamp, as from a kissj before 4.1: neither line. */
+    public function testProfilWithoutRoleAndSubcampSaysNothingOfThem(): void
+    {
+        $app = $this->korbo();
+        $this->loginAs($app, 1, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertStringContainsString('Jana Nováková</h2>', $html);
+        self::assertStringNotContainsString('profile-role', $html);
+        self::assertStringNotContainsString('profile-filter', $html);
+    }
+
+    /** An event without Program has the role line but no sentence about Program. */
+    public function testProfilOfAnEventWithoutProgramSaysNothingOfProgram(): void
+    {
+        $app = $this->createApp('inbox', [
+            ProgramProviderInterface::class => new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState),
+        ], fixtureEvent: true);
+        $this->loginAs($app, 3, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertStringContainsString('<p class="profile-role">Vedoucí oddílů · Oranžový subcamp</p>', $html);
+        self::assertStringNotContainsString('profile-filter', $html);
+    }
+
+    /** @return iterable<string, array{\Throwable}> */
+    public static function profilReadFailures(): iterable
+    {
+        yield 'an outage' => [new \App\Program\ProgramUnavailableException('kissj is down')];
+        yield 'bad data' => [new ProgramDataException('kissj sent no participant for the session endpoint')];
+    }
+
+    /** A participant read that fails shows neither line, and logs nobody out. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('profilReadFailures')]
+    public function testAFailedParticipantReadOnProfilShowsNeitherLine(\Throwable $failure): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState), $failure) extends DelegatingProvider {
+            public function __construct(ProgramProviderInterface $inner, private readonly \Throwable $failure)
+            {
+                parent::__construct($inner);
+            }
+
+            public function getParticipant(string $sessionToken): Participant
+            {
+                throw $this->failure;
+            }
+        };
+        $app = $this->createApp('roles', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+        $this->loginAs($app, 3, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertStringContainsString('Jana Nováková</h2>', $html);
+        self::assertStringNotContainsString('profile-role', $html);
+        self::assertStringNotContainsString('profile-filter', $html);
+    }
+
+    /** kissj no longer knows the session: Profil's own read logs the reader out and says why. */
+    public function testAGoneSessionOnProfilLogsOutThere(): void
+    {
+        $app = $this->korbo(new class ($this->counted()) extends DelegatingProvider {
+            public function getParticipant(string $sessionToken): Participant
+            {
+                throw new SessionExpiredException();
+            }
+        });
+        $this->loginAs($app, 1, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertStringContainsString('Nejsi přihlášen', $html);
+        self::assertStringContainsString('Propojení s KissJ už neplatí', $html);
+        self::assertStringNotContainsString('profile-role', $html);
+        self::assertNull($this->auth($app)->identity());
+    }
+
+    public function testLoggedOutProfilSaysNothingOfRoles(): void
+    {
+        $html = $this->html($this->createApp('roles', fixtureEvent: true), '/profil');
+
+        self::assertStringContainsString('Nejsi přihlášen', $html);
+        self::assertStringNotContainsString('profile-role', $html);
+        self::assertStringNotContainsString('profile-filter', $html);
     }
 }

@@ -9,16 +9,17 @@
 // MockHandler, so the stub serves exactly what the kissj provider would. sections.json and
 // places.json are kissj's own shape already and are copied as they are (places.json is `[]`
 // for a list without `places`). programs.json carries `preregistered` only where it is true
-// (the stub reads a missing key as false), `placeId` only where it is set and `images` only
-// where there are any; a photo URL loses the converter's fake origin `https://kissj.example`,
-// so it is root-relative and served from www/ (bin/demo-media.php draws the photos, and runs
+// (the stub reads a missing key as false), `placeId` only where it is set, `images` only
+// where there are any and `targetRoles` and `targetSubcamps` only where they are not empty;
+// a photo URL loses the converter's fake origin `https://kissj.example`, so it is
+// root-relative and served from www/ (bin/demo-media.php draws the photos, and runs
 // before this script, after a converter). registration.json is the
 // list's registration window, written when either end is set and removed when
 // it has none (the stub reads a missing file as no window). registered.json gives the
 // fixture participant, read through the session endpoint from participant.json, the
 // programmes kissj lists for them, keyed by their participant id. participants.json
-// (nicknames) and roles.json (each role code with its participant ids) are hand-written and
-// not touched.
+// (nicknames), roles.json (each role code with its participant ids) and subcamps.json (each
+// subcamp's code, Czech name and participant ids) are hand-written and not touched.
 // --clamp-all-day moves calendar-export "all day" entries (00:00-23:59) to the given hours
 // in the served fixtures only; the kissj corpus under tests/ stays verbatim.
 

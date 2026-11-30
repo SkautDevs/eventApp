@@ -15,7 +15,9 @@ use App\Program\ProgrammeImage;
  * organisers' messages and what the footer offers. `images` are the programme's photos,
  * the sheet's gallery, and `imageKeys` the morph's key of each one's frame and dot; `placeId`
  * is its place, and `placeHref` the link to that place on Místa, null until completed() is
- * given one.
+ * given one. `targetSubcamps` are the subcamp codes the programme is offered to (contract
+ * 4.2), and `audience` the `Pro` fact that names them (SheetBuilder::audience()), null
+ * until completed() is given one.
  */
 final readonly class Sheet
 {
@@ -33,6 +35,7 @@ final readonly class Sheet
     /**
      * @param list<SheetMessage> $messages
      * @param list<ProgrammeImage> $images in the source's order
+     * @param list<string> $targetSubcamps in the source's order; empty: every subcamp
      */
     public function __construct(
         public int $id,
@@ -52,6 +55,8 @@ final readonly class Sheet
         public array $images = [],
         public ?int $placeId = null,
         public ?string $placeHref = null,
+        public array $targetSubcamps = [],
+        public ?string $audience = null,
     ) {
         $keys = [];
         $seen = [];
@@ -70,11 +75,11 @@ final readonly class Sheet
     }
 
     /**
-     * A copy with the organisers' messages, the footer and the link to the place.
+     * A copy with the organisers' messages, the footer, the link to the place and the `Pro` fact.
      *
      * @param list<SheetMessage> $messages
      */
-    public function completed(array $messages, ?SheetFooter $footer, ?string $placeHref = null): self
+    public function completed(array $messages, ?SheetFooter $footer, ?string $placeHref = null, ?string $audience = null): self
     {
         return new self(
             $this->id,
@@ -94,6 +99,8 @@ final readonly class Sheet
             $this->images,
             $this->placeId,
             $placeHref,
+            $this->targetSubcamps,
+            $audience,
         );
     }
 }

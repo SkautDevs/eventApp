@@ -5,10 +5,18 @@ declare(strict_types=1);
 namespace App\Module\Profile;
 
 use App\Auth\Authenticator;
+use App\Auth\CurrentParticipant;
 use App\Auth\IdentityView;
 use App\Auth\PairingState;
+use App\EventConfig;
 use App\Module\Profile\View\PairingView;
 use App\Module\Profile\View\ProfilePage;
+use App\Program\Audience;
+use App\Program\Participant;
+use App\Program\ProgramDataException;
+use App\Program\ProgramProviderInterface;
+use App\Program\ProgramUnavailableException;
+use App\Program\RoleLabel;
 use App\Toast\Toasts;
 use App\View\TemplateContext;
 use Psr\Http\Message\ResponseInterface;
@@ -21,12 +29,20 @@ use Slim\Views\Twig;
  * link) goes into the start form's hidden `program` field, digits only and not checked
  * against the provider (the start checks it); pending, the field of `Začít znovu` carries
  * the pairing's own return target on, so a restart keeps it.
+ *
+ * Paired, the participant is read best effort (CurrentParticipant), before the identity is
+ * taken, since a session kissj no longer knows logs the reader out on that read: under the
+ * name, the reader's role and subcamp (roleLine()) and, for an event with Program, what
+ * Program shows them (programFilter()). A failed read shows neither.
  */
 final class ShowAction
 {
     public function __construct(
         private readonly Authenticator $auth,
         private readonly PairingState $pairingState,
+        private readonly CurrentParticipant $participant,
+        private readonly ProgramProviderInterface $provider,
+        private readonly EventConfig $event,
         private readonly Toasts $toasts,
         private readonly Twig $twig,
     ) {}
@@ -34,6 +50,7 @@ final class ShowAction
     /** @param array<string, string> $args */
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
+        $participant = $this->participant->read()->participant;
         $identity = $this->auth->identity();
         $pairing = $identity === null ? $this->pairingState->pending() : null;
         // a login's or a logout's, once
@@ -50,8 +67,43 @@ final class ShowAction
                 $pairing !== null => $this->pairingState->returnProgram(),
                 default => PairingState::programId($request->getQueryParams()['program'] ?? null),
             },
+            roleLine: $participant === null ? null : $this->roleLine($participant),
+            programFilter: $participant === null || !$this->event->isEnabled('programs') ? null : self::programFilter($participant),
         );
 
         return $this->toasts->mark($this->twig->render($response, 'profile.twig', TemplateContext::of($page)), $toast);
+    }
+
+    /**
+     * `<role label> · <subcamp name> subcamp`, of the parts kissj knows; null when it knows
+     * neither. The subcamp's name is read only for a reader in one, and a failure, or a
+     * code the list does not name, shows the code.
+     */
+    private function roleLine(Participant $participant): ?string
+    {
+        $parts = [];
+        if ($participant->role !== null) {
+            $parts[] = RoleLabel::of($participant->role);
+        }
+        if ($participant->subcamp !== null) {
+            try {
+                $names = $this->provider->getSubcampNames();
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                $names = [];
+            }
+            $parts[] = ($names[$participant->subcamp] ?? $participant->subcamp) . ' subcamp';
+        }
+
+        return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /** What Program shows the reader (Audience): everything for `ot`, else only what is for them; null without a role. */
+    private static function programFilter(Participant $participant): ?string
+    {
+        return match ($participant->role) {
+            null => null,
+            Audience::EVERYTHING_ROLE => 'V Programu vidíš všechny programy.',
+            default => 'V Programu vidíš jen programy určené pro tebe.',
+        };
     }
 }

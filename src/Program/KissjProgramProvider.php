@@ -13,14 +13,18 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Talks to kissj's programme and device API, as kissj's API contract 4.1 describes it: the
- * list (with its places), the device pairing, the participant behind a device session (with
- * their role), the event's roles, the write endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
+ * Talks to kissj's programme and device API, as kissj's API contract 4.3 describes it: the
+ * list (with its places and subcamp names), the device pairing, the participant behind a
+ * device session (with their role and subcamp), the event's roles and subcamps, the write
+ * endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
  * register() and unregister(), its `enrolment` window the RegistrationWindow, its
  * `isAutoenrolled` a programme's `preregistered`, and its refusals `alreadyEnrolled` and
  * `notEnrolled` are `alreadyRegistered` and `notRegistered` (REFUSALS). Everything that
  * arrives is validated here rather than trusted: the 3.0 fields strict, the 3.1 additions
- * lenient. A list without `places`, `placeId` or `images` reads without them. A
+ * lenient. A list without `places`, `placeId` or `images` reads without them. The 4.2
+ * additions (`targetRoles`, `targetSubcamps`, the participant's `subcamp`) read as none
+ * when missing and are strict when sent: a malformed one fails the answer. The 4.3
+ * `subcamps` names are lenient, as `places` are (subcampNames()). A
  * `places` value that is not a list, a `placeId` that is not a positive integer or a
  * malformed image is dropped, never a failed list (a `places` that is no list is logged
  * as `kissj.places-invalid`). A photo is kept only when its `url` and `thumbUrl` are both
@@ -43,7 +47,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
     private const array REFUSALS = ['alreadyEnrolled' => 'alreadyRegistered', 'notEnrolled' => 'notRegistered'];
 
     /**
-     * @var array{sections: array<int, Section>, programmes: list<Programme>, registration: RegistrationWindow, places: array<int, Place>}|null
+     * @var array{sections: array<int, Section>, programmes: list<Programme>, registration: RegistrationWindow, places: array<int, Place>, subcamps: array<string, string>}|null
      *      the list response, fetched once
      */
     private ?array $list = null;
@@ -90,6 +94,12 @@ final class KissjProgramProvider implements ProgramProviderInterface
         return $this->list()['registration'];
     }
 
+    /** From the same list response as the programmes (contract 4.3); none when the list has no `subcamps`. */
+    public function getSubcampNames(): array
+    {
+        return $this->list()['subcamps'];
+    }
+
     public function getParticipant(string $sessionToken): Participant
     {
         $where = 'the session endpoint';
@@ -120,6 +130,11 @@ final class KissjProgramProvider implements ProgramProviderInterface
         if ($role !== null && !is_string($role)) {
             throw new ProgramDataException(sprintf('kissj sent a role that is not a string for %s', $where));
         }
+        // contract 4.2: a 4.1 kissj sends no `subcamp`, which is no subcamp, as null and "" are
+        $subcamp = $participant['subcamp'] ?? null;
+        if ($subcamp !== null && !is_string($subcamp)) {
+            throw new ProgramDataException(sprintf('kissj sent a subcamp that is not a string for %s', $where));
+        }
 
         // an empty nickname is no nickname: the generic heading, not a blank one
         return new Participant(
@@ -127,6 +142,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
             $nickname === '' ? null : $nickname,
             $this->programmes($data, $where),
             $role === '' ? null : $role,
+            $subcamp === '' ? null : $subcamp,
         );
     }
 
@@ -161,38 +177,62 @@ final class KissjProgramProvider implements ProgramProviderInterface
      */
     public function getRoles(): array
     {
-        $where = 'the roles endpoint';
-        $rows = $this->request(
-            'GET',
-            'v3/participant/roles',
-            [],
-            null,
-            'kissj.roles',
-            'GET v3/participant/roles',
-            $where,
-        )['roles'] ?? null;
+        return array_map(
+            static fn(array $group): RoleGroup => new RoleGroup($group[0], $group[1]),
+            $this->groups('v3/participant/roles', 'roles', 'role', 'kissj.roles', 'the roles endpoint', unique: false),
+        );
+    }
+
+    /**
+     * Contract 4.2's subcamp list, validated as the roles are; a subcamp listed twice fails
+     * the answer too. A 4.1 kissj answers 404, a KissjTransferException.
+     */
+    public function getSubcampGroups(): array
+    {
+        return array_map(
+            static fn(array $group): SubcampGroup => new SubcampGroup($group[0], $group[1]),
+            $this->groups('v3/participant/subcamps', 'subcamps', 'subcamp', 'kissj.subcamps', 'the subcamps endpoint', unique: true),
+        );
+    }
+
+    /**
+     * One of the participant reads grouped by a code (`{"<list>": [{"<field>": code,
+     * "participantIds": [...]}]}`), validated as a whole. The messages name the endpoint and
+     * the kind of entry, never a value kissj sent.
+     *
+     * @param bool $unique whether a code listed twice fails the answer
+     * @return list<array{string, list<int>}> each code with its ids, duplicates dropped, in kissj's order
+     */
+    private function groups(string $path, string $list, string $field, string $op, string $where, bool $unique): array
+    {
+        $rows = $this->request('GET', $path, [], null, $op, 'GET ' . $path, $where)[$list] ?? null;
         if (!is_array($rows) || !array_is_list($rows)) {
-            throw new ProgramDataException(sprintf('kissj sent no list of roles for %s', $where));
+            throw new ProgramDataException(sprintf('kissj sent no list of %s for %s', $list, $where));
         }
         $groups = [];
+        $seen = [];
         foreach ($rows as $row) {
             if (!is_array($row)) {
-                throw new ProgramDataException(sprintf('kissj sent a role entry that is not an object for %s', $where));
+                throw new ProgramDataException(sprintf('kissj sent a %s entry that is not an object for %s', $field, $where));
             }
-            $role = $row['role'] ?? null;
-            if (!is_string($role) || $role === '') {
-                throw new ProgramDataException(sprintf('kissj sent a role entry without a role code for %s', $where));
+            $code = $row[$field] ?? null;
+            if (!is_string($code) || $code === '') {
+                throw new ProgramDataException(sprintf('kissj sent a %s entry without a %s code for %s', $field, $field, $where));
             }
+            if ($unique && isset($seen[$code])) {
+                throw new ProgramDataException(sprintf('kissj sent a %s entry twice for %s', $field, $where));
+            }
+            $seen[$code] = true;
             $ids = $row['participantIds'] ?? null;
             if (!is_array($ids) || !array_is_list($ids)) {
-                throw new ProgramDataException(sprintf('kissj sent a role entry without a list of participantIds for %s', $where));
+                throw new ProgramDataException(sprintf('kissj sent a %s entry without a list of participantIds for %s', $field, $where));
             }
             foreach ($ids as $id) {
                 if (!is_int($id)) {
                     throw new ProgramDataException(sprintf('kissj sent a participant id that is not an integer for %s', $where));
                 }
             }
-            $groups[] = new RoleGroup($role, array_values(array_unique($ids)));
+            $groups[] = [$code, array_values(array_unique($ids))];
         }
 
         return $groups;
@@ -303,11 +343,11 @@ final class KissjProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * `programmes`, `sections`, `enrolment` and `places` arrive in one response and a
+     * `programmes`, `sections`, `enrolment`, `places` and `subcamps` arrive in one response and a
      * request asks for all of them, so the list is fetched and validated once, as a whole,
      * for the provider's lifetime — which is one request.
      *
-     * @return array{sections: array<int, Section>, programmes: list<Programme>, registration: RegistrationWindow, places: array<int, Place>}
+     * @return array{sections: array<int, Section>, programmes: list<Programme>, registration: RegistrationWindow, places: array<int, Place>, subcamps: array<string, string>}
      */
     private function list(): array
     {
@@ -322,6 +362,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
                 'programmes' => $this->programmes($data, $where),
                 'registration' => self::enrolmentWindow($data['enrolment'] ?? null, $where),
                 'places' => $this->places($data),
+                'subcamps' => $this->subcampNames($data),
             ];
         }
 
@@ -347,6 +388,46 @@ final class KissjProgramProvider implements ProgramProviderInterface
         }
 
         return Places::fromKissj($data['places']);
+    }
+
+    /**
+     * The list's `subcamps` (contract 4.3), lenient as `places` are, since the names only
+     * label codes that every reader can show as they are: none when the key is missing; a
+     * value that is not a list is none, an item without a non-empty string `code` and a
+     * string `name` is skipped, and of a code named twice the first name wins. Anything
+     * dropped is logged once per read as `kissj.subcamps-invalid`, never with a value. An
+     * empty name is the code itself, as kissj sends a label without a Czech translation.
+     *
+     * @param array<mixed> $data
+     * @return array<string, string> code => name, in kissj's order
+     */
+    private function subcampNames(array $data): array
+    {
+        if (!array_key_exists('subcamps', $data)) {
+            return [];
+        }
+        $rows = $data['subcamps'];
+        if (!is_array($rows) || !array_is_list($rows)) {
+            $this->logger->warning('kissj.subcamps-invalid');
+
+            return [];
+        }
+        $names = [];
+        $dropped = 0;
+        foreach ($rows as $row) {
+            $code = is_array($row) ? ($row['code'] ?? null) : null;
+            $name = is_array($row) ? ($row['name'] ?? null) : null;
+            if (!is_string($code) || $code === '' || !is_string($name) || array_key_exists($code, $names)) {
+                $dropped++;
+                continue;
+            }
+            $names[$code] = $name === '' ? $code : $name;
+        }
+        if ($dropped > 0) {
+            $this->logger->warning('kissj.subcamps-invalid', ['dropped' => $dropped]);
+        }
+
+        return $names;
     }
 
     /** @param mixed $raw the list's `enrolment`, trusted for nothing */
@@ -498,10 +579,11 @@ final class KissjProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * Maps one kissj programme onto a Programme — see kissj's API contract 4.1. The 3.0
+     * Maps one kissj programme onto a Programme — see kissj's API contract 4.3. The 3.0
      * fields are strict; `placeId` (a positive integer, else none) and `images` (malformed
-     * elements and photos off the provider's origin left out) are lenient.
-     * Fields the contract does not map (`targetRoles`, whatever comes later) are ignored.
+     * elements and photos off the provider's origin left out) are lenient; `targetRoles` and
+     * `targetSubcamps` are none when missing and strict when sent.
+     * Fields the contract does not map (whatever comes later) are ignored.
      *
      * @param mixed $kissj one element of whatever kissj sent, trusted for nothing
      * @param int $dropped counts the photos left out for their origin
@@ -540,7 +622,32 @@ final class KissjProgramProvider implements ProgramProviderInterface
             preregistered: $preregistered,
             placeId: is_int($kissj['placeId'] ?? null) && $kissj['placeId'] >= 1 ? $kissj['placeId'] : null,
             images: $this->images($kissj['images'] ?? null, $dropped, $droppedOrigin),
+            targetRoles: self::targets($kissj, 'targetRoles'),
+            targetSubcamps: self::targets($kissj, 'targetSubcamps'),
         );
+    }
+
+    /**
+     * A programme's list of codes (`targetRoles`, `targetSubcamps`): none when the key is
+     * missing (a kissj before 4.2 sends no `targetSubcamps`), a data error when it is not a
+     * list of non-empty strings.
+     *
+     * @param array<mixed> $kissj
+     * @return list<string>
+     */
+    private static function targets(array $kissj, string $key): array
+    {
+        $codes = $kissj[$key] ?? [];
+        if (!is_array($codes) || !array_is_list($codes)) {
+            throw new ProgramDataException(sprintf('kissj program record has a %s that is not a list', $key));
+        }
+        foreach ($codes as $code) {
+            if (!is_string($code) || $code === '') {
+                throw new ProgramDataException(sprintf('kissj program record has a %s entry that is not a code', $key));
+            }
+        }
+
+        return $codes;
     }
 
     /**

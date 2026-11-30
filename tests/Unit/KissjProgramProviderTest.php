@@ -11,6 +11,7 @@ use App\Program\ProgramDataException;
 use App\Program\RegistrationRefusedException;
 use App\Program\RoleGroup;
 use App\Program\Section;
+use App\Program\SubcampGroup;
 use App\Program\SessionExpiredException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
@@ -136,6 +137,7 @@ final class KissjProgramProviderTest extends TestCase
             'perex' => 'Perex programu.',
             'tools' => null,
             'preregistered' => false,
+            'targetRoles' => ['ist', 'guest'],
         ], $programs[0]->toArray());
     }
 
@@ -595,6 +597,185 @@ final class KissjProgramProviderTest extends TestCase
         } catch (ProgramDataException $e) {
             self::assertStringNotContainsString('98765', $e->getMessage());
         }
+    }
+
+    public function testSubcampGroupsAreReadFromTheSubcampsEndpoint(): void
+    {
+        $groups = $this->answering(self::json(['subcamps' => [
+            ['subcamp' => 'orange', 'participantIds' => [5, 12]],
+            ['subcamp' => 'green', 'participantIds' => [3, 9, 9]],
+        ]]))->getSubcampGroups();
+
+        $request = $this->lastRequest();
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/v3/participant/subcamps', $request->getUri()->getPath());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertEquals([new SubcampGroup('orange', [5, 12]), new SubcampGroup('green', [3, 9])], $groups);
+        self::assertSame([3, 9], $groups[1]->participantIds, 'duplicates dropped, a list again');
+    }
+
+    public function testAnEmptySubcampListIsNoSubcamps(): void
+    {
+        self::assertSame([], $this->answering(self::json(['subcamps' => []]))->getSubcampGroups());
+    }
+
+    /** @return iterable<string, array{array<mixed>}> */
+    public static function malformedSubcampGroups(): iterable
+    {
+        yield 'no subcamps key' => [['groups' => [['subcamp' => 'sentinelcamp', 'participantIds' => [98765]]]]];
+        yield 'subcamps an object' => [['subcamps' => ['sentinelcamp' => [98765]]]];
+        yield 'a row that is not an object' => [['subcamps' => ['sentinelcamp']]];
+        yield 'a row without a subcamp' => [['subcamps' => [['participantIds' => [98765]]]]];
+        yield 'an empty subcamp' => [['subcamps' => [['subcamp' => '', 'participantIds' => [98765]]]]];
+        yield 'a subcamp that is a number' => [['subcamps' => [['subcamp' => 98765, 'participantIds' => [1]]]]];
+        yield 'participantIds missing' => [['subcamps' => [['subcamp' => 'sentinelcamp']]]];
+        yield 'participantIds not a list' => [['subcamps' => [['subcamp' => 'sentinelcamp', 'participantIds' => ['a' => 98765]]]]];
+        yield 'an id that is a string' => [['subcamps' => [['subcamp' => 'sentinelcamp', 'participantIds' => ['98765']]]]];
+        yield 'a subcamp listed twice' => [['subcamps' => [
+            ['subcamp' => 'sentinelcamp', 'participantIds' => [98765]],
+            ['subcamp' => 'sentinelcamp', 'participantIds' => [1]],
+        ]]];
+    }
+
+    /** @param array<mixed> $body */
+    #[DataProvider('malformedSubcampGroups')]
+    public function testMalformedSubcampGroupsAreADataError(array $body): void
+    {
+        try {
+            $this->answering(self::json($body))->getSubcampGroups();
+            self::fail('no provider error');
+        } catch (ProgramDataException $e) {
+            self::assertStringContainsString('the subcamps endpoint', $e->getMessage());
+            self::assertStringNotContainsString('sentinelcamp', $e->getMessage());
+            self::assertStringNotContainsString('98765', $e->getMessage());
+        }
+    }
+
+    /** A kissj without contract 4.2 has no subcamps endpoint: that is an outage like any other. */
+    public function testA404OnTheSubcampsEndpointIsUnavailable(): void
+    {
+        try {
+            $this->answering(new Response(404))->getSubcampGroups();
+            self::fail('a 404 did not fail');
+        } catch (ProgramUnavailableException $e) {
+            self::assertInstanceOf(KissjTransferException::class, $e);
+            self::assertSame('kissj answered HTTP 404 on the subcamps endpoint', $e->getMessage());
+        }
+    }
+
+    public function testTheParticipantCarriesItsSubcamp(): void
+    {
+        $participant = $this->answering(self::session(['id' => 7, 'nickname' => 'Vlk', 'role' => 'tl', 'subcamp' => 'orange']))->getParticipant(self::TOKEN);
+
+        self::assertSame('orange', $participant->subcamp);
+        self::assertSame('tl', $participant->role);
+    }
+
+    /** A 4.1 kissj sends no `subcamp`: no subcamp, as `null` and `""` are. */
+    public function testAParticipantWithoutASubcampKeyHasNoSubcamp(): void
+    {
+        foreach ([['id' => 7], ['id' => 7, 'subcamp' => null], ['id' => 7, 'subcamp' => '']] as $record) {
+            self::assertNull($this->answering(self::session($record))->getParticipant(self::TOKEN)->subcamp);
+        }
+
+        try {
+            $this->answering(self::session(['id' => 7, 'subcamp' => 98765]))->getParticipant(self::TOKEN);
+            self::fail('a subcamp that is a number was accepted');
+        } catch (ProgramDataException $e) {
+            self::assertStringNotContainsString('98765', $e->getMessage());
+        }
+    }
+
+    public function testTheListsTargetsAreMapped(): void
+    {
+        $programmes = $this->answering(new Response(200, [], self::listBody([
+            self::programme(['targetRoles' => ['pl', 'tl'], 'targetSubcamps' => ['orange', 'green']]),
+            array_diff_key(self::programme(['id' => 6]), ['targetRoles' => true]),
+            self::programme(['id' => 7, 'targetRoles' => [], 'targetSubcamps' => []]),
+        ])))->getPrograms();
+
+        self::assertSame(['pl', 'tl'], $programmes[0]->targetRoles);
+        self::assertSame(['orange', 'green'], $programmes[0]->targetSubcamps);
+        // a 4.1 kissj sends no targetSubcamps, a programme for everyone none at all
+        self::assertSame([[], []], [$programmes[1]->targetRoles, $programmes[1]->targetSubcamps]);
+        self::assertSame([[], []], [$programmes[2]->targetRoles, $programmes[2]->targetSubcamps]);
+    }
+
+    public function testMalformedTargetsAreADataError(): void
+    {
+        foreach (['targetRoles', 'targetSubcamps'] as $key) {
+            foreach (['orange', ['a' => 'orange'], [5], [''], [['orange']]] as $value) {
+                try {
+                    $this->answering(new Response(200, [], self::listBody([self::programme([$key => $value])])))->getPrograms();
+                    self::fail(sprintf('%s %s was accepted', $key, var_export($value, true)));
+                } catch (ProgramDataException $e) {
+                    self::assertStringContainsString($key, $e->getMessage());
+                }
+            }
+        }
+    }
+
+    public function testSubcampNamesComeFromTheList(): void
+    {
+        $body = json_decode(self::listBody([self::programme()]), true) + ['subcamps' => [
+            ['code' => 'orange', 'name' => 'Oranžový'],
+            ['code' => 'green', 'name' => 'Zelený'],
+            ['code' => '7', 'name' => ''],
+        ]];
+        $provider = $this->answering(self::json($body));
+
+        self::assertSame(['orange' => 'Oranžový', 'green' => 'Zelený', '7' => '7'], $provider->getSubcampNames());
+        self::assertCount(1, $provider->getPrograms(), 'the same response: no second request');
+    }
+
+    /** A 4.2 kissj sends no `subcamps`: no names. */
+    public function testAListWithoutSubcampsNamesNone(): void
+    {
+        self::assertSame([], $this->answering(new Response(200, [], self::listBody([self::programme()])))->getSubcampNames());
+    }
+
+    /**
+     * The names only label codes, so a bad `subcamps` never fails the list: the valid items
+     * are kept, the rest dropped with one warning that quotes nothing kissj sent.
+     *
+     * @return iterable<string, array{mixed, array<string, string>}> the value and the names it gives
+     */
+    public static function malformedSubcampNames(): iterable
+    {
+        yield 'not a list' => [['orange' => 'Sentinel'], []];
+        yield 'null' => [null, []];
+        yield 'a string' => ['Sentinel', []];
+        yield 'an item that is not an object' => [['Sentinel', ['code' => 'green', 'name' => 'Zelený']], ['green' => 'Zelený']];
+        yield 'no code' => [[['name' => 'Sentinel']], []];
+        yield 'an empty code' => [[['code' => '', 'name' => 'Sentinel']], []];
+        yield 'a code that is a number' => [[['code' => 98765, 'name' => 'Sentinel'], ['code' => 'green', 'name' => 'Zelený']], ['green' => 'Zelený']];
+        yield 'no name' => [[['code' => 'orange']], []];
+        yield 'a name that is a number' => [[['code' => 'orange', 'name' => 98765]], []];
+        yield 'a code named twice keeps the first' => [[['code' => 'orange', 'name' => 'Oranžový'], ['code' => 'orange', 'name' => 'Sentinel']], ['orange' => 'Oranžový']];
+    }
+
+    /** @param array<string, string> $names */
+    #[DataProvider('malformedSubcampNames')]
+    public function testMalformedSubcampNamesAreDroppedAndTheListStillReads(mixed $subcamps, array $names): void
+    {
+        $body = json_decode(self::listBody([self::programme(), self::programme(['id' => 6])]), true) + ['subcamps' => $subcamps];
+        $provider = $this->answering(self::json($body));
+
+        self::assertSame($names, $provider->getSubcampNames());
+        self::assertSame([5, 6], array_column($provider->getPrograms(), 'id'), 'the programmes still read');
+        $records = $this->log->getRecords();
+        self::assertCount(1, $records);
+        self::assertSame('kissj.subcamps-invalid', $records[0]->message);
+        self::assertStringNotContainsString('Sentinel', json_encode($records[0]->context) ?: '');
+        self::assertStringNotContainsString('98765', json_encode($records[0]->context) ?: '');
+    }
+
+    public function testWellFormedSubcampNamesLogNothing(): void
+    {
+        $body = json_decode(self::listBody([self::programme()]), true) + ['subcamps' => [['code' => 'orange', 'name' => 'Oranžový']]];
+        $this->answering(self::json($body))->getSubcampNames();
+
+        self::assertSame([], $this->log->getRecords());
     }
 
     public function testStartingAPairingSendsTheDeviceIdAndMapsTheAnswer(): void

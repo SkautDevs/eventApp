@@ -50,6 +50,16 @@ abstract class DelegatingProvider implements ProgramProviderInterface
         return $this->inner->getRoles();
     }
 
+    public function getSubcampNames(): array
+    {
+        return $this->inner->getSubcampNames();
+    }
+
+    public function getSubcampGroups(): array
+    {
+        return $this->inner->getSubcampGroups();
+    }
+
     public function startPairing(string $deviceId): Pairing
     {
         return $this->inner->startPairing($deviceId);

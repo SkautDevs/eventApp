@@ -17,12 +17,14 @@ use App\Module\Admin\View\ProgrammeGroup;
 use App\Module\Admin\View\ProgrammeOption;
 use App\Module\Admin\View\ReachRow;
 use App\Module\Admin\View\RoleOption;
+use App\Module\Admin\View\SubcampOption;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\Programme;
 use App\Program\ProgramUnavailableException;
 use App\Program\RoleGroup;
 use App\Program\RoleLabel;
+use App\Program\SubcampGroup;
 use App\Push\MessageRepository;
 use App\Push\SubscriptionRepository;
 use App\Time\Zone;
@@ -34,10 +36,10 @@ use Slim\Views\Twig;
 
 /**
  * The admin page as the admin actions render it (View\AdminPage): the send form (with a
- * fresh one-time nonce), the result a send flashed, the Dosah table, the roles and the
- * programme picker grouped by day, the participants' messages for an event with `inbox`
- * (View\InboxSection), and the message log fifty to a page; and the 403 page of a refused
- * POST, which hands back what was typed.
+ * fresh one-time nonce), the result a send flashed, the Dosah table, the roles, the
+ * subcamps and the programme picker grouped by day, the participants' messages for an
+ * event with `inbox` (View\InboxSection), and the message log fifty to a page; and the 403
+ * page of a refused POST, which hands back what was typed.
  */
 final class AdminPageRenderer
 {
@@ -57,6 +59,13 @@ final class AdminPageRenderer
      */
     private readonly \WeakMap $roleReads;
 
+    /**
+     * subcampGroups() per request, as roles(): one subcamp read per render at most.
+     *
+     * @var \WeakMap<ServerRequestInterface, array{subcamps: list<SubcampGroup>|null}>
+     */
+    private readonly \WeakMap $subcampReads;
+
     public function __construct(
         private readonly EventConfig $event,
         private readonly AdminSession $admin,
@@ -68,6 +77,7 @@ final class AdminPageRenderer
         private readonly ClockInterface $clock,
     ) {
         $this->roleReads = new \WeakMap();
+        $this->subcampReads = new \WeakMap();
     }
 
     /**
@@ -88,6 +98,9 @@ final class AdminPageRenderer
         $page = max(1, FormField::int($params, 'page', 1));
         [$programmes, $unavailable] = $this->programmes();
         $roles = $this->roles($request);
+        $subcamps = $this->subcampGroups($request);
+        // the names only when there is a subcamp to name, a row or a refused target
+        $names = ($subcamps ?? []) !== [] || str_starts_with($values->target ?? '', 'subcamp:') ? $this->subcampNames() : [];
 
         // the result of a send is flashed by the POST and shown once, on the GET it redirects to
         $flash = $request->getMethod() === 'GET' ? $this->admin->takeResult() : null;
@@ -103,8 +116,9 @@ final class AdminPageRenderer
             result: is_array($result) ? NotifyResult::fromArray($result) : null,
             errors: $errors,
             values: $values,
-            reach: $this->reach($roles),
+            reach: $this->reach($roles, $subcamps ?? [], $names),
             roles: self::roleOptions($roles ?? [], $values->target),
+            subcamps: $this->subcampOptions($subcamps ?? [], $names, $values->target),
             groups: self::programmeOptions($programmes, $this->clock->now()->setTimezone(Zone::prague())),
             programmesUnavailable: $unavailable,
             log: $this->messages->page($slug, $page, self::LOG_PAGE),
@@ -172,6 +186,79 @@ final class AdminPageRenderer
     }
 
     /**
+     * The event's subcamp groups for Komu and the Dosah table, read as roles() reads the
+     * roles: never cached across requests, once per request. An outage, or a kissj before
+     * contract 4.2 (its 404), leaves no subcamps, and the page says nothing of them.
+     *
+     * @return list<SubcampGroup>|null null when the subcamps could not be read
+     */
+    public function subcampGroups(ServerRequestInterface $request): ?array
+    {
+        if (!isset($this->subcampReads[$request])) {
+            try {
+                $subcamps = $this->provider->getSubcampGroups();
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                $subcamps = null;
+            }
+            $this->subcampReads[$request] = ['subcamps' => $subcamps];
+        }
+
+        return $this->subcampReads[$request]['subcamps'];
+    }
+
+    /**
+     * `<name> subcamp`, as Dosah, Komu and the message log name a subcamp: the name from
+     * the programme list (contract 4.3), or the code when the list does not name it or
+     * cannot be read.
+     *
+     * @param array<string, string>|null $names getSubcampNames(); null reads them
+     */
+    public function subcampLabel(string $code, ?array $names = null): string
+    {
+        $names ??= $this->subcampNames();
+
+        return ($names[$code] ?? $code) . ' subcamp';
+    }
+
+    /**
+     * The subcamp names, best effort: a failure names every subcamp by its code.
+     *
+     * @return array<string, string>
+     */
+    private function subcampNames(): array
+    {
+        try {
+            return $this->provider->getSubcampNames();
+        } catch (ProgramUnavailableException|ProgramDataException) {
+            return [];
+        }
+    }
+
+    /**
+     * The subcamps for Komu, in kissj's order, after the roles. A refused subcamp send keeps
+     * its target, as a refused role send does (roleOptions()): a subcamp kissj could not
+     * list just now is offered after them and stays selected.
+     *
+     * @param list<SubcampGroup> $subcamps
+     * @param array<string, string> $names
+     * @return list<SubcampOption>
+     */
+    private function subcampOptions(array $subcamps, array $names, string $target): array
+    {
+        $options = [];
+        foreach ($subcamps as $group) {
+            $options[] = new SubcampOption('subcamp:' . $group->subcamp, $this->subcampLabel($group->subcamp, $names));
+        }
+        if (str_starts_with($target, 'subcamp:') && !in_array($target, array_column($options, 'value'), true)) {
+            $code = substr($target, strlen('subcamp:'));
+            // a bare `subcamp:` has no label of its own: it shows as typed
+            $options[] = new SubcampOption($target, $code === '' ? $target : $this->subcampLabel($code, $names));
+        }
+
+        return $options;
+    }
+
+    /**
      * The roles for Komu, in kissj's order. A refused role send keeps its target: a role
      * kissj could not list just now (an outage, or a role gone since the page was opened)
      * is offered after them and stays selected, so a retry cannot fall back to `Všem` and
@@ -196,15 +283,19 @@ final class AdminPageRenderer
     }
 
     /**
-     * The Dosah table: `Všem` first, then each role in kissj's order. A role's participants
-     * are its ids and its subscribed ones those of them with a subscription; `Všem` has the
-     * sum over the roles (unknown without roles), every participant with a subscription, and
-     * the subscriptions saved by no logged-in participant.
+     * The Dosah table: `Všem` first, then each role in kissj's order, then each subcamp in
+     * kissj's order. A role's or a subcamp's participants are its ids and its subscribed ones
+     * those of them with a subscription; `Všem` has the sum over the roles (unknown without
+     * roles; the subcamps are not added, a participant is in a role and maybe a subcamp too),
+     * every participant with a subscription, and the subscriptions saved by no logged-in
+     * participant.
      *
      * @param list<RoleGroup>|null $roles
+     * @param list<SubcampGroup> $subcamps
+     * @param array<string, string> $names
      * @return list<ReachRow>
      */
-    private function reach(?array $roles): array
+    private function reach(?array $roles, array $subcamps, array $names): array
     {
         $slug = $this->event->slug;
         $subscribed = $this->subscriptions->subscribedParticipantIds($slug);
@@ -226,7 +317,17 @@ final class AdminPageRenderer
             $this->subscriptions->countUnpaired($slug),
         );
 
-        return [$everyone, ...$rows];
+        $subcampRows = [];
+        foreach ($subcamps as $group) {
+            $subcampRows[] = new ReachRow(
+                $this->subcampLabel($group->subcamp, $names),
+                count($group->participantIds),
+                count(array_intersect($group->participantIds, $subscribed)),
+                0,
+            );
+        }
+
+        return [$everyone, ...$rows, ...$subcampRows];
     }
 
     /** Podpis: required, at most 40 characters. */

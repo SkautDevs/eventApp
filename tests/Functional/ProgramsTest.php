@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Functional;
 
 use App\Module\Programs\View\Sheet;
+use App\Program\LocalProgramProvider;
 use App\Program\ProgramProviderInterface;
 use Tests\CoreStylesheet;
 
@@ -221,6 +222,16 @@ final class ProgramsTest extends AppTestCase
                 return [];
             }
 
+            public function getSubcampNames(): array
+            {
+                return [];
+            }
+
+            public function getSubcampGroups(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 throw new \LogicException('not used by this test');
@@ -383,6 +394,16 @@ final class ProgramsTest extends AppTestCase
             }
 
             public function getRoles(): array
+            {
+                return [];
+            }
+
+            public function getSubcampNames(): array
+            {
+                return [];
+            }
+
+            public function getSubcampGroups(): array
             {
                 return [];
             }
@@ -696,6 +717,135 @@ final class ProgramsTest extends AppTestCase
         self::assertSame(200, $response->getStatusCode());
 
         return (string) $response->getBody();
+    }
+
+    /**
+     * The roles fixture event: 101 for everyone, 102 for `orange`, 103 for `green`, 104 for
+     * `ist`, 105 for `tl`, 106 for `tl` and `tp` of `orange` and `green`, 107 for `purple`.
+     * Participant 1 is `ist` in `orange` and registered for 107, 2 `ist` in `green`, 3 `tl`
+     * in `orange`, 4 `ot` in no subcamp.
+     *
+     * @return iterable<string, array{?int, list<int>}> the reader and the programmes Program shows them
+     */
+    public static function audiences(): iterable
+    {
+        yield 'logged out' => [null, [101, 102, 103, 104, 105, 106, 107]];
+        yield 'ist in orange, registered for a purple programme' => [1, [101, 102, 104, 107]];
+        yield 'ist in green' => [2, [101, 103, 104]];
+        yield 'tl in orange' => [3, [101, 102, 105, 106]];
+        yield 'ot' => [4, [101, 102, 103, 104, 105, 106, 107]];
+    }
+
+    /** @param list<int> $shown */
+    #[\PHPUnit\Framework\Attributes\DataProvider('audiences')]
+    public function testProgramShowsTheReaderOnlyWhatIsForTheirRoleAndSubcamp(?int $participant, array $shown): void
+    {
+        $app = $this->createApp('roles', fixtureEvent: true);
+        if ($participant !== null) {
+            $this->loginAs($app, $participant);
+        }
+
+        $html = (string) $this->request($app, 'GET', '/programy')->getBody();
+
+        self::assertSame($shown, self::viewIds($html, 'timeline'), 'Harmonogram');
+        self::assertSame($shown, self::viewIds($html, 'overview'), 'Přehled');
+        foreach ([101, 102, 103, 104, 105, 106, 107] as $id) {
+            self::assertSame(in_array($id, $shown, true), str_contains($html, 'data-pg-detail="' . $id . '"'), 'the sheet of ' . $id);
+        }
+    }
+
+    /** Review Focus 2: a registered programme no longer offered to the reader stays, in Moje too. */
+    public function testARegisteredProgrammeNotOfferedToTheReaderStaysInMoje(): void
+    {
+        $app = $this->createApp('roles', fixtureEvent: true);
+        $this->loginAs($app, 1);
+
+        $html = (string) $this->request($app, 'GET', '/programy/moje')->getBody();
+
+        self::assertSame([107], self::viewIds($html, 'list'));
+        self::assertContains(107, self::viewIds($html, 'timeline'));
+        self::assertStringContainsString('<p class="sheet-mine"><i class="fas fa-star" aria-hidden="true"></i> Tvůj program</p>', self::sheetBody($html, 107));
+    }
+
+    /** Review Focus 1: a reader whose participant read fails sees every programme, never an empty Program. */
+    public function testAReaderWhoseParticipantReadFailsSeesEveryProgramme(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getParticipant(string $sessionToken): \App\Program\Participant
+            {
+                throw new \App\Program\ProgramUnavailableException('kissj is down');
+            }
+        };
+        $app = $this->createApp('roles', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+        $this->loginAs($app, 3);
+
+        $html = (string) $this->request($app, 'GET', '/programy')->getBody();
+
+        self::assertSame([101, 102, 103, 104, 105, 106, 107], self::viewIds($html, 'timeline'));
+        self::assertStringContainsString('Osobní program se nepodařilo načíst.', $html);
+    }
+
+    public function testTheSheetSaysWhichSubcampsAProgrammeIsFor(): void
+    {
+        $html = (string) $this->request($this->createApp('roles', fixtureEvent: true), 'GET', '/programy')->getBody();
+
+        self::assertStringContainsString('<dt>Kde</dt><dd>Louka</dd><dt>Pro</dt><dd>Oranžový a Zelený subcamp</dd></dl>', self::sheetBody($html, 106));
+        self::assertStringContainsString('<dt>Pro</dt><dd>Oranžový subcamp</dd></dl>', self::sheetBody($html, 102));
+        self::assertStringContainsString('<dt>Pro</dt><dd>Fialový subcamp</dd></dl>', self::sheetBody($html, 107));
+        // a programme for every subcamp, if only for some roles, says nothing of subcamps
+        self::assertStringNotContainsString('<dt>Pro</dt>', self::sheetBody($html, 101));
+        self::assertStringNotContainsString('<dt>Pro</dt>', self::sheetBody($html, 104));
+    }
+
+    /** The names are an extra: a provider that cannot name the subcamps leaves the codes. */
+    public function testASheetShowsTheCodesWhenTheNamesCannotBeRead(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState)) extends DelegatingProvider {
+            public int $namesCalls = 0;
+
+            public function getSubcampNames(): array
+            {
+                $this->namesCalls++;
+
+                throw new \App\Program\ProgramDataException('kissj sent a subcamp without a code and a name for the list endpoint');
+            }
+        };
+        $app = $this->createApp('roles', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+
+        $response = $this->request($app, 'GET', '/programy');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('<dt>Pro</dt><dd>orange a green subcamp</dd></dl>', self::sheetBody((string) $response->getBody(), 106));
+        self::assertSame(1, $provider->namesCalls);
+    }
+
+    /** No sheet names a subcamp: the names are not asked for. */
+    public function testTheNamesAreNotReadWithoutASubcampProgramme(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__, 2) . '/events/korbo26/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getSubcampNames(): array
+            {
+                throw new \LogicException('not asked');
+            }
+        };
+
+        self::assertSame(200, $this->request($this->createApp('korbo26', [ProgramProviderInterface::class => $provider]), 'GET', '/programy')->getStatusCode());
+    }
+
+    /**
+     * The ids of the programmes one view shows, in document order, each once.
+     *
+     * @param 'overview'|'timeline'|'list' $view
+     * @return list<int>
+     */
+    private static function viewIds(string $html, string $view): array
+    {
+        self::assertSame(1, preg_match('~<div class="view view-' . $view . '"(.*?)(?=<div class="view view-|<div class="tabs-wrap")~s', $html, $m), 'the page has the ' . $view . ' view');
+        preg_match_all('~<(?:a|article) class="(?:tl-card|pl-item)[^"]*"[^>]* data-key="(\d+)"~', $m[1], $ids);
+        $unique = array_values(array_unique(array_map('intval', $ids[1])));
+        sort($unique);
+
+        return $unique;
     }
 
     /** The inside of programme $id's `.sheet-body`, up to the next body or the close row. */

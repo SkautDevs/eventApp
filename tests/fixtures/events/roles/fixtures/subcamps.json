@@ -1,0 +1,5 @@
+[
+    {"code": "orange", "name": "Oranžový", "participantIds": [1, 3]},
+    {"code": "green", "name": "Zelený", "participantIds": [2]},
+    {"code": "purple", "name": "Fialový", "participantIds": []}
+]

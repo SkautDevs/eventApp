@@ -14,23 +14,30 @@ final class PairingLandingTest extends TestCase
 {
     public function testAReturnTargetWins(): void
     {
-        self::assertSame('programy#section-1-program-1', PairingCheck::landing('programy#section-1-program-1', self::withProgrammes(), true));
+        self::assertSame('programy#section-1-program-1', PairingCheck::landing('programy#section-1-program-1', true, self::withProgrammes(), true));
     }
 
     public function testAParticipantWithProgrammesLandsOnMoje(): void
     {
-        self::assertSame('programy/moje', PairingCheck::landing(null, self::withProgrammes(), true));
+        self::assertSame('programy/moje', PairingCheck::landing(null, true, self::withProgrammes(), true));
     }
 
     public function testAParticipantWithoutProgrammesLandsOnPrehled(): void
     {
-        self::assertSame('programy/prehled', PairingCheck::landing(null, new Participant(1, null, []), true));
+        self::assertSame('programy/prehled', PairingCheck::landing(null, true, new Participant(1, null, []), true));
+    }
+
+    /** A target Program would not show the reader (Audience) falls through to the rules after it. */
+    public function testAHiddenReturnTargetFallsThrough(): void
+    {
+        self::assertSame('programy/moje', PairingCheck::landing('programy#section-1-program-1', false, self::withProgrammes(), true));
+        self::assertSame('programy/prehled', PairingCheck::landing('programy#section-1-program-1', false, new Participant(1, null, []), true));
     }
 
     public function testAnEventWithoutProgramLandsOnProfil(): void
     {
-        self::assertSame('profil', PairingCheck::landing('programy#section-1-program-1', self::withProgrammes(), false));
-        self::assertSame('profil', PairingCheck::landing(null, new Participant(1, null, []), false));
+        self::assertSame('profil', PairingCheck::landing('programy#section-1-program-1', true, self::withProgrammes(), false));
+        self::assertSame('profil', PairingCheck::landing(null, true, new Participant(1, null, []), false));
     }
 
     private static function withProgrammes(): Participant

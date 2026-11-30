@@ -21,9 +21,10 @@ final class Migrator
         1 => 'step1',
         2 => 'step2',
         3 => 'step3',
+        4 => 'step4',
     ];
 
-    public const int VERSION = 3;
+    public const int VERSION = 4;
 
     public function migrate(\PDO $pdo): void
     {
@@ -122,6 +123,15 @@ final class Migrator
     private function step3(\PDO $pdo): void
     {
         $pdo->exec('ALTER TABLE messages ADD COLUMN role TEXT NULL');
+    }
+
+    /**
+     * The kissj subcamp code a message was sent to (MessageRepository), NULL for everyone, a
+     * role and a programme, and for every message logged before this step.
+     */
+    private function step4(\PDO $pdo): void
+    {
+        $pdo->exec('ALTER TABLE messages ADD COLUMN subcamp TEXT NULL');
     }
 
     private static function messagesTable(): string

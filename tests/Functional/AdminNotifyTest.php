@@ -55,7 +55,10 @@ final class AdminNotifyTest extends AppTestCase
         ]);
     }
 
-    /** The `roles` fixture event: participants 1 and 2 are `ist`, 3 is `tl`. */
+    /**
+     * The `roles` fixture event: participants 1 and 2 are `ist`, 3 is `tl`, 4 is `ot`;
+     * 1 and 3 are in the `orange` subcamp (Oranžový), 2 in `green` (Zelený).
+     */
     private function rolesApp(array $overrides = []): \Slim\App
     {
         return $this->createApp('roles', overrides: $overrides + [
@@ -67,7 +70,8 @@ final class AdminNotifyTest extends AppTestCase
     /**
      * The roles event's local source with korbo26's programmes, so Komu has programme groups
      * beside the roles; `rolesDown` makes getRoles() fail as a kissj outage does, and
-     * `rolesCalls` counts every getRoles(), failed or not.
+     * `rolesCalls` counts every getRoles(), failed or not; `subcampsDown`,
+     * `subcampsCalls` and `namesDown` do the same for getSubcampGroups() and getSubcampNames().
      */
     private function rolesProvider(): DelegatingProvider
     {
@@ -78,6 +82,12 @@ final class AdminNotifyTest extends AppTestCase
             public bool $rolesDown = false;
 
             public int $rolesCalls = 0;
+
+            public bool $subcampsDown = false;
+
+            public int $subcampsCalls = 0;
+
+            public bool $namesDown = false;
 
             public function __construct(ProgramProviderInterface $roles, private readonly ProgramProviderInterface $korbo)
             {
@@ -97,6 +107,25 @@ final class AdminNotifyTest extends AppTestCase
                 }
 
                 return parent::getRoles();
+            }
+
+            public function getSubcampGroups(): array
+            {
+                $this->subcampsCalls++;
+                if ($this->subcampsDown) {
+                    throw new \App\Program\ProgramUnavailableException('kissj answered HTTP 404 on the subcamps endpoint');
+                }
+
+                return parent::getSubcampGroups();
+            }
+
+            public function getSubcampNames(): array
+            {
+                if ($this->namesDown) {
+                    throw new \App\Program\ProgramUnavailableException('kissj down');
+                }
+
+                return parent::getSubcampNames();
             }
         };
     }
@@ -309,7 +338,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testARefusedHideShowsTheExpiredLinkPageWithoutAnEcho(): void
     {
-        $id = $this->messages->add(event: 'obrok19', programmeId: null, role: null, targetLabel: 'Všem', title: 'T', body: 'B', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'obrok19', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'T', body: 'B', signature: 'Lung', sent: 1, removed: 0, unreached: null);
 
         $response = $this->request($this->app(), 'POST', '/admin/notify/' . $id . '/hidden', ['csrf' => 'abc', 'hidden' => '1', 'signature' => 'Lung']);
 
@@ -462,9 +491,10 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(303, $response->getStatusCode());
         self::assertNull($this->sender->calls[0][5]);
         self::assertSame('/korbo26/informace', $this->sender->calls[0][4]);
-        self::assertCount(8, $this->sender->calls[0]);
+        self::assertCount(9, $this->sender->calls[0]);
         self::assertNull($this->sender->calls[0][6], 'a message for everyone names no programme');
         self::assertNull($this->sender->calls[0][7], 'nor a role');
+        self::assertNull($this->sender->calls[0][8], 'nor a subcamp');
         $logged = $this->messages->page('korbo26', 1)[0];
         self::assertSame(['Změna', 'Lung', null, 'Všem'], [$logged->title, $logged->signature, $logged->programmeId, $logged->targetLabel]);
         self::assertNull($logged->unreached);
@@ -487,9 +517,10 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(303, $response->getStatusCode());
         self::assertContains(1, $this->sender->calls[0][5]);
         self::assertSame(sprintf('/korbo26/programy#section-%d-program-%d', $programme['section']['id'], $programme['id']), $this->sender->calls[0][4]);
-        self::assertCount(8, $this->sender->calls[0]);
+        self::assertCount(9, $this->sender->calls[0]);
         self::assertSame($programme['id'], $this->sender->calls[0][6], 'the payload names the programme');
         self::assertNull($this->sender->calls[0][7], 'a programme send names no role');
+        self::assertNull($this->sender->calls[0][8], 'nor a subcamp');
         $logged = $this->messages->page('korbo26', 1)[0];
         self::assertSame($programme['id'], $logged->programmeId);
         self::assertSame($programme['name'], $logged->targetLabel);
@@ -631,6 +662,16 @@ final class AdminNotifyTest extends AppTestCase
                 return [];
             }
 
+            public function getSubcampNames(): array
+            {
+                return [];
+            }
+
+            public function getSubcampGroups(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 return $this->stub->startPairing($deviceId);
@@ -745,7 +786,7 @@ final class AdminNotifyTest extends AppTestCase
     public function testTheLogPagesByFifty(): void
     {
         for ($i = 1; $i <= 51; $i++) {
-            $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Zpráva č. ' . $i . '.', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+            $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Zpráva č. ' . $i . '.', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         }
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
@@ -769,7 +810,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testHidingIsRecordedAndReversible(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $csrf = $this->logIn($app, 'korbo-token');
 
@@ -792,7 +833,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testHidingNeedsAPodpis(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $csrf = $this->logIn($app, 'korbo-token');
 
@@ -805,7 +846,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testHidingNeedsTheSessionAndTheEventsOwnMessage(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $csrf = $this->logIn($app, 'korbo-token');
 
@@ -813,7 +854,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(403, $forged->getStatusCode());
         self::assertCount(1, $this->messages->visible('korbo26'));
 
-        $foreign = $this->messages->add(event: 'obrok27', programmeId: null, role: null, targetLabel: 'Všem', title: 'Cizí', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $foreign = $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Cizí', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $response = $this->request($app, 'POST', '/admin/notify/' . $foreign . '/hidden', ['csrf' => $csrf, 'hidden' => '1', 'signature' => 'Jana']);
         self::assertSame(404, $response->getStatusCode());
         self::assertCount(1, $this->messages->visible('obrok27'));
@@ -821,8 +862,8 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testARoleMessageInTheLogIsMarkedAsARole(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: null, role: 'ist', targetLabel: 'IST', title: 'Pro IST', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
-        $this->messages->add(event: 'korbo26', programmeId: 5, role: null, targetLabel: 'Volejbal', title: 'Pro volejbal', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Pro IST', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: 5, role: null, subcamp: null, targetLabel: 'Volejbal', title: 'Pro volejbal', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
 
@@ -834,7 +875,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testMarkupInTheLogIsShownAsText(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: '<b>x</b>', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: '<b>x</b>', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
 
@@ -876,7 +917,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame('push.sent', $records[0]->message);
         self::assertSame(\Monolog\Level::Info, $records[0]->level);
         // no participant id, no title, no body
-        self::assertSame(['event' => 'korbo26', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => $programme['id'], 'role' => null], $records[0]->context);
+        self::assertSame(['event' => 'korbo26', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => $programme['id'], 'role' => null, 'subcamp' => null], $records[0]->context);
     }
 
     public function testARoleSendIsLoggedWithItsRoleCode(): void
@@ -891,7 +932,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertCount(1, $records);
         self::assertSame('push.sent', $records[0]->message);
         // a role code, but no participant id, no title, no body
-        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => 'ist'], $records[0]->context);
+        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => 'ist', 'subcamp' => null], $records[0]->context);
     }
 
     public function testAReusedNonceSendsNothingAndReturnsTheTypedMessage(): void
@@ -959,7 +1000,7 @@ final class AdminNotifyTest extends AppTestCase
     {
         $pdo = AppTestCase::memoryDb();
         $throwing = new class implements \App\Push\PushSenderInterface {
-            public function sendToEvent(string $event, string $title, string $body, ?string $icon = null, ?string $url = null, ?array $participantIds = null, ?int $programme = null, ?string $role = null): \App\Push\SendResult
+            public function sendToEvent(string $event, string $title, string $body, ?string $icon = null, ?string $url = null, ?array $participantIds = null, ?int $programme = null, ?string $role = null, ?string $subcamp = null): \App\Push\SendResult
             {
                 throw new \RuntimeException('push service exploded');
             }
@@ -1062,6 +1103,16 @@ final class AdminNotifyTest extends AppTestCase
                 return [];
             }
 
+            public function getSubcampNames(): array
+            {
+                return [];
+            }
+
+            public function getSubcampGroups(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 throw new \LogicException('not used by this test');
@@ -1110,7 +1161,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testTheSendFormsPodpisSaysItIsNotShown(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
 
@@ -1133,9 +1184,12 @@ final class AdminNotifyTest extends AppTestCase
 
         self::assertSame([
             ['', 'Účastníků', 'S notifikacemi'],
-            ['Všem', '3', '2 + 1 nepřihlášených'],
+            ['Všem', '4', '2 + 1 nepřihlášených'],
             ['IST', '2', '1'],
             ['Vedoucí oddílů', '1', '1'],
+            ['Organizační tým', '1', '0'],
+            ['Oranžový subcamp', '2', '2'],
+            ['Zelený subcamp', '1', '0'],
         ], self::reach($html));
         self::assertStringContainsString('<th scope="row">Všem</th>', $html);
         self::assertNotFalse(strpos($html, '<label for="target">'));
@@ -1151,7 +1205,7 @@ final class AdminNotifyTest extends AppTestCase
 
         $rows = self::reach((string) $this->request($app, 'GET', '/admin/notify')->getBody());
 
-        self::assertSame(['Všem', '3', '2'], $rows[1]);
+        self::assertSame(['Všem', '4', '2'], $rows[1]);
     }
 
     public function testAnEventWithoutRolesHasOnlyTheEveryoneRow(): void
@@ -1194,7 +1248,7 @@ final class AdminNotifyTest extends AppTestCase
 
         $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
 
-        self::assertMatchesRegularExpression('#<optgroup label="Role">\s*<option value="role:ist">IST</option>\s*<option value="role:tl">Vedoucí oddílů</option>\s*</optgroup>#', $html);
+        self::assertMatchesRegularExpression('#<optgroup label="Role">\s*<option value="role:ist">IST</option>\s*<option value="role:tl">Vedoucí oddílů</option>\s*<option value="role:ot">Organizační tým</option>\s*</optgroup>#', $html);
         self::assertNotFalse(strpos($html, '<optgroup label="středa 16. 9.">'));
         self::assertLessThan(strpos($html, '<optgroup label="středa 16. 9.">'), strpos($html, '<optgroup label="Role">'));
 
@@ -1248,7 +1302,7 @@ final class AdminNotifyTest extends AppTestCase
         $html = (string) $response->getBody();
         self::assertStringContainsString('Vybraná role neexistuje.', $html);
         self::assertStringNotContainsString('Vybraný program neexistuje.', $html);
-        self::assertMatchesRegularExpression('#<optgroup label="Role">\s*<option value="role:ist">IST</option>\s*<option value="role:tl">Vedoucí oddílů</option>\s*<option value="' . preg_quote($target, '#') . '" selected>' . preg_quote($label, '#') . '</option>\s*</optgroup>#', $html);
+        self::assertMatchesRegularExpression('#<optgroup label="Role">\s*<option value="role:ist">IST</option>\s*<option value="role:tl">Vedoucí oddílů</option>\s*<option value="role:ot">Organizační tým</option>\s*<option value="' . preg_quote($target, '#') . '" selected>' . preg_quote($label, '#') . '</option>\s*</optgroup>#', $html);
         self::assertSame(1, substr_count($html, ' selected>'), 'no other option is selected');
         self::assertSame([], $this->sender->calls);
         self::assertSame(0, $this->messages->count('roles'));
@@ -1283,5 +1337,152 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(303, $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'role:ist', 'csrf' => $csrf, 'nonce' => $nonce])->getStatusCode());
         self::assertCount(1, $this->sender->calls);
         self::assertSame([1, 2], $this->sender->calls[0][5]);
+    }
+
+    // --- subcamps ---
+
+    public function testKomuOffersTheSubcampsAfterTheRolesAndBeforeTheProgrammes(): void
+    {
+        $app = $this->rolesApp([ProgramProviderInterface::class => $this->rolesProvider()]);
+        $this->logIn($app, 'roles-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertMatchesRegularExpression('#</optgroup>\s*<optgroup label="Subcamp">\s*<option value="subcamp:orange">Oranžový subcamp</option>\s*<option value="subcamp:green">Zelený subcamp</option>\s*</optgroup>#', $html);
+        self::assertLessThan(strpos($html, '<optgroup label="Subcamp">'), strpos($html, '<optgroup label="Role">'));
+        self::assertLessThan(strpos($html, '<optgroup label="středa 16. 9.">'), strpos($html, '<optgroup label="Subcamp">'));
+        // Fialový has nobody in it: kissj leaves it out, and so does the page
+        self::assertStringNotContainsString('Fialový', $html);
+    }
+
+    public function testASubcampSendReachesOnlyThatSubcampsParticipants(): void
+    {
+        $this->subscribe('roles', 'a', 1);
+        $log = new \Monolog\Handler\TestHandler();
+        $app = $this->rolesApp([\Psr\Log\LoggerInterface::class => new \Monolog\Logger('eventapp', [$log])]);
+        $csrf = $this->logIn($app, 'roles-token');
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'subcamp:orange', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+
+        self::assertSame(303, $response->getStatusCode());
+        self::assertCount(1, $this->sender->calls);
+        self::assertSame([1, 3], $this->sender->calls[0][5]);
+        self::assertNull($this->sender->calls[0][6], 'a subcamp message names no programme');
+        self::assertNull($this->sender->calls[0][7], 'nor a role');
+        self::assertSame('orange', $this->sender->calls[0][8], 'the sender is told the subcamp, for its target tag');
+        self::assertSame('/roles/informace', $this->sender->calls[0][4]);
+        $logged = $this->messages->page('roles', 1)[0];
+        self::assertSame(['orange', null, null, 'Oranžový subcamp', 1], [$logged->subcamp, $logged->role, $logged->programmeId, $logged->targetLabel, $logged->unreached]);
+        // a subcamp code, but no participant id, no title, no body
+        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => null, 'subcamp' => 'orange'], $log->getRecords()[0]->context);
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+        self::assertMatchesRegularExpression('#<strong>Odesláno: 2</strong>[^<]*, adresátů bez notifikací: 1</p>#', $html);
+        self::assertMatchesRegularExpression('#</strong> · Subcamp: Oranžový subcamp</p>#', $html);
+    }
+
+    /** @return iterable<string, array{string, string}> the target and the label it is offered under */
+    public static function forgedSubcamps(): iterable
+    {
+        yield 'an unknown code' => ['subcamp:xyz', 'xyz subcamp'];
+        yield 'a subcamp nobody is in' => ['subcamp:purple', 'Fialový subcamp'];
+        yield 'no code' => ['subcamp:', 'subcamp:'];
+    }
+
+    /** A subcamp kissj does not list stays selected on the re-rendered form, as a forged role does. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forgedSubcamps')]
+    public function testAForgedSubcampIsRejectedAndNothingIsSentOrLogged(string $target, string $label): void
+    {
+        $app = $this->rolesApp();
+        $csrf = $this->logIn($app, 'roles-token');
+        $nonce = $this->nonceOnPage($app);
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => $target, 'csrf' => $csrf, 'nonce' => $nonce]);
+
+        self::assertSame(422, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('Vybraný subcamp neexistuje.', $html);
+        self::assertStringNotContainsString('Vybraný program neexistuje.', $html);
+        self::assertMatchesRegularExpression('#<optgroup label="Subcamp">\s*<option value="subcamp:orange">Oranžový subcamp</option>\s*<option value="subcamp:green">Zelený subcamp</option>\s*<option value="' . preg_quote($target, '#') . '" selected>' . preg_quote($label, '#') . '</option>\s*</optgroup>#', $html);
+        self::assertSame(1, substr_count($html, ' selected>'), 'no other option is selected');
+        self::assertStringContainsString('value="Změna"', $html);
+        self::assertSame([], $this->sender->calls);
+        self::assertSame(0, $this->messages->count('roles'));
+        // the nonce was kept: the same form still sends
+        self::assertSame(303, $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => '', 'csrf' => $csrf, 'nonce' => $nonce])->getStatusCode());
+        self::assertCount(1, $this->sender->calls);
+    }
+
+    public function testKissjFailingToListASubcampSendsNothingAndKeepsTheNonce(): void
+    {
+        $provider = $this->rolesProvider();
+        $app = $this->rolesApp([ProgramProviderInterface::class => $provider]);
+        $csrf = $this->logIn($app, 'roles-token');
+        $nonce = $this->nonceOnPage($app);
+        self::assertSame(1, $provider->subcampsCalls, 'one render asks kissj once');
+        $provider->subcampsDown = true;
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'subcamp:orange', 'csrf' => $csrf, 'nonce' => $nonce]);
+
+        self::assertSame(502, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('Nepodařilo se načíst účastníky subcampu z KissJ, nic nebylo odesláno.', $html);
+        self::assertSame(2, $provider->subcampsCalls, 'the page the 502 renders reuses the failed read instead of asking again');
+        self::assertMatchesRegularExpression('#<optgroup label="Subcamp">\s*<option value="subcamp:orange" selected>Oranžový subcamp</option>\s*</optgroup>#', $html);
+        self::assertSame(1, substr_count($html, ' selected>'), 'no other option is selected');
+        self::assertStringContainsString('value="Změna"', $html);
+        self::assertStringContainsString('Začínáme v 15:00</textarea>', $html);
+        self::assertSame([], $this->sender->calls);
+        self::assertSame(0, $this->messages->count('roles'));
+
+        $provider->subcampsDown = false;
+        self::assertSame(303, $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'subcamp:orange', 'csrf' => $csrf, 'nonce' => $nonce])->getStatusCode());
+        self::assertSame([1, 3], $this->sender->calls[0][5]);
+    }
+
+    /**
+     * Review Focus 5: a kissj 4.1 lists the roles but answers the subcamps with a 404. The
+     * page keeps the role rows and options, shows no subcamp row or option and no notice, and
+     * asks for the subcamps once per render.
+     */
+    public function testUnreadableSubcampsLeaveTheRolesAlone(): void
+    {
+        $this->subscribe('roles', 'a', 1);
+        $provider = $this->rolesProvider();
+        $provider->subcampsDown = true;
+        $app = $this->rolesApp([ProgramProviderInterface::class => $provider]);
+        $this->logIn($app, 'roles-token');
+
+        $response = $this->request($app, 'GET', '/admin/notify');
+
+        self::assertSame(200, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertSame([
+            ['', 'Účastníků', 'S notifikacemi'],
+            ['Všem', '4', '1'],
+            ['IST', '2', '1'],
+            ['Vedoucí oddílů', '1', '0'],
+            ['Organizační tým', '1', '0'],
+        ], self::reach($html));
+        self::assertStringContainsString('<optgroup label="Role">', $html);
+        self::assertStringNotContainsString('<optgroup label="Subcamp">', $html);
+        self::assertStringNotContainsString('subcamp', $html);
+        self::assertStringNotContainsString('class="notice"', $html);
+        self::assertSame(1, $provider->subcampsCalls);
+    }
+
+    /** Names that cannot be read name every subcamp by its code. */
+    public function testUnreadableSubcampNamesShowTheCodes(): void
+    {
+        $provider = $this->rolesProvider();
+        $provider->namesDown = true;
+        $app = $this->rolesApp([ProgramProviderInterface::class => $provider]);
+        $csrf = $this->logIn($app, 'roles-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertStringContainsString('<option value="subcamp:orange">orange subcamp</option>', $html);
+        self::assertContains(['orange subcamp', '2', '0'], self::reach($html));
+        $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'subcamp:green', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+        self::assertSame('green subcamp', $this->messages->page('roles', 1)[0]->targetLabel);
     }
 }

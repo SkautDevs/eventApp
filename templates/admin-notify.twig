@@ -43,6 +43,13 @@
 					{% endfor %}
 				</optgroup>
 			{% endif %}
+			{% if subcamps is not empty %}
+				<optgroup label="Subcamp">
+					{% for option in subcamps %}
+						<option value="{{ option.value }}"{% if values.target == option.value %} selected{% endif %}>{{ option.label }}</option>
+					{% endfor %}
+				</optgroup>
+			{% endif %}
 			{% for group in groups %}
 				<optgroup label="{{ group.start|dateToCzechDayName }} {{ group.label }}">
 					{% for option in group.options %}
@@ -70,7 +77,7 @@
 	<h2>Odeslané zprávy</h2>
 	{% for entry in log %}
 		<article class="notify-log-entry">
-			<p><strong>{{ entry.sentAt|date('j. n. Y H:i') }}</strong> · {% if entry.role is not null %}Role: {% endif %}{{ entry.targetLabel }}</p>
+			<p><strong>{{ entry.sentAt|date('j. n. Y H:i') }}</strong> · {% if entry.role is not null %}Role: {% elseif entry.subcamp is not null %}Subcamp: {% endif %}{{ entry.targetLabel }}</p>
 			<h3>{{ entry.title }}</h3>
 			<p class="notify-log-body">{{ entry.body }}</p>
 			<p>Podpis: {{ entry.signature }}</p>

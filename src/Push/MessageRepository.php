@@ -23,12 +23,14 @@ final class MessageRepository
 
     /**
      * Logs a message with the counts its send came to. `$role` is the kissj role code it went
-     * to; it and `$programmeId` are both null for a message to everyone.
+     * to and `$subcamp` the kissj subcamp code; they and `$programmeId` are all null for a
+     * message to everyone.
      */
     public function add(
         string $event,
         ?int $programmeId,
         ?string $role,
+        ?string $subcamp,
         string $targetLabel,
         string $title,
         string $body,
@@ -40,14 +42,15 @@ final class MessageRepository
         ?int $failed = null,
     ): int {
         $statement = $this->pdo->prepare(
-            'INSERT INTO messages (event, sent_at, programme_id, role, target_label, title, body, signature, sent, removed, failed, unreached)
-             VALUES (:event, :sent_at, :programme_id, :role, :target_label, :title, :body, :signature, :sent, :removed, :failed, :unreached)',
+            'INSERT INTO messages (event, sent_at, programme_id, role, subcamp, target_label, title, body, signature, sent, removed, failed, unreached)
+             VALUES (:event, :sent_at, :programme_id, :role, :subcamp, :target_label, :title, :body, :signature, :sent, :removed, :failed, :unreached)',
         );
         $statement->execute([
             'event' => $event,
             'sent_at' => $this->stamp($at),
             'programme_id' => $programmeId,
             'role' => $role,
+            'subcamp' => $subcamp,
             'target_label' => $targetLabel,
             'title' => $title,
             'body' => $body,
@@ -63,13 +66,14 @@ final class MessageRepository
 
     /**
      * Logs a message before it is sent: its counts stay NULL until finish(), so a send that
-     * dies half-way still leaves the message on Informace and in the admin log. `$role` as in
-     * add().
+     * dies half-way still leaves the message on Informace and in the admin log. `$role` and
+     * `$subcamp` as in add().
      */
     public function begin(
         string $event,
         ?int $programmeId,
         ?string $role,
+        ?string $subcamp,
         string $targetLabel,
         string $title,
         string $body,
@@ -77,14 +81,15 @@ final class MessageRepository
         ?\DateTimeImmutable $at = null,
     ): int {
         $statement = $this->pdo->prepare(
-            'INSERT INTO messages (event, sent_at, programme_id, role, target_label, title, body, signature, sent, removed, failed, unreached)
-             VALUES (:event, :sent_at, :programme_id, :role, :target_label, :title, :body, :signature, NULL, NULL, NULL, NULL)',
+            'INSERT INTO messages (event, sent_at, programme_id, role, subcamp, target_label, title, body, signature, sent, removed, failed, unreached)
+             VALUES (:event, :sent_at, :programme_id, :role, :subcamp, :target_label, :title, :body, :signature, NULL, NULL, NULL, NULL)',
         );
         $statement->execute([
             'event' => $event,
             'sent_at' => $this->stamp($at),
             'programme_id' => $programmeId,
             'role' => $role,
+            'subcamp' => $subcamp,
             'target_label' => $targetLabel,
             'title' => $title,
             'body' => $body,

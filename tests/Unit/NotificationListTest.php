@@ -59,9 +59,9 @@ final class NotificationListTest extends TestCase
         ];
     }
 
-    private static function message(int $id, string $sentAt, ?int $programmeId, string $targetLabel, string $title, string $body, ?string $role = null): Message
+    private static function message(int $id, string $sentAt, ?int $programmeId, string $targetLabel, string $title, string $body, ?string $role = null, ?string $subcamp = null): Message
     {
-        return new Message($id, 'korbo26', $sentAt, $programmeId, $role, $targetLabel, $title, $body, 'Lung', null, null, null, null, false, null, null);
+        return new Message($id, 'korbo26', $sentAt, $programmeId, $role, $subcamp, $targetLabel, $title, $body, 'Lung', null, null, null, null, false, null, null);
     }
 
     /** @return list<Message> one message for everyone, one for `ist`, one for `tl`, newest first */
@@ -102,6 +102,44 @@ final class NotificationListTest extends TestCase
 
         self::assertSame('Vedoucí oddílů', NotificationList::items($messages, [], self::prague('2027-05-21 10:00:00'), role: 'tl')[0]->role);
         self::assertSame('xyz', NotificationList::items($messages, [], self::prague('2027-05-21 10:00:00'), role: 'xyz')[0]->role);
+    }
+
+    /** @return list<Message> one message for everyone, one for `orange`, one for `green`, newest first */
+    private static function subcampMessages(): array
+    {
+        return [
+            self::message(3, '2027-05-21 09:00:00', null, 'Zelený subcamp', 'Pro zelené', 'c', subcamp: 'green'),
+            self::message(2, '2027-05-21 08:00:00', null, 'Oranžový subcamp', 'Pro oranžové', 'b', subcamp: 'orange'),
+            self::message(1, '2027-05-21 07:00:00', null, 'Všem', 'Pro všechny', 'a'),
+        ];
+    }
+
+    public function testASubcampMessageIsKeptOnlyForThatSubcamp(): void
+    {
+        $now = self::prague('2027-05-21 10:00:00');
+
+        self::assertSame([2, 1], array_column(NotificationList::items(self::subcampMessages(), [], $now, role: 'tl', subcamp: 'orange'), 'id'));
+        self::assertSame([3, 1], array_column(NotificationList::items(self::subcampMessages(), [], $now, subcamp: 'green'), 'id'));
+        self::assertSame([1], array_column(NotificationList::items(self::subcampMessages(), [], $now, role: 'tl'), 'id'), 'no subcamp is no subcamp message');
+    }
+
+    /** Review Focus 3: `ot` sees every programme, but only its own subcamp's messages. */
+    public function testOtSeesNoOtherSubcampsMessage(): void
+    {
+        $now = self::prague('2027-05-21 10:00:00');
+
+        self::assertSame([1], array_column(NotificationList::items(self::subcampMessages(), [], $now, role: 'ot'), 'id'));
+        self::assertSame([3, 1], array_column(NotificationList::items(self::subcampMessages(), [], $now, role: 'ot', subcamp: 'green'), 'id'));
+    }
+
+    /** A subcamp message's `Pro:` line is the label it was sent under, the subcamp's name then. */
+    public function testASubcampMessageCarriesItsTargetLabel(): void
+    {
+        $items = NotificationList::items(self::subcampMessages(), [], self::prague('2027-05-21 10:00:00'), subcamp: 'orange');
+
+        self::assertSame('Oranžový subcamp', $items[0]->role);
+        self::assertNull($items[0]->programme);
+        self::assertNull($items[1]->role);
     }
 
     public function testAProgrammeMessageIsUnaffectedByTheReadersRole(): void

@@ -242,6 +242,20 @@ final class WebPushSenderTest extends TestCase
         );
     }
 
+    public function testASubcampSendIsTaggedSubcamp(): void
+    {
+        $this->subscribe('https://push.example/a', 1);
+
+        $this->sender([new \RuntimeException('handler broke')])->sendToEvent('korbo26', 'Korbo', 'Nástup v 8:00.', participantIds: [1], subcamp: 'orange');
+
+        self::assertCount(1, $this->logger->records);
+        self::assertSame(
+            ['event' => 'korbo26', 'target' => 'subcamp', 'recipients' => 1, 'sent' => 0, 'removed' => 0, 'failed' => 1],
+            $this->logger->records[0]['context'],
+            'a subcamp send names its kind of target, never the subcamp code or a participant',
+        );
+    }
+
     /** NEW-C1: one subscription whose key is not on the curve used to cost every reader the message. */
     public function testAPoisonedRowAmongValidOnesIsDroppedAndTheRestAreSent(): void
     {

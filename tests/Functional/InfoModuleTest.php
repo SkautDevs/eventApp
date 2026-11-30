@@ -106,8 +106,8 @@ final class InfoModuleTest extends AppTestCase
     {
         // first: the app sets the process's zone to Prague, which the stamps are written in
         $app = $this->app();
-        $this->messages->add(event: 'obrok27', programmeId: null, role: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
-        $this->messages->add(event: 'obrok27', programmeId: null, role: null, targetLabel: 'Všem', title: 'Novější zpráva', body: "řádek\nřádek", signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
+        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Novější zpráva', body: "řádek\nřádek", signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $html = (string) $this->request($app, 'GET', '/informace')->getBody();
 
@@ -129,9 +129,9 @@ final class InfoModuleTest extends AppTestCase
 
     public function testHiddenMessagesAreNotShownAndMarkupIsText(): void
     {
-        $hidden = $this->messages->add(event: 'obrok27', programmeId: null, role: null, targetLabel: 'Všem', title: 'Překlep', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $hidden = $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Překlep', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $this->messages->setHidden('obrok27', $hidden, true, 'Lung');
-        $this->messages->add(event: 'obrok27', programmeId: null, role: null, targetLabel: 'Všem', title: '<b>tučně</b>', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: '<b>tučně</b>', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
 
@@ -141,8 +141,8 @@ final class InfoModuleTest extends AppTestCase
 
     public function testAProgrammeMessageIsOnlyForItsRegisteredParticipants(): void
     {
-        $this->messages->add(event: 'obrok27', programmeId: $this->registeredId('obrok27'), role: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'obrok27', programmeId: 999999, role: null, targetLabel: 'Cizí', title: 'Cizí program', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'obrok27', programmeId: $this->registeredId('obrok27'), role: null, subcamp: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'obrok27', programmeId: 999999, role: null, subcamp: null, targetLabel: 'Cizí', title: 'Cizí program', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $app = $this->app();
 
         self::assertStringNotContainsString('Jen pro přihlášené', (string) $this->request($app, 'GET', '/informace')->getBody());
@@ -161,8 +161,8 @@ final class InfoModuleTest extends AppTestCase
     {
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $ist = $this->createApp('roles', [MessageRepository::class => $this->messages], fixtureEvent: true);
-        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'roles', programmeId: null, role: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($ist, 1);
         $html = (string) $this->request($ist, 'GET', '/informace')->getBody();
@@ -183,10 +183,41 @@ final class InfoModuleTest extends AppTestCase
         }
     }
 
+    /**
+     * The roles fixture event: participant 1 is in `orange`, 2 in `green`, 4 is `ot` in no
+     * subcamp. A subcamp message is for a paired reader of that subcamp only, under
+     * `Pro: <name> subcamp`; `ot` sees every programme but not another subcamp's message.
+     */
+    public function testASubcampMessageIsShownOnlyToThatSubcamp(): void
+    {
+        // the app first: it sets the process's zone to Prague, which the stamps are written in
+        $orange = $this->createApp('roles', [MessageRepository::class => $this->messages], fixtureEvent: true);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: 'orange', targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+
+        $this->loginAs($orange, 1);
+        $html = (string) $this->request($orange, 'GET', '/informace')->getBody();
+        self::assertMatchesRegularExpression('#<p><strong>Jen oranžoví</strong> <small[^>]*>[^<]*</small></p>\s*<p class="news-programme">Pro: Oranžový subcamp</p>#u', $html);
+        self::assertStringContainsString('Pro všechny', $html);
+        self::assertSame(1, substr_count($html, 'class="news-programme"'), 'the message for everyone has no Pro: line');
+
+        foreach (['green' => 2, 'ot' => 4, 'logged out' => null] as $reader => $participant) {
+            $_SESSION = [];
+            $app = $this->createApp('roles', [MessageRepository::class => $this->messages], fixtureEvent: true);
+            if ($participant !== null) {
+                $this->loginAs($app, $participant);
+            }
+            $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+            self::assertStringContainsString('Pro všechny', $html, $reader);
+            self::assertStringNotContainsString('Jen oranžoví', $html, $reader);
+            self::assertStringNotContainsString('Pro: ', $html, $reader);
+        }
+    }
+
     /** kissj's 401 on the participant read: logged out, the message is everybody's view again, and Profil says why. */
     public function testAnExpiredSessionLogsOutAndProfilSaysWhy(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, subcamp: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $provider = $this->failingAfterPairing('korbo26');
         $app = $this->app('korbo26', [ProgramProviderInterface::class => $provider]);
         $this->pair($app);
@@ -201,8 +232,8 @@ final class InfoModuleTest extends AppTestCase
     /** An outage logs nobody out: the programme messages are simply left out. */
     public function testAnOutageKeepsTheReaderLoggedIn(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, subcamp: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $provider = $this->failingAfterPairing('korbo26');
         $app = $this->app('korbo26', [ProgramProviderInterface::class => $provider]);
         $this->pair($app);
@@ -235,8 +266,8 @@ final class InfoModuleTest extends AppTestCase
         $provider = $this->failingAfterPairing('roles', fixtureEvent: true);
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $app = $this->createApp('roles', [MessageRepository::class => $this->messages, ProgramProviderInterface::class => $provider], fixtureEvent: true);
-        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'roles', programmeId: null, role: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $this->loginAs($app, 1);
         self::assertStringContainsString('Jen IST', (string) $this->request($app, 'GET', '/informace')->getBody(), 'participant 1 holds ist');
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Program;
 
 /**
- * Where an event's programme comes from: kissj (its API contract 4.1) or the event's local
+ * Where an event's programme comes from: kissj (its API contract 4.3) or the event's local
  * fixture files.
  * Every method may throw ProgramUnavailableException or ProgramDataException when the
  * source fails; the personal ones throw SessionExpiredException when the device session
@@ -59,6 +59,25 @@ interface ProgramProviderInterface
      *         kissj without the roles endpoint, 4.0, answers 404: unavailable)
      */
     public function getRoles(): array;
+
+    /**
+     * The event's subcamp names (contract 4.3), from the programme list: kissj sends only
+     * codes elsewhere, and a code this does not name is shown as itself.
+     *
+     * @return array<string, string> code => Czech name, in the source's order; empty when the
+     *                               event has none or the source sends none (a 4.2 kissj)
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    public function getSubcampNames(): array;
+
+    /**
+     * The event's subcamps, each with the ids of every participant in it (contract 4.2).
+     *
+     * @return list<SubcampGroup> in the source's order; empty when the event has none
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails (a
+     *         kissj without the subcamps endpoint, 4.1, answers 404: unavailable)
+     */
+    public function getSubcampGroups(): array;
 
     /**
      * @param string $deviceId 64 lowercase hex, the SHA-256 of eventApp's session id

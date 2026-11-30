@@ -14,9 +14,9 @@ use Psr\Clock\ClockInterface;
 
 /**
  * kissj's answers, kept on disk: the `list` entry (sections, programmes, the registration
- * window and the places, from one list response) and one `session-…` entry per device
- * session (the participant, their role and their programmes). A fresh entry is served without
- * asking; an expired or missing one is fetched and rewritten; an expired one is served —
+ * window, the places and the subcamp names, from one list response) and one `session-…`
+ * entry per device session (the participant, their role, their subcamp and their
+ * programmes). A fresh entry is served without asking; an expired or missing one is fetched and rewritten; an expired one is served —
  * however old — when kissj fails, and the failure goes to Sentry instead of the reader.
  * Only a missing entry lets kissj's trouble through to the modules' notices. An entry of
  * the wrong shape (or a file that is not JSON or has no `fetchedAt`) counts as missing, and
@@ -50,8 +50,9 @@ use Psr\Clock\ClockInterface;
  * Where the cache directory (`var/cache/`) cannot be written all three quietly do nothing,
  * and the provider behaves as it did without them.
  *
- * The pairing calls, the revoke, a programme's participants and the roles are never cached
- * (the roles are not asked for while kissj is known to be down, see getRoles()). A
+ * The pairing calls, the revoke, a programme's participants, the roles and the subcamp groups
+ * are never cached (the roles and the subcamps are not asked for while kissj is known to be
+ * down, see getRoles()). A
  * register or unregister that succeeds deletes the session's entry and this request's
  * memo of it, so the very next read — the redirect after the write — asks kissj again.
  * The delete first rewrites the entry's write marker (`written-<key>`, a random value,
@@ -67,7 +68,7 @@ use Psr\Clock\ClockInterface;
  */
 final class CachingProgramProvider implements ProgramProviderInterface
 {
-    /** sections, programmes, the registration window and the places together, as one list response brings them */
+    /** sections, programmes, the registration window, the places and the subcamp names together, as one list response brings them */
     public const string LIST_KEY = 'list';
 
     /** how long after a failure an expired entry is served without asking kissj */
@@ -189,16 +190,21 @@ final class CachingProgramProvider implements ProgramProviderInterface
                         'nickname' => $participant->nickname,
                         'programmes' => self::rows($participant->programmes),
                         'role' => $participant->role,
+                        'subcamp' => $participant->subcamp,
                     ];
                 },
-                // `role` came with contract 4.1: an entry written before it, without the
-                // key, stays usable and has no role
+                // `role` came with contract 4.1: an entry without it has no role. `subcamp`
+                // came with 4.2, and an entry written before it, without the key, is a miss:
+                // read as "no subcamp" it would hide the reader's own subcamp's programmes
+                // until it expired, so the participant is read again (`"subcamp": null` is a
+                // participant without one, and a hit)
                 static fn(mixed $data): bool => is_array($data)
                     && is_int($data['id'] ?? null)
                     && array_key_exists('nickname', $data) && ($data['nickname'] === null || is_string($data['nickname']))
                     && is_array($data['programmes'] ?? null) && array_is_list($data['programmes'])
                     && self::programmeRows($data['programmes'])
-                    && (!array_key_exists('role', $data) || $data['role'] === null || is_string($data['role'])),
+                    && (!array_key_exists('role', $data) || $data['role'] === null || is_string($data['role']))
+                    && array_key_exists('subcamp', $data) && ($data['subcamp'] === null || is_string($data['subcamp'])),
             );
         } catch (SessionExpiredException $e) {
             // An answer, not an outage: a stale entry here would keep a device kissj no
@@ -210,10 +216,14 @@ final class CachingProgramProvider implements ProgramProviderInterface
         $id = $data['id'];
         $nickname = $data['nickname'];
         $role = $data['role'] ?? null;
+        $subcamp = $data['subcamp'];
         // the usable check above, or the fetch that built the entry from a Participant
-        \assert(is_int($id) && ($nickname === null || is_string($nickname)) && ($role === null || is_string($role)), 'the entry was checked as usable');
+        \assert(
+            is_int($id) && ($nickname === null || is_string($nickname)) && ($role === null || is_string($role)) && ($subcamp === null || is_string($subcamp)),
+            'the entry was checked as usable',
+        );
 
-        return new Participant($id, $nickname, self::programmes($data['programmes']), $role);
+        return new Participant($id, $nickname, self::programmes($data['programmes']), $role, $subcamp);
     }
 
     /**
@@ -241,17 +251,51 @@ final class CachingProgramProvider implements ProgramProviderInterface
      */
     public function getRoles(): array
     {
-        $failedHere = $this->failure !== null && $this->failure['generation'] === $this->freshness->generation();
-        if ($failedHere || $this->breakerOpen($this->clock->now())) {
-            throw new ProgramUnavailableException('kissj is marked down: the roles were not asked for');
+        return $this->uncachedRead('roles', fn(): array => $this->inner->getRoles());
+    }
+
+    /**
+     * From the `list` entry (contract 4.3): code => name, in kissj's order. An entry written
+     * before the names were cached has none.
+     */
+    public function getSubcampNames(): array
+    {
+        $names = [];
+        foreach ($this->list()['subcamps'] as $row) {
+            // the usable check in list(), or the fetch that built the rows
+            \assert(is_array($row) && is_string($row['code'] ?? null) && is_string($row['name'] ?? null), 'the entry was checked as usable');
+            $names[$row['code']] = $row['name'];
         }
 
-        return Tracer::span(
-            'program.cache',
-            'roles',
-            fn(): array => $this->inner->getRoles(),
-            ['cache.result' => 'bypass'],
-        );
+        return $names;
+    }
+
+    /**
+     * Never cached and guarded exactly as getRoles(): not asked while kissj is known to be
+     * down, and its own failure (a kissj before contract 4.2 answers a 404) marks nothing.
+     */
+    public function getSubcampGroups(): array
+    {
+        return $this->uncachedRead('subcamps', fn(): array => $this->inner->getSubcampGroups());
+    }
+
+    /**
+     * A read that is never cached (getRoles(), getSubcampGroups()), passed through unless
+     * kissj is known to be down.
+     *
+     * @template T
+     * @param string $what the span description, and what the outage's message says was not asked for
+     * @param \Closure(): T $call
+     * @return T
+     */
+    private function uncachedRead(string $what, \Closure $call): mixed
+    {
+        $failedHere = $this->failure !== null && $this->failure['generation'] === $this->freshness->generation();
+        if ($failedHere || $this->breakerOpen($this->clock->now())) {
+            throw new ProgramUnavailableException(sprintf('kissj is marked down: the %s were not asked for', $what));
+        }
+
+        return Tracer::span('program.cache', $what, $call, ['cache.result' => 'bypass']);
     }
 
     /** A pairing is a conversation with kissj: every start reaches it. */
@@ -417,28 +461,36 @@ final class CachingProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * The `places` key came with contract 3.1: an entry written before it, without the key,
-     * stays usable and has no places, so a stale copy served during an outage still shows
-     * the programme. A `places` that is there must be a list of rows (Place::toArray()).
+     * The `places` key came with contract 3.1 and `subcamps` with 4.3: an entry written
+     * before either, without the key, stays usable and has none, so a stale copy served
+     * during an outage still shows the programme. A `places` that is there must be a list of
+     * rows (Place::toArray()), a `subcamps` a list of `{code, name}` strings, kissj's order.
      *
-     * @return array{sections: array<mixed>, programmes: mixed, registration: array{start: ?string, end: ?string}, places: array<mixed>}
+     * @return array{sections: array<mixed>, programmes: mixed, registration: array{start: ?string, end: ?string}, places: array<mixed>, subcamps: array<mixed>}
      */
     private function list(): array
     {
         $list = $this->read(
             self::LIST_KEY,
-            // the inner provider memoises its list response: one HTTP request for all four
+            // the inner provider memoises its list response: one HTTP request for all five
             function (): array {
                 $sections = $this->inner->getSections();
                 $programmes = $this->inner->getPrograms();
                 $window = $this->inner->getRegistrationWindow();
                 $places = $this->inner->getPlaces();
+                $subcamps = $this->inner->getSubcampNames();
 
                 return [
                     'sections' => array_map(static fn(Section $section): array => $section->toArray(), $sections),
                     'programmes' => self::rows($programmes),
                     'registration' => ['start' => $window->start?->format(\DATE_ATOM), 'end' => $window->end?->format(\DATE_ATOM)],
                     'places' => array_values(array_map(static fn(Place $place): array => $place->toArray(), $places)),
+                    // a list, not an object: a code that looks like a number stays a string
+                    'subcamps' => array_map(
+                        static fn(string|int $code, string $name): array => ['code' => (string) $code, 'name' => $name],
+                        array_keys($subcamps),
+                        array_values($subcamps),
+                    ),
                 ];
             },
             static fn(mixed $data): bool => is_array($data)
@@ -451,6 +503,11 @@ final class CachingProgramProvider implements ProgramProviderInterface
                 && (!array_key_exists('places', $data) || (
                     is_array($data['places']) && array_is_list($data['places'])
                     && array_all($data['places'], static fn(mixed $row): bool => is_array($row))
+                ))
+                && (!array_key_exists('subcamps', $data) || (
+                    is_array($data['subcamps']) && array_is_list($data['subcamps'])
+                    && array_all($data['subcamps'], static fn(mixed $row): bool => is_array($row)
+                        && is_string($row['code'] ?? null) && is_string($row['name'] ?? null))
                 )),
         );
         $sections = $list['sections'];
@@ -468,6 +525,8 @@ final class CachingProgramProvider implements ProgramProviderInterface
             'registration' => ['start' => $start, 'end' => $end],
             // the usable check above lets an entry without places through
             'places' => is_array($list['places'] ?? null) ? $list['places'] : [],
+            // and one without subcamp names
+            'subcamps' => is_array($list['subcamps'] ?? null) ? $list['subcamps'] : [],
         ];
     }
 

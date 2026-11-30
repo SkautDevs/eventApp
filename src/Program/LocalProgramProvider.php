@@ -23,6 +23,13 @@ use Psr\Clock\ClockInterface;
  *   file: no roles), as kissj's roles endpoint lists them (contract 4.1); a participant's
  *   role is the first role listing them. A row that is not a code with a list of integers
  *   is left out.
+ * - subcamps.json lists the event's subcamps in order, each with its Czech name and its
+ *   participant ids (`[{"code": "orange", "name": "Oranžový", "participantIds": [2, 3]}]`,
+ *   no file: no subcamps); it serves both the names (contract 4.3) and the groups (4.2,
+ *   without the subcamps nobody is in), and a participant's subcamp is the first entry
+ *   listing them. An entry without a code is left out, one without a name is named by its
+ *   code, and one without a list of integer ids lists nobody. programs.json rows may carry
+ *   `targetRoles` and `targetSubcamps`.
  * - A pairing is approved on the first poll, with a fresh token each time:
  *   `stub-<participant id>-<16 hex>`. The token is all the stub needs to know who asks.
  * - Registrations made in the app and revoked tokens are kept in
@@ -108,6 +115,13 @@ final class LocalProgramProvider implements ProgramProviderInterface
                 break;
             }
         }
+        $subcamp = null;
+        foreach ($this->getSubcampGroups() as $group) {
+            if (in_array($id, $group->participantIds, true)) {
+                $subcamp = $group->subcamp;
+                break;
+            }
+        }
 
         return new Participant(
             $id,
@@ -117,6 +131,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
                 static fn(Programme $program): bool => in_array($program->id, $ids, true),
             )),
             $role,
+            $subcamp,
         );
     }
 
@@ -152,6 +167,61 @@ final class LocalProgramProvider implements ProgramProviderInterface
         }
 
         return $groups;
+    }
+
+    /** subcamps.json in its order; a code listed twice keeps its first name. */
+    public function getSubcampNames(): array
+    {
+        $names = [];
+        foreach ($this->subcamps() as [$code, $name]) {
+            $names[$code] ??= $name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * subcamps.json in its order; a participant listed twice in a subcamp is there once, and
+     * a subcamp nobody is in is left out, as kissj leaves it out.
+     */
+    public function getSubcampGroups(): array
+    {
+        $groups = [];
+        foreach ($this->subcamps() as [$code, , $ids]) {
+            if ($ids !== []) {
+                $groups[] = new SubcampGroup($code, $ids);
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * The entries of subcamps.json that have a code: each with its name (the code when it has
+     * none) and its ids (none unless a list of integers).
+     *
+     * @return list<array{string, string, list<int>}>
+     */
+    private function subcamps(): array
+    {
+        $file = $this->readJson('subcamps.json');
+        if (!array_is_list($file)) {
+            return [];
+        }
+        $subcamps = [];
+        foreach ($file as $row) {
+            $code = is_array($row) ? ($row['code'] ?? null) : null;
+            if (!is_array($row) || !is_string($code) || $code === '') {
+                continue;
+            }
+            $name = $row['name'] ?? null;
+            $ids = $row['participantIds'] ?? null;
+            $ids = is_array($ids) && array_is_list($ids) && array_all($ids, static fn(mixed $id): bool => is_int($id)) ? $ids : [];
+            /** @var list<int> $ids */
+            $subcamps[] = [$code, is_string($name) && $name !== '' ? $name : $code, array_values(array_unique($ids))];
+        }
+
+        return $subcamps;
     }
 
     public function startPairing(string $deviceId): Pairing

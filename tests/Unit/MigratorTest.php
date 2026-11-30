@@ -59,14 +59,14 @@ final class MigratorTest extends TestCase
         return $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchAll(\PDO::FETCH_COLUMN);
     }
 
-    public function testAFreshDatabaseIsAtVersionThreeWithTheInboxTable(): void
+    public function testAFreshDatabaseIsAtVersionFourWithTheInboxTable(): void
     {
         $pdo = Database::open(':memory:');
 
         (new Migrator())->migrate($pdo);
 
-        self::assertSame(3, Migrator::VERSION);
-        self::assertSame(3, Migrator::version($pdo));
+        self::assertSame(4, Migrator::VERSION);
+        self::assertSame(4, Migrator::version($pdo));
         self::assertSame(['inbox_messages', 'messages', 'pairing_attempts', 'subscribe_attempts', 'subscriptions'], self::tables($pdo));
         self::assertSame(
             ['id', 'event', 'sent_at', 'participant_id', 'nickname', 'kind', 'body', 'contact', 'handled', 'handled_at', 'handled_by'],
@@ -91,9 +91,9 @@ final class MigratorTest extends TestCase
         (new Migrator())->migrate($pdo);
 
         self::assertSame(Migrator::VERSION, Migrator::version($pdo));
-        // step 3 adds the role column, NULL for a row from before it
+        // step 3 adds the role column and step 4 the subcamp column, NULL for a row from before them
         self::assertSame(
-            array_map(static fn(array $row): array => $row + ['role' => null], $messages),
+            array_map(static fn(array $row): array => $row + ['role' => null, 'subcamp' => null], $messages),
             $pdo->query('SELECT * FROM messages')->fetchAll(\PDO::FETCH_ASSOC),
         );
         self::assertSame($subscriptions, $pdo->query('SELECT * FROM subscriptions')->fetchAll(\PDO::FETCH_ASSOC));
@@ -101,7 +101,7 @@ final class MigratorTest extends TestCase
     }
 
     /** A production file at version 2 gains the nullable role column and keeps its message. */
-    public function testAVersionTwoDatabaseMovesToThreeWithANullRole(): void
+    public function testAVersionTwoDatabaseMovesToTheLatestWithANullRole(): void
     {
         $pdo = Database::open($this->path);
         // step1 and step2 are private; calling them through reflection builds exactly the shipped schema
@@ -112,7 +112,7 @@ final class MigratorTest extends TestCase
 
         (new Migrator())->migrate($pdo);
 
-        self::assertSame(3, Migrator::version($pdo));
+        self::assertSame(Migrator::VERSION, Migrator::version($pdo));
         $rows = $pdo->query('SELECT title, role FROM messages')->fetchAll(\PDO::FETCH_ASSOC);
         self::assertSame([['title' => 'Změna', 'role' => null]], $rows);
         $role = self::column($pdo, 'messages', 'role');
@@ -120,12 +120,35 @@ final class MigratorTest extends TestCase
         self::assertSame(0, (int) $role['notnull']);
     }
 
+    /** A production file at version 3 (roles, 348db2e) gains the nullable subcamp column and keeps its messages. */
+    public function testAVersionThreeDatabaseMovesToFourWithANullSubcamp(): void
+    {
+        $pdo = Database::open($this->path);
+        // the steps are private; calling them through reflection builds exactly the shipped schema
+        foreach (['step1', 'step2', 'step3'] as $step) {
+            (new \ReflectionMethod(Migrator::class, $step))->invoke(new Migrator(), $pdo);
+        }
+        $pdo->exec('PRAGMA user_version = 3');
+        $pdo->exec("INSERT INTO messages (event, sent_at, target_label, title, body, signature, role) VALUES ('roles', '2026-11-29 14:05:00', 'IST', 'Jen IST', 'text', 'Lung', 'ist')");
+
+        (new Migrator())->migrate($pdo);
+
+        self::assertSame(4, Migrator::version($pdo));
+        self::assertSame(
+            [['title' => 'Jen IST', 'role' => 'ist', 'subcamp' => null]],
+            $pdo->query('SELECT title, role, subcamp FROM messages')->fetchAll(\PDO::FETCH_ASSOC),
+        );
+        $subcamp = self::column($pdo, 'messages', 'subcamp');
+        self::assertSame('TEXT', $subcamp['type']);
+        self::assertSame(0, (int) $subcamp['notnull']);
+    }
+
     public function testVersionIsTheHighestStep(): void
     {
         // STEPS is private; reading it through reflection leaves its visibility alone
         $steps = (new \ReflectionClassConstant(Migrator::class, 'STEPS'))->getValue();
 
-        self::assertSame([1 => 'step1', 2 => 'step2', 3 => 'step3'], $steps);
+        self::assertSame([1 => 'step1', 2 => 'step2', 3 => 'step3', 4 => 'step4'], $steps);
         self::assertSame(max(array_keys($steps)), Migrator::VERSION);
     }
 
@@ -151,13 +174,15 @@ final class MigratorTest extends TestCase
         (new Migrator())->migrate($pdo);
 
         self::assertSame(
-            ['id', 'event', 'sent_at', 'programme_id', 'target_label', 'title', 'body', 'signature', 'sent', 'removed', 'failed', 'unreached', 'hidden', 'toggled_at', 'toggled_by', 'role'],
+            ['id', 'event', 'sent_at', 'programme_id', 'target_label', 'title', 'body', 'signature', 'sent', 'removed', 'failed', 'unreached', 'hidden', 'toggled_at', 'toggled_by', 'role', 'subcamp'],
             self::columns($pdo, 'messages'),
         );
-        $role = self::column($pdo, 'messages', 'role');
-        self::assertSame('TEXT', $role['type']);
-        self::assertSame(0, (int) $role['notnull']);
-        $id = (new \App\Push\MessageRepository($pdo))->begin(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
+        foreach (['role', 'subcamp'] as $name) {
+            $column = self::column($pdo, 'messages', $name);
+            self::assertSame('TEXT', $column['type'], $name);
+            self::assertSame(0, (int) $column['notnull'], $name);
+        }
+        $id = (new \App\Push\MessageRepository($pdo))->begin(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
         self::assertNull($pdo->query('SELECT sent FROM messages WHERE id = ' . $id)->fetchColumn(), 'sent accepts NULL until the send returns');
     }
 

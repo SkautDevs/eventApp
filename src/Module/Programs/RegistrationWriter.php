@@ -41,6 +41,7 @@ final class RegistrationWriter
         'notFound' => 'Tenhle program už neexistuje.',
         'notPossible' => 'Na tenhle program se nepřihlašuje, máš ho automaticky.',
         'wrongRole' => 'Tenhle program není určený pro tvoji roli.',
+        'wrongSubcamp' => 'Tenhle program není určený pro tvůj subcamp.',
         'alreadyRegistered' => 'Tenhle program už máš.',
         'notRegistered' => 'Tenhle program nemáš zapsaný, není co rušit.',
         'conflict' => 'Koliduje s programem, který už máš ve stejném bloku.',

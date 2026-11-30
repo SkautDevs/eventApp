@@ -97,4 +97,42 @@ final class ProgrammeTest extends TestCase
 
         self::assertEquals([new ProgrammeImage('u', 't', '')], $images);
     }
+
+    /** Contract 4.2: the role and subcamp codes a programme is offered to, after placeId and images. */
+    public function testTargetsRoundTrip(): void
+    {
+        $programme = Programme::fromArray(['id' => 1, 'name' => 'Oběd', 'placeId' => 7, 'targetRoles' => ['pl', 'tl'], 'targetSubcamps' => ['orange', 'green']]);
+        self::assertNotNull($programme);
+        self::assertSame(['pl', 'tl'], $programme->targetRoles);
+        self::assertSame(['orange', 'green'], $programme->targetSubcamps);
+        $row = $programme->toArray();
+        self::assertSame(['placeId', 'targetRoles', 'targetSubcamps'], array_slice(array_keys($row), 10));
+        self::assertSame(['orange', 'green'], $row['targetSubcamps'] ?? null);
+        self::assertEquals($programme, Programme::fromArray($row));
+    }
+
+    /** A row without targets, as every row before 4.2, is offered to everyone and stays byte-identical. */
+    public function testARowWithoutTargetsHasNoneAndKeepsItsRow(): void
+    {
+        $stored = json_decode('{"id":1,"name":"Volejbal","section":{"id":1},"start":{"date":"2026-09-16 08:00:00"},"end":{"date":"2026-09-16 10:00:00"},"lector":null,"location":"Volejbalové hřiště","perex":null,"tools":null,"preregistered":false}', true);
+        $programme = Programme::fromArray($stored);
+        self::assertNotNull($programme);
+        self::assertSame([], $programme->targetRoles);
+        self::assertSame([], $programme->targetSubcamps);
+        self::assertSame(json_encode($stored), json_encode($programme->toArray()));
+
+        $empty = Programme::fromArray(['id' => 1, 'targetRoles' => [], 'targetSubcamps' => []])?->toArray();
+        self::assertArrayNotHasKey('targetRoles', $empty ?? []);
+        self::assertArrayNotHasKey('targetSubcamps', $empty ?? []);
+    }
+
+    public function testIrregularTargetsAreDropped(): void
+    {
+        foreach (['orange', 5, null, true, ['a' => 'orange']] as $value) {
+            self::assertSame([], Programme::fromArray(['id' => 1, 'targetSubcamps' => $value])?->targetSubcamps, var_export($value, true));
+            self::assertSame([], Programme::fromArray(['id' => 1, 'targetRoles' => $value])?->targetRoles, var_export($value, true));
+        }
+        self::assertSame(['orange', 'green'], Programme::fromArray(['id' => 1, 'targetSubcamps' => ['orange', 5, '', null, 'green']])?->targetSubcamps);
+        self::assertSame(['ist'], Programme::fromArray(['id' => 1, 'targetRoles' => [['ist'], 'ist']])?->targetRoles);
+    }
 }

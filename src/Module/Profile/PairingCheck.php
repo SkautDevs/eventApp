@@ -8,6 +8,7 @@ use App\Auth\Authenticator;
 use App\Auth\Identity;
 use App\Auth\PairingState;
 use App\EventConfig;
+use App\Program\Audience;
 use App\Program\PairingStatus;
 use App\Program\Participant;
 use App\Program\ProgramDataException;
@@ -40,19 +41,46 @@ final class PairingCheck
     /**
      * Where an approved login lands, relative to the event's base path; the first rule that
      * matches wins: an event without Program, `profil` (Program would be a 404); the sheet
-     * the reader started from (PairingState::returnTarget()); Moje for a reader with
+     * the reader started from (PairingState::returnTarget()) when Program shows that
+     * programme to them ($returnShown, see returnShown()); Moje for a reader with
      * programmes; else Přehled.
      */
-    public static function landing(?string $returnTarget, Participant $participant, bool $hasPrograms): string
+    public static function landing(?string $returnTarget, bool $returnShown, Participant $participant, bool $hasPrograms): string
     {
         if (!$hasPrograms) {
             return 'profil';
         }
-        if ($returnTarget !== null) {
+        if ($returnTarget !== null && $returnShown) {
             return $returnTarget;
         }
 
         return $participant->programmes !== [] ? 'programy/moje' : 'programy/prehled';
+    }
+
+    /**
+     * Whether Program shows the return programme to the participant just read (Audience,
+     * with their own registrations, so a programme they are registered for is shown). A
+     * list that cannot be read, or one that no longer names the programme, keeps the target:
+     * nothing says it is hidden.
+     */
+    private function returnShown(?int $programId, Participant $participant): bool
+    {
+        if ($programId === null) {
+            return true;
+        }
+        try {
+            $programmes = $this->provider->getPrograms();
+        } catch (ProgramUnavailableException|ProgramDataException) {
+            // as the start: the target is only a convenience, the login goes on
+            return true;
+        }
+        foreach ($programmes as $programme) {
+            if ($programme->id === $programId) {
+                return Audience::filter([$programme], $participant) !== [];
+            }
+        }
+
+        return true;
     }
 
     public function run(): PairingAnswer
@@ -86,7 +114,10 @@ final class PairingCheck
                     return new PairingAnswer(PairingStatus::Pending->value);
                 }
                 // read before approved() drops the return target with the pairing
-                $next = self::landing($pairingState->returnTarget(), $participant, $this->event->isEnabled('programs'));
+                $returnTarget = $pairingState->returnTarget();
+                $hasPrograms = $this->event->isEnabled('programs');
+                $returnShown = $returnTarget === null || !$hasPrograms || $this->returnShown($pairingState->returnProgram(), $participant);
+                $next = self::landing($returnTarget, $returnShown, $participant, $hasPrograms);
                 // the pairing goes before the ID rotates, so the old ID holds neither it
                 // nor the identity: a late poll under it cannot collect a re-issued
                 // approval, which would end the token just stored. An old outcome

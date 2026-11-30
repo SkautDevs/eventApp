@@ -14,7 +14,9 @@ use App\Time\Zone;
  * perex, tools, preregistered}`, a date being a Prague wall-clock time `Y-m-d H:i:s`, or ''
  * for none. Contract 3.1 adds `placeId` (an id of the provider's places) and `images`
  * (`[{url, thumbUrl, alt}]`); a row spells them out only when there is a place or a photo,
- * so a row without them is exactly the row of the release before.
+ * so a row without them is exactly the row of the release before. kissj's `targetRoles` and
+ * `targetSubcamps` (contract 4.2: the role and subcamp codes the programme is offered to)
+ * follow by the same rule, each only when it is not empty.
  *
  * Reading is lenient, as the screens were: a missing or irregular field takes the value
  * they used to fall back to (no name '', no section 0, no text null, not preregistered;
@@ -24,6 +26,8 @@ use App\Time\Zone;
  * programme off the screen unless both its dates are set. Only a row without an integer id
  * is no programme at all. `placeId` is an integer >= 1 or none, and `images` a list whose
  * malformed elements are dropped (ProgrammeImage::fromArray()); anything else is no images.
+ * `targetRoles` and `targetSubcamps` are lists of codes whose non-string and empty elements
+ * are dropped; anything else is none.
  */
 final readonly class Programme
 {
@@ -33,6 +37,8 @@ final readonly class Programme
      * @param string|null $location as given: not trimmed
      * @param int|null $placeId an id of the provider's places; null when the row names none
      * @param list<ProgrammeImage> $images in the source's order
+     * @param list<string> $targetRoles the role codes it is offered to, in the source's order; empty: every role
+     * @param list<string> $targetSubcamps the subcamp codes it is offered to, in the source's order; empty: every subcamp
      */
     public function __construct(
         public int $id,
@@ -47,6 +53,8 @@ final readonly class Programme
         public bool $preregistered,
         public ?int $placeId = null,
         public array $images = [],
+        public array $targetRoles = [],
+        public array $targetSubcamps = [],
     ) {}
 
     /**
@@ -78,15 +86,18 @@ final readonly class Programme
             preregistered: ($row['preregistered'] ?? false) === true,
             placeId: is_int($placeId) && $placeId >= 1 ? $placeId : null,
             images: self::images($row['images'] ?? null),
+            targetRoles: self::codes($row['targetRoles'] ?? null),
+            targetSubcamps: self::codes($row['targetSubcamps'] ?? null),
         );
     }
 
     /**
      * The same row: keys id, name, section{id}, start{date}, end{date}, lector, location,
-     * perex, tools, preregistered, then placeId only when there is one and images only when
-     * there are any; a null date is ''.
+     * perex, tools, preregistered, then placeId only when there is one, images only when
+     * there are any and targetRoles and targetSubcamps each only when it is not empty; a null
+     * date is ''.
      *
-     * @return array{id: int, name: string, section: array{id: int}, start: array{date: string}, end: array{date: string}, lector: ?string, location: ?string, perex: ?string, tools: ?string, preregistered: bool, placeId?: int, images?: non-empty-list<array{url: string, thumbUrl: string, alt: string}>}
+     * @return array{id: int, name: string, section: array{id: int}, start: array{date: string}, end: array{date: string}, lector: ?string, location: ?string, perex: ?string, tools: ?string, preregistered: bool, placeId?: int, images?: non-empty-list<array{url: string, thumbUrl: string, alt: string}>, targetRoles?: non-empty-list<string>, targetSubcamps?: non-empty-list<string>}
      */
     public function toArray(): array
     {
@@ -108,6 +119,12 @@ final readonly class Programme
         if ($this->images !== []) {
             $row['images'] = array_map(static fn(ProgrammeImage $image): array => $image->toArray(), $this->images);
         }
+        if ($this->targetRoles !== []) {
+            $row['targetRoles'] = $this->targetRoles;
+        }
+        if ($this->targetSubcamps !== []) {
+            $row['targetSubcamps'] = $this->targetSubcamps;
+        }
 
         return $row;
     }
@@ -124,6 +141,20 @@ final readonly class Programme
         }
 
         return array_values(array_filter(array_map(ProgrammeImage::fromArray(...), $value)));
+    }
+
+    /**
+     * A list of codes: a list's non-empty strings, anything else none.
+     *
+     * @return list<string>
+     */
+    private static function codes(mixed $value): array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            return [];
+        }
+
+        return array_values(array_filter($value, static fn(mixed $code): bool => is_string($code) && $code !== ''));
     }
 
     /** A text field: a string as it is, a number as its digits, anything else none. */

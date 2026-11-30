@@ -332,7 +332,7 @@ final class KorboProgramsTest extends AppTestCase
     {
         $messages = new \App\Push\MessageRepository(self::memoryDb());
         $id = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/events/korbo26/fixtures/registered.json'), true)['1'][0];
-        $messages->add(event: 'korbo26', programmeId: $id, role: null, targetLabel: 'Program', title: 'Přesun na 15:00', body: 'Kvůli dešti', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'korbo26', programmeId: $id, role: null, subcamp: null, targetLabel: 'Program', title: 'Přesun na 15:00', body: 'Kvůli dešti', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
 
         $html = (string) $this->request($this->createApp('korbo26', overrides: [\App\Push\MessageRepository::class => $messages]), 'GET', '/programy')->getBody();
 

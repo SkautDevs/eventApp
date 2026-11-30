@@ -14,6 +14,9 @@
 		{% if identity %}
 			{# paired: who, and what this browser can do; no code of any kind is shown #}
 			<h2 class="profile-who">{% if identity.initials %}<span class="avatar">{{ identity.initials }}</span>{% else %}<i class="fas fa-user-circle" aria-hidden="true"></i>{% endif %} {{ identity.displayName }}</h2>
+			{# the role and the subcamp kissj knows, and what Program shows for them (ShowAction) #}
+			{% if roleLine %}<p class="profile-role">{{ roleLine }}</p>{% endif %}
+			{% if programFilter %}<p class="profile-filter">{{ programFilter }}</p>{% endif %}
 		{% elseif pairing %}
 			{# pending: www/js/profile/pairing.js polls while this paragraph is on a visible screen;
 			   without a script the reader checks with the button under the status line #}

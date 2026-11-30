@@ -89,4 +89,19 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertTrue(self::displayed('[data-toast]'), 'the logout toast');
         self::assertStringContainsString('Odhlášeno', self::text('[data-toast]'));
     }
+
+    /**
+     * obrok27's fixture participant holds the role `ist` (fixtures/roles.json) and no
+     * subcamp: Profil says so under the name, and what Program shows them, as plain text.
+     */
+    public function testProfilSaysTheRoleAndWhatProgramShows(): void
+    {
+        self::resetStubState('obrok27');
+        self::pairWithoutScript('obrok27');
+        self::follow('.tabbar a[href="/obrok27/profil"]');
+
+        self::assertTrue(self::displayed('.profile-role'), 'the role line is shown');
+        self::assertSame('IST', self::text('.profile-role'));
+        self::assertSame('V Programu vidíš jen programy určené pro tebe.', self::text('.profile-filter'));
+    }
 }

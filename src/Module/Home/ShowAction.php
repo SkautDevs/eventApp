@@ -23,8 +23,8 @@ use Slim\Views\Twig;
 
 /**
  * GET / (Domů), built by HomeModel from the event's dates. Before the start nothing
- * personal is read; from it the participant (their programmes and their role, which picks
- * the role messages they see), the sections and the messages are read best effort — a `SessionExpiredException` logs the reader out and this very
+ * personal is read; from it the participant (their programmes, their role and their
+ * subcamp, which pick the role and subcamp messages they see), the sections and the messages are read best effort — a `SessionExpiredException` logs the reader out and this very
  * page carries the toast that says why, an outage just leaves its part out. The message
  * log is a lazy service: it is read, and the database opened, only from the event's start.
  */
@@ -58,14 +58,17 @@ final class ShowAction
         // why); an outage logs nobody out and only leaves its part of the screen out.
         // Before the start the screen shows no programme of the day and no notification,
         // so nothing personal is read. The participant is read once, for their programmes
-        // (with `programs`) and for their role, which the notifications need (with `info`).
+        // (with `programs`) and for their role and subcamp, which the notifications need
+        // (with `info`).
         $mine = [];
         $role = null;
+        $subcamp = null;
         $toast = null;
         if ($phase !== 'before' && ($provider !== null || $showsNews)) {
             $read = $this->participant->read();
             $mine = $provider !== null ? ($read->participant->programmes ?? []) : [];
             $role = $read->participant?->role;
+            $subcamp = $read->participant?->subcamp;
             if ($read->gone) {
                 // this very page renders logged out, so it says why itself
                 $toast = $this->toasts->gone();
@@ -94,7 +97,7 @@ final class ShowAction
             foreach ($mine as $programme) {
                 $names[$programme->id] = $programme->name;
             }
-            $items = NotificationList::items($this->messages->visible($event->slug), $names, $now, $role);
+            $items = NotificationList::items($this->messages->visible($event->slug), $names, $now, $role, $subcamp);
         }
 
         $page = new HomePage(

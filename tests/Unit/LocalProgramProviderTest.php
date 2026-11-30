@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Program\PairingStatus;
 use App\Program\RegistrationRefusedException;
 use App\Program\RoleGroup;
+use App\Program\SubcampGroup;
 use App\Program\SessionExpiredException;
 use App\Program\LocalProgramProvider;
 use App\Program\Section;
@@ -237,7 +238,70 @@ final class LocalProgramProviderTest extends TestCase
 
     public function testRolesComeFromRolesJson(): void
     {
-        self::assertEquals([new RoleGroup('ist', [1, 2]), new RoleGroup('tl', [3])], $this->roles()->getRoles());
+        self::assertEquals([new RoleGroup('ist', [1, 2]), new RoleGroup('tl', [3]), new RoleGroup('ot', [4])], $this->roles()->getRoles());
+    }
+
+    public function testSubcampsComeFromSubcampsJsonInFileOrder(): void
+    {
+        $provider = $this->roles();
+
+        self::assertSame(['orange' => 'Oranžový', 'green' => 'Zelený', 'purple' => 'Fialový'], $provider->getSubcampNames());
+        // purple has nobody in it, and kissj leaves such a subcamp out of the groups
+        self::assertEquals([new SubcampGroup('orange', [1, 3]), new SubcampGroup('green', [2])], $provider->getSubcampGroups());
+    }
+
+    public function testNoSubcampsFileIsNoSubcamps(): void
+    {
+        $provider = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/programs/fixtures', $this->stateDir);
+
+        self::assertSame([], $provider->getSubcampNames());
+        self::assertSame([], $provider->getSubcampGroups());
+        self::assertNull($provider->getParticipant(self::pair($provider))->subcamp);
+    }
+
+    public function testTheParticipantsSubcampIsTheFirstEntryListingIt(): void
+    {
+        $provider = $this->roles();
+
+        self::assertSame('orange', $provider->getParticipant('stub-3-0000000000000000')->subcamp);
+        self::assertSame('green', $provider->getParticipant('stub-2-0000000000000000')->subcamp);
+        self::assertNull($provider->getParticipant('stub-4-0000000000000000')->subcamp, 'ot is in no subcamp');
+    }
+
+    public function testIrregularSubcampEntries(): void
+    {
+        $dir = sys_get_temp_dir() . '/subcamps-' . bin2hex(random_bytes(4)) . '/x/fixtures';
+        mkdir($dir, 0o777, true);
+        try {
+            file_put_contents($dir . '/subcamps.json', json_encode([
+                ['name' => 'Bez kódu', 'participantIds' => [1]],
+                ['code' => 'white', 'participantIds' => [1, 1]],
+                ['code' => 'orange', 'name' => 'Oranžový', 'participantIds' => ['1']],
+                'x',
+                ['code' => 'white', 'name' => 'Bílý podruhé', 'participantIds' => [2]],
+            ]));
+            $provider = new LocalProgramProvider($dir, $this->stateDir);
+
+            self::assertSame(['white' => 'white', 'orange' => 'Oranžový'], $provider->getSubcampNames());
+            self::assertEquals([new SubcampGroup('white', [1]), new SubcampGroup('white', [2])], $provider->getSubcampGroups());
+            self::assertSame('white', $provider->getParticipant('stub-1-0000000000000000')->subcamp);
+        } finally {
+            array_map('unlink', glob($dir . '/*') ?: []);
+            rmdir($dir);
+            rmdir(dirname($dir));
+            rmdir(dirname($dir, 2));
+        }
+    }
+
+    public function testTargetsPassThroughFromProgramsJson(): void
+    {
+        $byId = [];
+        foreach ($this->roles()->getPrograms() as $programme) {
+            $byId[$programme->id] = $programme;
+        }
+
+        self::assertSame([[], []], [$byId[101]->targetRoles, $byId[101]->targetSubcamps]);
+        self::assertSame([['tl', 'tp'], ['orange', 'green']], [$byId[106]->targetRoles, $byId[106]->targetSubcamps]);
     }
 
     public function testNoRolesFileIsNoRoles(): void

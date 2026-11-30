@@ -12,6 +12,7 @@ use App\Module\Programs\View\ProgramsPage;
 use App\Module\Programs\View\Sheet;
 use App\Module\Programs\View\SheetMessage;
 use App\Module\Programs\View\TimelinePage;
+use App\Program\Audience;
 use App\Program\Place;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
@@ -32,10 +33,13 @@ use Slim\Views\Twig;
  * GET /programy, /programy/prehled and /programy/moje: the three views of the programme
  * (ScheduleBuilder), the one the route's `view` argument names painted first, the
  * timeline on the page the query `den` names (a day chip's link) or today's, every
- * sheet with its footer (SheetBuilder::footer()), the organisers' messages about it and its
- * pin to the place on Místa (placeHref()), and the toast a register or unregister left.
+ * sheet with its footer (SheetBuilder::footer()), the organisers' messages about it, its
+ * pin to the place on Místa (placeHref()) and its `Pro` fact (SheetBuilder::audience()),
+ * and the toast a register or unregister left.
  * The paired reader's own programmes are read best effort: a session kissj no longer
  * knows logs the reader out, and this very page says why; an outage leaves a notice.
+ * A paired reader whose participant was read sees only the programmes offered to them
+ * (Audience); everyone else sees every programme.
  */
 final class ShowAction
 {
@@ -92,6 +96,10 @@ final class ShowAction
             $unavailable = true;
         }
 
+        // only what is offered to the reader's role and subcamp, and their own programmes;
+        // a reader who is not paired, or whose participant could not be read, sees everything
+        $all = Audience::filter($all, $read->participant);
+
         $schedule = ScheduleBuilder::buildViewModel($sections, $all, $mine, $mineRead, $now);
 
         // the window decides every sheet's footer; read only when there is a sheet, and
@@ -129,6 +137,15 @@ final class ShowAction
                 $places = [];
             }
         }
+        // the subcamp names, read only when a sheet names subcamps; a failure shows the codes
+        $subcampNames = [];
+        if (array_any($schedule->details, static fn(Sheet $detail): bool => $detail->targetSubcamps !== [])) {
+            try {
+                $subcampNames = $provider->getSubcampNames();
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                $subcampNames = [];
+            }
+        }
         $routes = RouteContext::fromRequest($request)->getRouteParser();
 
         // asked after the read, which may have logged the reader out
@@ -141,6 +158,7 @@ final class ShowAction
                     ? null
                     : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now),
                 $this->placeHref($detail, $places, $routes),
+                SheetBuilder::audience($detail->targetSubcamps, $subcampNames),
             );
         }
 

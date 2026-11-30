@@ -109,8 +109,8 @@ final class HomepageTest extends AppTestCase
         // the app first: it sets the process's zone to Prague, which the stamps are written
         // in, so the run does not depend on the zone PHP started in
         $app = $this->fixture('listed-past', [MessageRepository::class => $messages]);
-        $messages->add(event: 'listed-past', programmeId: null, role: null, targetLabel: 'Všem', title: 'Dnešní zpráva', body: 'dnes', signature: 'Lung', sent: 0, removed: 0, unreached: null);
-        $messages->add(event: 'listed-past', programmeId: null, role: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'předevčírem', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
+        $messages->add(event: 'listed-past', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Dnešní zpráva', body: 'dnes', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $messages->add(event: 'listed-past', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'předevčírem', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
         $html = (string) $this->request($app, 'GET', '/')->getBody();
 
         // the server's day, and the device clock's once www/js/home/countdown.js redraws it
@@ -134,8 +134,8 @@ final class HomepageTest extends AppTestCase
         $messages = new MessageRepository(self::memoryDb());
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $ist = $this->fixture('roles', [MessageRepository::class => $messages]);
-        $messages->add(event: 'roles', programmeId: null, role: 'ist', targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $messages->add(event: 'roles', programmeId: null, role: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($ist, 1);
         $html = (string) $this->request($ist, 'GET', '/')->getBody();
@@ -152,6 +152,33 @@ final class HomepageTest extends AppTestCase
             $html = (string) $this->request($app, 'GET', '/')->getBody();
             self::assertStringContainsString('Pro všechny', $html, $reader);
             self::assertStringNotContainsString('Jen IST', $html, $reader);
+            self::assertStringNotContainsString('Pro: ', $html, $reader);
+        }
+    }
+
+    /** As a role message: a subcamp message is for a paired reader of that subcamp only, `ot` included. */
+    public function testASubcampMessageIsShownOnlyToThatSubcamp(): void
+    {
+        $messages = new MessageRepository(self::memoryDb());
+        // the app first: it sets the process's zone to Prague, which the stamps are written in
+        $orange = $this->fixture('roles', [MessageRepository::class => $messages]);
+        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: 'orange', targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+
+        $this->loginAs($orange, 3);
+        $html = (string) $this->request($orange, 'GET', '/')->getBody();
+        self::assertMatchesRegularExpression('#<p><strong>Jen oranžoví</strong> <small[^>]*>[^<]*</small></p>\s*<p class="news-programme">Pro: Oranžový subcamp</p>#u', $html);
+        self::assertStringContainsString('Pro všechny', $html);
+
+        foreach (['green' => 2, 'ot' => 4, 'logged out' => null] as $reader => $participant) {
+            $_SESSION = [];
+            $app = $this->fixture('roles', [MessageRepository::class => $messages]);
+            if ($participant !== null) {
+                $this->loginAs($app, $participant);
+            }
+            $html = (string) $this->request($app, 'GET', '/')->getBody();
+            self::assertStringContainsString('Pro všechny', $html, $reader);
+            self::assertStringNotContainsString('Jen oranžoví', $html, $reader);
             self::assertStringNotContainsString('Pro: ', $html, $reader);
         }
     }

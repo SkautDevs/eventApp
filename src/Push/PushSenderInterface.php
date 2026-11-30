@@ -15,6 +15,8 @@ interface PushSenderInterface
      *                            the payload so the open app can refresh that screen too
      * @param string|null $role the kissj role code a message goes to, or null; it only names
      *                          the send's target in telemetry (`push.target` `role`)
+     * @param string|null $subcamp the kissj subcamp code a message goes to, or null; it only
+     *                             names the send's target in telemetry (`push.target` `subcamp`)
      *
      * @return SendResult recipients: the rows the send was addressed to; removed: rows
      *         found dead and deleted (a 404 or 410, an unusable key, a host off the
@@ -31,6 +33,7 @@ interface PushSenderInterface
         ?array $participantIds = null,
         ?int $programme = null,
         ?string $role = null,
+        ?string $subcamp = null,
     ): SendResult;
 
     /**

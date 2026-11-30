@@ -432,6 +432,16 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertStringContainsString('<p><strong>Je plno.</strong></p>', (string) self::toast($this->html($app)));
     }
 
+    /** Contract 4.2: kissj refuses a programme not offered to the participant's subcamp. */
+    public function testAWrongSubcampIsSaidInCzech(): void
+    {
+        $app = $this->korbo(static fn() => throw new RegistrationRefusedException('wrongSubcamp'));
+        $this->pair($app);
+        $this->post($app, self::FREE);
+
+        self::assertStringContainsString('<p><strong>Tenhle program není určený pro tvůj subcamp.</strong></p>', (string) self::toast($this->html($app)));
+    }
+
     public function testAnUnknownRefusalCodeIsTheGenericLine(): void
     {
         $app = $this->korbo(static fn() => throw new RegistrationRefusedException('somethingNew'));

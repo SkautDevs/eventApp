@@ -10,7 +10,8 @@ use App\Push\Message;
  * Everything templates/admin-notify.twig is rendered with, one property per template
  * variable: the CSRF token and the form's one-time nonce, a notice, the last send's result
  * (null when none was flashed), the form's errors and values, the Dosah table (`Všem`
- * first, then one row per role), the roles and the programme picker by day for Komu and
+ * first, then one row per role, then one per subcamp), the roles, the subcamps and the
+ * programme picker by day for Komu and
  * whether the programmes could not be read, one page of the message log with its
  * number and whether an older page exists, and the participants' messages (null for an
  * event without `inbox`). AdminPageRenderer renders get_object_vars() of it.
@@ -21,6 +22,7 @@ final readonly class AdminPage
      * @param list<string> $errors
      * @param list<ReachRow> $reach
      * @param list<RoleOption> $roles
+     * @param list<SubcampOption> $subcamps
      * @param list<ProgrammeGroup> $groups
      * @param list<Message> $log
      */
@@ -33,6 +35,7 @@ final readonly class AdminPage
         public FormValues $values,
         public array $reach,
         public array $roles,
+        public array $subcamps,
         public array $groups,
         public bool $programmesUnavailable,
         public array $log,

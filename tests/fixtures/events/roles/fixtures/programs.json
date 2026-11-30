@@ -1,0 +1,144 @@
+[
+    {
+        "id": 101,
+        "name": "Zahájení",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 08:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 09:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null
+    },
+    {
+        "id": 102,
+        "name": "Oběd oranžový",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 12:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 13:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetSubcamps": [
+            "orange"
+        ]
+    },
+    {
+        "id": 103,
+        "name": "Oběd zelený",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 12:30:00"
+        },
+        "end": {
+            "date": "2027-05-20 13:30:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetSubcamps": [
+            "green"
+        ]
+    },
+    {
+        "id": 104,
+        "name": "Porada IST",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 14:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 15:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist"
+        ]
+    },
+    {
+        "id": 105,
+        "name": "Porada vedoucích",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 14:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 15:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "tl"
+        ]
+    },
+    {
+        "id": 106,
+        "name": "Hra subcampů",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 16:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 18:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "tl",
+            "tp"
+        ],
+        "targetSubcamps": [
+            "orange",
+            "green"
+        ]
+    },
+    {
+        "id": 107,
+        "name": "Fialová výprava",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 19:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 21:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetSubcamps": [
+            "purple"
+        ]
+    }
+]

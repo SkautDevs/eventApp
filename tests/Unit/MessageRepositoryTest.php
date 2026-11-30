@@ -27,10 +27,10 @@ final class MessageRepositoryTest extends TestCase
     public function testAMessageIsStoredWithEveryField(): void
     {
         $repo = $this->repo();
-        $id = $repo->add(event: 'korbo26', programmeId: 42, role: null, targetLabel: 'Vodní hrátky', title: 'Změna', body: "Řádek 1\nŘádek 2", signature: 'Lung', sent: 3, removed: 1, unreached: 5, at: $this->at('2026-10-02 14:05:00'));
+        $id = $repo->add(event: 'korbo26', programmeId: 42, role: null, subcamp: null, targetLabel: 'Vodní hrátky', title: 'Změna', body: "Řádek 1\nŘádek 2", signature: 'Lung', sent: 3, removed: 1, unreached: 5, at: $this->at('2026-10-02 14:05:00'));
 
         self::assertSame([[
-            'id' => $id, 'event' => 'korbo26', 'sentAt' => '2026-10-02 14:05:00', 'programmeId' => 42, 'role' => null,
+            'id' => $id, 'event' => 'korbo26', 'sentAt' => '2026-10-02 14:05:00', 'programmeId' => 42, 'role' => null, 'subcamp' => null,
             'targetLabel' => 'Vodní hrátky', 'title' => 'Změna', 'body' => "Řádek 1\nŘádek 2", 'signature' => 'Lung',
             'sent' => 3, 'removed' => 1, 'failed' => null, 'unreached' => 5, 'hidden' => false, 'toggledAt' => null, 'toggledBy' => null,
         ]], array_map(get_object_vars(...), $repo->page('korbo26', 1)));
@@ -40,9 +40,9 @@ final class MessageRepositoryTest extends TestCase
     {
         $repo = $this->repo();
         foreach (range(1, 3) as $n) {
-            $repo->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Zpráva ' . $n, body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+            $repo->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Zpráva ' . $n, body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         }
-        $repo->add(event: 'obrok27', programmeId: null, role: null, targetLabel: 'Všem', title: 'Jinde', body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $repo->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Jinde', body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         self::assertSame(['Zpráva 3', 'Zpráva 2'], array_column($repo->page('korbo26', 1, 2), 'title'));
         self::assertSame(['Zpráva 1'], array_column($repo->page('korbo26', 2, 2), 'title'));
@@ -52,7 +52,7 @@ final class MessageRepositoryTest extends TestCase
     public function testHidingIsReversibleRecordedAndScopedToTheEvent(): void
     {
         $repo = $this->repo();
-        $id = $repo->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Překlep', body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $id = $repo->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Překlep', body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         self::assertFalse($repo->setHidden('obrok27', $id, true, 'Cizí'));
         self::assertTrue($repo->setHidden('korbo26', $id, true, 'Jana', $this->at('2026-10-02 15:00:00')));
@@ -70,7 +70,7 @@ final class MessageRepositoryTest extends TestCase
     public function testAddRecordsTheFailedCountWhenGiven(): void
     {
         $repo = $this->repo();
-        $repo->add(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 3, removed: 1, unreached: null, failed: 2);
+        $repo->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 3, removed: 1, unreached: null, failed: 2);
 
         self::assertSame(2, $repo->page('korbo26', 1)[0]->failed);
     }
@@ -78,7 +78,7 @@ final class MessageRepositoryTest extends TestCase
     public function testBeginLogsTheMessageWithoutCounts(): void
     {
         $repo = $this->repo();
-        $id = $repo->begin(event: 'korbo26', programmeId: 42, role: null, targetLabel: 'Vodní hrátky', title: 'Změna', body: 'text', signature: 'Lung', at: $this->at('2026-10-02 14:05:00'));
+        $id = $repo->begin(event: 'korbo26', programmeId: 42, role: null, subcamp: null, targetLabel: 'Vodní hrátky', title: 'Změna', body: 'text', signature: 'Lung', at: $this->at('2026-10-02 14:05:00'));
 
         $row = $repo->page('korbo26', 1)[0];
         self::assertSame($id, $row->id);
@@ -90,7 +90,7 @@ final class MessageRepositoryTest extends TestCase
     public function testFinishFillsTheCounts(): void
     {
         $repo = $this->repo();
-        $id = $repo->begin(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
+        $id = $repo->begin(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
 
         $repo->finish('korbo26', $id, 3, 1, 2, 4);
 
@@ -101,7 +101,7 @@ final class MessageRepositoryTest extends TestCase
     public function testFinishWithAnotherEventChangesNothing(): void
     {
         $repo = $this->repo();
-        $id = $repo->begin(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
+        $id = $repo->begin(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung');
 
         $repo->finish('obrok27', $id, 3, 1, 2, 4);
 
@@ -112,7 +112,7 @@ final class MessageRepositoryTest extends TestCase
     public function testBeginKeepsTheRoleTheMessageWasSentTo(): void
     {
         $repo = $this->repo();
-        $repo->begin(event: 'korbo26', programmeId: null, role: 'ist', targetLabel: 'IST', title: 'Jen IST', body: 'text', signature: 'Lung');
+        $repo->begin(event: 'korbo26', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'text', signature: 'Lung');
 
         $message = $repo->visible('korbo26')[0];
         self::assertSame('ist', $message->role);
@@ -123,7 +123,7 @@ final class MessageRepositoryTest extends TestCase
     public function testAddKeepsTheRoleTheMessageWasSentTo(): void
     {
         $repo = $this->repo();
-        $repo->add(event: 'korbo26', programmeId: null, role: 'tl', targetLabel: 'Vedoucí oddílů', title: 'Jen TL', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
+        $repo->add(event: 'korbo26', programmeId: null, role: 'tl', subcamp: null, targetLabel: 'Vedoucí oddílů', title: 'Jen TL', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
 
         self::assertSame('tl', $repo->visible('korbo26')[0]->role);
     }
@@ -131,9 +131,28 @@ final class MessageRepositoryTest extends TestCase
     public function testAMessageWithoutARoleReadsNull(): void
     {
         $repo = $this->repo();
-        $repo->begin(event: 'korbo26', programmeId: null, role: null, targetLabel: 'Všem', title: 'Všem', body: 'text', signature: 'Lung');
-        $repo->add(event: 'korbo26', programmeId: 42, role: null, targetLabel: 'Raft', title: 'Raft', body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $repo->begin(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Všem', body: 'text', signature: 'Lung');
+        $repo->add(event: 'korbo26', programmeId: 42, role: null, subcamp: null, targetLabel: 'Raft', title: 'Raft', body: 'text', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
 
         self::assertSame([null, null], array_column($repo->visible('korbo26'), 'role'));
+    }
+
+    public function testBeginAndAddKeepTheSubcampTheMessageWasSentTo(): void
+    {
+        $repo = $this->repo();
+        $repo->begin(event: 'roles', programmeId: null, role: null, subcamp: 'orange', targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'text', signature: 'Lung');
+        $repo->add(event: 'roles', programmeId: null, role: null, subcamp: 'green', targetLabel: 'Zelený subcamp', title: 'Jen zelení', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
+
+        [$green, $orange] = $repo->visible('roles');
+        self::assertSame(['green', null, null, 'Zelený subcamp'], [$green->subcamp, $green->role, $green->programmeId, $green->targetLabel]);
+        self::assertSame(['orange', null, null, 'Oranžový subcamp'], [$orange->subcamp, $orange->role, $orange->programmeId, $orange->targetLabel]);
+    }
+
+    public function testAMessageWithoutASubcampReadsNull(): void
+    {
+        $repo = $this->repo();
+        $repo->begin(event: 'korbo26', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'IST', body: 'text', signature: 'Lung');
+
+        self::assertSame([null], array_column($repo->visible('korbo26'), 'subcamp'));
     }
 }

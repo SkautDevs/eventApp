@@ -22,12 +22,13 @@ use Slim\Routing\RouteContext;
 
 /**
  * POST /admin/notify: sends a notification to everyone, to one role's participants (the
- * target `role:<code>`) or to one programme's registered participants. The form is
- * validated, the role's or the programme's participants are read, and only then is the
- * form's one-time nonce used up, so a double tap or a re-send after a 504 sends nothing
- * (409, the text handed back); a role kissj does not list is refused (422), and so is a
- * role send while kissj cannot list the roles (502). The result is flashed for the GET the
- * 303 lands on (Post/Redirect/Get: a refresh must not send it again).
+ * target `role:<code>`), to one subcamp's (`subcamp:<code>`) or to one programme's
+ * registered participants. The form is validated, the role's, the subcamp's or the
+ * programme's participants are read, and only then is the form's one-time nonce used up, so
+ * a double tap or a re-send after a 504 sends nothing (409, the text handed back); a role or
+ * a subcamp kissj does not list is refused (422), and so is a role or a subcamp send while
+ * kissj cannot list them (502). Roles and subcamps take one path (AUDIENCES). The result is
+ * flashed for the GET the 303 lands on (Post/Redirect/Get: a refresh must not send it again).
  *
  * Every send needs a Podpis (log only, never in the notification) and is written to the
  * `messages` log (`App\Push\MessageRepository`, same database) **before** it is sent —
@@ -35,10 +36,26 @@ use Slim\Routing\RouteContext;
  * `unreached` (a role's or a programme's participants with no subscription) when the send
  * returns, so a send that dies half-way still leaves the message on Informace, with `–` for
  * the counts in the admin log; the result line adds `nedoručeno: N` when anything failed and
- * `adresátů bez notifikací: N` for a role or a programme send.
+ * `adresátů bez notifikací: N` for a role, a subcamp or a programme send.
  */
 final class SendAction
 {
+    /**
+     * The targets that name a group of kissj's participants by a code: the target's prefix
+     * is the kind and `:`, and each kind says what a 502 (kissj could not list the groups)
+     * and a 422 (the code is not among them) read.
+     */
+    private const array AUDIENCES = [
+        'role' => [
+            'unavailable' => 'Nepodařilo se načíst účastníky role z KissJ, nic nebylo odesláno.',
+            'unknown' => 'Vybraná role neexistuje.',
+        ],
+        'subcamp' => [
+            'unavailable' => 'Nepodařilo se načíst účastníky subcampu z KissJ, nic nebylo odesláno.',
+            'unknown' => 'Vybraný subcamp neexistuje.',
+        ],
+    ];
+
     public function __construct(
         private readonly EventConfig $event,
         private readonly AdminSession $admin,
@@ -75,29 +92,28 @@ final class SendAction
 
         $event = $this->event;
         $base = RouteContext::fromRequest($request)->getBasePath();
-        $role = self::roleCode($values->target);
-        $programme = $role === null ? $programmesById[$values->target] ?? null : null;
+        $audience = self::audience($values->target);
+        $role = $audience !== null && $audience[0] === 'role' ? $audience[1] : null;
+        $subcamp = $audience !== null && $audience[0] === 'subcamp' ? $audience[1] : null;
+        $programme = $audience === null ? $programmesById[$values->target] ?? null : null;
         $participantIds = null;
-        if ($role !== null) {
-            $roles = $this->page->roles($request);
-            if ($roles === null) {
+        if ($audience !== null) {
+            [$kind, $code] = $audience;
+            $groups = $this->groups($request, $kind);
+            if ($groups === null) {
                 return $this->page->render(
                     $request,
                     $response->withStatus(502),
-                    errors: ['Nepodařilo se načíst účastníky role z KissJ, nic nebylo odesláno.'],
+                    errors: [self::AUDIENCES[$kind]['unavailable']],
                     values: $values,
                 );
             }
-            foreach ($roles as $group) {
-                if ($group->role === $role) {
-                    $participantIds = $group->participantIds;
-                }
-            }
+            $participantIds = $groups[$code] ?? null;
             if ($participantIds === null) {
                 return $this->page->render(
                     $request,
                     $response->withStatus(422),
-                    errors: ['Vybraná role neexistuje.'],
+                    errors: [self::AUDIENCES[$kind]['unknown']],
                     values: $values,
                 );
             }
@@ -136,8 +152,10 @@ final class SendAction
             event: $event->slug,
             programmeId: $programme?->id,
             role: $role,
+            subcamp: $subcamp,
             targetLabel: match (true) {
                 $role !== null => RoleLabel::of($role),
+                $subcamp !== null => $this->page->subcampLabel($subcamp),
                 $programme !== null => $programme->name,
                 default => 'Všem',
             },
@@ -157,6 +175,7 @@ final class SendAction
             participantIds: $participantIds,
             programme: $programme?->id,
             role: $role,
+            subcamp: $subcamp,
         );
         $unreached = $participantIds === null
             ? null
@@ -170,6 +189,7 @@ final class SendAction
             'failed' => $result->failed,
             'programme' => $programme?->id,
             'role' => $role,
+            'subcamp' => $subcamp,
         ]);
 
         // Post/Redirect/Get: a refresh of the result must not send the message again. The
@@ -200,17 +220,59 @@ final class SendAction
         if (!AdminPageRenderer::signatureValid($values->signature)) {
             $errors[] = AdminPageRenderer::SIGNATURE_ERROR;
         }
-        // a role target is checked against kissj's roles once the fields are valid
-        if ($values->target !== '' && self::roleCode($values->target) === null && !isset($programmesById[$values->target])) {
+        // a role or a subcamp target is checked against kissj's lists once the fields are valid
+        if ($values->target !== '' && self::audience($values->target) === null && !isset($programmesById[$values->target])) {
             $errors[] = 'Vybraný program neexistuje.';
         }
 
         return $errors;
     }
 
-    /** The role code of a `role:<code>` target ('' for a bare `role:`), null for any other target. */
-    private static function roleCode(string $target): ?string
+    /**
+     * The kind and the code of a `role:<code>` or `subcamp:<code>` target (the code '' for a
+     * bare prefix), null for any other target.
+     *
+     * @return array{'role'|'subcamp', string}|null
+     */
+    private static function audience(string $target): ?array
     {
-        return str_starts_with($target, 'role:') ? substr($target, strlen('role:')) : null;
+        foreach (array_keys(self::AUDIENCES) as $kind) {
+            if (str_starts_with($target, $kind . ':')) {
+                return [$kind, substr($target, strlen($kind) + 1)];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * kissj's groups of one kind for this request (AdminPageRenderer reads each once per
+     * request), each code with its participant ids; null when they could not be read.
+     *
+     * @param 'role'|'subcamp' $kind
+     * @return array<string, list<int>>|null
+     */
+    private function groups(ServerRequestInterface $request, string $kind): ?array
+    {
+        $byCode = [];
+        if ($kind === 'role') {
+            $roles = $this->page->roles($request);
+            if ($roles === null) {
+                return null;
+            }
+            foreach ($roles as $group) {
+                $byCode[$group->role] = $group->participantIds;
+            }
+        } else {
+            $subcamps = $this->page->subcampGroups($request);
+            if ($subcamps === null) {
+                return null;
+            }
+            foreach ($subcamps as $group) {
+                $byCode[$group->subcamp] = $group->participantIds;
+            }
+        }
+
+        return $byCode;
     }
 }

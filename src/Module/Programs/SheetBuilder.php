@@ -45,7 +45,28 @@ final class SheetBuilder
             preregistered: $program->preregistered,
             images: $program->images,
             placeId: $program->placeId,
+            targetSubcamps: $program->targetSubcamps,
         );
+    }
+
+    /**
+     * The sheet's `Pro` fact for a programme offered to some subcamps only: their names in
+     * the programme's order, joined by `, ` with ` a ` before the last, then ` subcamp`
+     * (`Oranžový a Zelený subcamp`). A code $names does not name shows as itself. Null for a
+     * programme offered to every subcamp.
+     *
+     * @param list<string> $codes the programme's targetSubcamps
+     * @param array<string, string> $names code => name, as getSubcampNames() gives them
+     */
+    public static function audience(array $codes, array $names): ?string
+    {
+        if ($codes === []) {
+            return null;
+        }
+        $shown = array_map(static fn(string $code): string => $names[$code] ?? $code, $codes);
+        $last = array_pop($shown);
+
+        return ($shown === [] ? $last : implode(', ', $shown) . ' a ' . $last) . ' subcamp';
     }
 
     /**
