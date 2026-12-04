@@ -1,10 +1,11 @@
 /**
- * The toast: one at a time, under the app bar, gone after 6 s or on its close button. The
- * server renders one into a screen after a login or a logout (templates/_toast.twig); this
- * builds the same element for the shell's own, and times either kind.
+ * The toast: at most one per screen, so one on show, under the app bar, gone after 6 s or on
+ * its close button. The server renders one into a screen after a login or a logout
+ * (templates/_toast.twig); this builds the same element for the shell's own, and times either
+ * kind.
  */
 
-import {onScreenFreshness, onScreenMorphed, onScreenShown} from '../events.js';
+import {onScreenShown} from '../events.js';
 import {visibleScreen} from '../ui/screen.js';
 
 const TOAST_MS = 6000;
@@ -38,7 +39,7 @@ function armToast(toast) {
 }
 
 // a server toast starts its time when its screen is on display, not while it waits hidden
-function armToasts() {
+export function armToasts() {
 	const section = visibleScreen();
 	if (section) {
 		section.querySelectorAll('[data-toast]').forEach(armToast);
@@ -78,6 +79,11 @@ export function showToast(title, line) {
 	armToast(toast);
 }
 
+/** Removes every toast in `root`, so the next one is a new element with its own time. */
+export function removeToasts(root = document) {
+	root.querySelectorAll('[data-toast]').forEach(removeToast);
+}
+
 /** The toast of a write that could not leave: no signal, so nothing was changed. */
 export function showOfflineToast() {
 	showToast('Akci není možné provést, protože jsi offline.', 'Zkus to znovu až najdeš místo se signálem.');
@@ -102,8 +108,5 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 });
 
-// a morph writes the server's toast back
 document.addEventListener('DOMContentLoaded', armToasts);
 onScreenShown(armToasts);
-onScreenMorphed(armToasts);
-onScreenFreshness(armToasts);

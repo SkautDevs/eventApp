@@ -29,6 +29,7 @@
  */
 
 import {emitScreenFreshness, emitScreenHidden, emitScreenLoaded, emitScreenLoading, emitScreenMorphed, emitScreenShown} from '../events.js';
+import {armToasts, removeToasts} from '../shell/toast.js';
 import {captureFocus, morphChildren, patchAttributes, restoreFocus} from './morph.js';
 
 const root = document.documentElement;
@@ -39,13 +40,23 @@ const STALE_AFTER = 5 * 60 * 1000;
 /** How long a screen the reader is waiting for may take before the plain navigation takes over. */
 const LOAD_TIMEOUT = 8000;
 
+/** LOAD_TIMEOUT, or the browser tests' shorter `window.appLoadTimeout`, read at each fetch. */
+function loadTimeout() {
+	return typeof window.appLoadTimeout === 'number' ? window.appLoadTimeout : LOAD_TIMEOUT;
+}
+/** The refresh after an in-place write asks the screen the write was sent from with this: it takes the write's toast (App\Toast\Toasts). */
+const LANDING_HEADER = 'X-Write-Landing';
+
 /** <main>, once startLoader() found it. */
 let main = null;
 /**
- * screen path -> {section, html, fetchedAt, shownAt, scrollTop, pending, checking, search, wanted}.
+ * screen path -> {section, html, fetchedAt, shownAt, scrollTop, pending, checking, search, wanted, started, landed, landedLanding}.
  * `search` is the query the markup on show was served for (`?program=1`, `?fbclid=…`, or ''),
  * `wanted` the query the last visit asked for, and `checking` the query of the revalidation in
  * flight (null for none). A visit whose query differs from `search` revalidates (revalidate()).
+ * `started` numbers the revalidations sent, `landed` is the number of the latest one whose
+ * answer was taken and `landedLanding` that of the latest write's landing taken (outdated()).
+ * `toasted` is the number of the latest check whose toast was put into the screen (placeToast()).
  */
 const screens = new Map();
 /** The screen on show, always a screen path, never an alias. */
@@ -165,7 +176,7 @@ function fetchScreen(path, search) {
 	const timer = controller
 		? setTimeout(() => {
 				controller.abort();
-			}, LOAD_TIMEOUT)
+			}, loadTimeout())
 		: null;
 
 	// the worker keys a fragment with a query by its exact address (www/sw.js, cacheKey())
@@ -215,6 +226,10 @@ function fetchScreen(path, search) {
 				checking: null,
 				search: search,
 				wanted: search,
+				started: 0,
+				landed: 0,
+				landedLanding: 0,
+				toasted: 0,
 			};
 			screens.set(path, entry);
 
@@ -278,12 +293,13 @@ function busy(section) {
 	return !!(focused && section.contains(focused) && /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName));
 }
 
-function applyPending(entry) {
+/** Applies the held morph, unless the reader is busy in the screen; `force` applies it all the same. */
+function applyPending(entry, force = false) {
 	// a morph held for an address the reader has since left is not this visit's copy
 	if (entry.pending && entry.pending.search !== entry.wanted) {
 		entry.pending = null;
 	}
-	if (!entry.pending || busy(entry.section)) {
+	if (!entry.pending || (!force && busy(entry.section))) {
 		return;
 	}
 	const fresh = entry.pending;
@@ -307,6 +323,52 @@ function applyPending(entry) {
 }
 
 /**
+ * Whether the answer to check number `number` is older markup than the screen already took:
+ * a plain check's when any later check's answer was taken (`landed`). A write's landing
+ * carries that write's toast, which the server has given away, so it is dropped only when a
+ * later write's landing was taken (`landedLanding`): that one's markup is newer and its toast
+ * is the one to show, while a plain check taken since carries no toast at all.
+ */
+export function outdated(number, landing, {landed, landedLanding}) {
+	return number < (landing ? landedLanding : landed);
+}
+
+/**
+ * Takes the toast out of `fresh`, the answer to check `number`, and puts it into the screen where
+ * it sat, in place of the screen's own toast, unless the screen already took one from a later
+ * check (`toasted`). Toasts are left out of the markup compared and morphed (morph.js), so a toast
+ * stays its full 6 s whatever answer comes next, and one whose markup is dropped is said all the
+ * same, since the server has given it away. A hidden screen's toast is armed when it is shown.
+ */
+export function placeToast(entry, fresh, number) {
+	const toast = fresh.querySelector('[data-toast]');
+	if (toast === null) {
+		return;
+	}
+	const path = [];
+	for (let node = toast.parentElement; node !== fresh; node = node.parentElement) {
+		path.unshift(Array.prototype.indexOf.call(node.parentElement.children, node));
+	}
+	const index = Array.prototype.indexOf.call(toast.parentElement.children, toast);
+	fresh.querySelectorAll('[data-toast]').forEach(element => {
+		element.remove();
+	});
+	if (number <= entry.toasted) {
+		return;
+	}
+	entry.toasted = number;
+	removeToasts(entry.section);
+	let parent = entry.section;
+	path.forEach(child => {
+		parent = parent.children[child] || parent;
+	});
+	parent.insertBefore(document.importNode(toast, true), parent.children[index] || null);
+	if (entry.section.hidden === false) {
+		armToasts();
+	}
+}
+
+/**
  * Stale-while-revalidate: the cached screen is shown at once, always, and only a
  * screen whose HTML has actually changed is morphed into the new one — an
  * unchanged one is not touched at all, so it can neither flicker nor lose state.
@@ -319,20 +381,55 @@ function applyPending(entry) {
  * failed fetch leaves it there. An answer for a query no longer wanted is dropped.
  */
 function revalidate(path, entry, search = entry.wanted) {
+	check(path, entry, search, {}).catch(() => {
+		// a background check that failed leaves the copy on show, as it is
+	});
+}
+
+/**
+ * One revalidation of `path` for `search`, a promise that settles once its answer is taken:
+ * morphed in, found unchanged, held while the reader is busy in the screen or while the
+ * screen is hidden (show() applies it), or dropped as no longer wanted or older than an answer
+ * already taken. It rejects when the answer is no copy of this screen from the server (a
+ * failed fetch, a non-200, a redirect, the worker's own copy). `now` skips the five-minute
+ * gate and a check already in flight, `force` morphs a busy screen too, and `landing` makes
+ * the fetch the landing of an in-place write (LANDING_HEADER), dropped as older only by a
+ * newer landing (outdated()). Any answer from the server brings its toast (placeToast()). It
+ * resolves with no value.
+ */
+function check(path, entry, search, {now = false, force = false, landing = false}) {
 	entry.wanted = search;
 	const mismatch = search !== entry.search;
-	if (entry.checking === search || (!mismatch && Date.now() - entry.fetchedAt < STALE_AFTER)) {
-		return;
+	if (!now && (entry.checking === search || (!mismatch && Date.now() - entry.fetchedAt < STALE_AFTER))) {
+		return Promise.resolve();
 	}
 	entry.checking = search;
+	entry.started += 1;
+	const number = entry.started;
 	const settle = () => {
 		if (entry.checking === search) {
 			entry.checking = null;
 		}
 	};
+	const headers = {'X-Screen': '1'};
+	if (landing) {
+		headers[LANDING_HEADER] = '1';
+	}
+	// a landing is waited for by a disabled button, so it may not hang
+	const controller = landing && window.AbortController ? new AbortController() : null;
+	const timer = controller
+		? setTimeout(() => {
+				controller.abort();
+			}, loadTimeout())
+		: null;
 	// no-cache: the worker answers this from the network (www/sw.js); its cached copy
 	// is what the reader is already looking at
-	fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', cache: 'no-cache'})
+	return fetch(path + search, {
+		headers: headers,
+		credentials: 'same-origin',
+		cache: 'no-cache',
+		signal: controller ? controller.signal : undefined,
+	})
 		.then(response => {
 			// the same two rules as load(): a non-200 and a redirect are both
 			// something other than this screen. A revalidation that finds one
@@ -343,32 +440,88 @@ function revalidate(path, entry, search = entry.wanted) {
 			// and skip the real check for five minutes after the signal comes back.
 			return response.ok && !response.redirected && response.headers.get('X-From-Cache') !== '1' ? response.text() : null;
 		})
-		.then(html => {
-			settle();
-			// the reader has asked for another query since: that check, not this one, decides
-			if (search !== entry.wanted) {
-				return;
-			}
-			const fresh = html === null ? null : parse(html);
-			if (!fresh || fresh.dataset.screen !== path) {
-				return;
-			}
-			entry.fetchedAt = Date.now();
-			const freshHtml = fresh.innerHTML;
-			if (freshHtml === entry.html) {
-				// the markup on show is this query's too
-				entry.search = search;
-				// a held older morph must not re-apply over this newer, identical fetch
-				entry.pending = null;
-				syncFreshness(entry.section, fresh);
-				return;
-			}
-			// if the reader is busy in it, the morph waits for the next time it is shown;
-			// `search` becomes the screen's when the morph is applied
-			entry.pending = {section: fresh, html: freshHtml, search: search};
-			applyPending(entry);
-		})
-		.catch(settle);
+		.then(
+			html => {
+				clearTimeout(timer);
+				settle();
+				const fresh = html === null ? null : parse(html);
+				const usable = fresh !== null && fresh.dataset.screen === path;
+				if (usable) {
+					placeToast(entry, fresh, number);
+				}
+				// the reader has asked for another query since: that check, not this one, decides;
+				// and an answer older than one already taken would put older markup back
+				if (search !== entry.wanted || outdated(number, landing, entry)) {
+					return;
+				}
+				if (usable === false) {
+					throw new Error('no fresh copy of ' + path);
+				}
+				entry.landed = Math.max(entry.landed, number);
+				if (landing) {
+					entry.landedLanding = Math.max(entry.landedLanding, number);
+				}
+				entry.fetchedAt = Date.now();
+				const freshHtml = fresh.innerHTML;
+				if (freshHtml === entry.html) {
+					// the markup on show is this query's too
+					entry.search = search;
+					// a held older morph must not re-apply over this newer, identical fetch
+					entry.pending = null;
+					syncFreshness(entry.section, fresh);
+					return;
+				}
+				// if the reader is busy in it, the morph waits for the next time it is shown, and
+				// a hidden screen is morphed when it is shown, after the swap, as show() applies it;
+				// `search` becomes the screen's when the morph is applied
+				entry.pending = {section: fresh, html: freshHtml, search: search};
+				if (!entry.section.hidden) {
+					applyPending(entry, force);
+				}
+			},
+			error => {
+				clearTimeout(timer);
+				settle();
+				throw error;
+			},
+		);
+}
+
+/**
+ * After a write made in place (shell/write.js): every screen held is checked again now, since
+ * the write may change any of them (Program's marks, Domů's next programmes). `landing` is the
+ * screen the write was sent from: its fetch is the write's landing, which takes the write's
+ * toast (LANDING_HEADER), and `force` morphs it as soon as its answer lands, even under the
+ * open sheet the write was sent from. It is that screen's fetch, never the one on show, so a
+ * reader who left for another screen meanwhile finds the toast when they come back (a hidden
+ * screen keeps its morph for its next show). The other screens are checked without either:
+ * one that cannot be fetched now is left due, so its next show checks it. A screen still on
+ * its first fetch, begun before the write, is checked again when it lands. The promise settles
+ * with the landing screen, as check() does: it rejects when that screen could not be fetched,
+ * is not held, or the loader is not running. A landing dropped because the screen is wanted
+ * for another query meanwhile still says its toast (placeToast()).
+ */
+export function refreshAll({force, landing}) {
+	const target = main === null ? undefined : screens.get(landing);
+	if (target === undefined) {
+		return Promise.reject(new Error('no screen ' + landing + ' to land on'));
+	}
+	inflight.forEach((_, path) => {
+		staleOnArrival.add(path);
+	});
+	let settled = null;
+	screens.forEach((entry, path) => {
+		entry.fetchedAt = 0;
+		if (entry === target) {
+			settled = check(path, entry, entry.wanted, {now: true, force: force, landing: true});
+		} else {
+			check(path, entry, entry.wanted, {now: true}).catch(() => {
+				// left due: show() checks it again
+			});
+		}
+	});
+
+	return settled;
 }
 
 // --- showing ----------------------------------------------------------
@@ -706,6 +859,10 @@ export function startLoader() {
 		checking: null,
 		search: location.search,
 		wanted: location.search,
+		started: 0,
+		landed: 0,
+		landedLanding: 0,
+		toasted: 0,
 	});
 
 	// Domů underneath: Back from a screen opened from outside the event lands on Domů,

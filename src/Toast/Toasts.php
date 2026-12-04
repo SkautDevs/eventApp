@@ -17,9 +17,11 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * The server's ones wait in the session under `toast` (`['title', 'line', 'at' => <the clock's timestamp>]`,
  * plus a `tag` for a write's success): put() leaves one, take() takes it on the next full
- * document the reader asks for — never a fragment (`X-Screen`, which the loader's warm-up
- * sends), a write's own fetch (`X-Write: 1`, WriteResponse::HEADER: a refused send re-renders
- * the screen for it and the script throws that body away) nor the worker's own fill and
+ * document the reader asks for, or on the fragment the loader refreshes the screen on show
+ * with after a write made in place (LANDING_HEADER); never on another fragment (`X-Screen`,
+ * which the loader's warm-up sends), a write's own fetch (`X-Write: 1`,
+ * WriteResponse::HEADER: a refused send re-renders the screen for it and the script throws
+ * that body away) nor the worker's own fill and
  * refill fetches (`X-Worker-Fill: 1`, WORKER_FILL_HEADER), which would swallow it before
  * the reader sees anything — and drops
  * one older than 60 s (SECONDS) unsaid. A request with no toast pending never opens the
@@ -47,6 +49,13 @@ final class Toasts
      * it takes no toast (take()).
      */
     public const string WORKER_FILL_HEADER = 'X-Worker-Fill';
+
+    /**
+     * The request header of the loader's refresh of the screen on show right after a write
+     * the script made in place (www/js/loader/loader.js, refreshAll()): that fragment is the
+     * write's landing, so it takes the toast as the landing document would.
+     */
+    public const string LANDING_HEADER = 'X-Write-Landing';
 
     /** The session key of the one pending server toast (take()). */
     public const string SESSION_KEY = 'toast';
@@ -123,8 +132,9 @@ final class Toasts
 
     /**
      * The pending toast taken out of the session, or null. Only a full document the reader
-     * asked for takes it. A fragment (X-Screen) leaves it, because the loader's warm-up
-     * reads every screen as a fragment; so does a write's fetch (WriteResponse::HEADER), whose
+     * asked for takes it, or the fragment of an in-place write's landing (LANDING_HEADER).
+     * Any other fragment (X-Screen) leaves it, because the loader's warm-up reads every
+     * screen as a fragment; so does a write's fetch (WriteResponse::HEADER), whose
      * refused answer is a re-rendered screen the script throws away; so does the worker's own fetch of a whole document
      * (WORKER_FILL_HEADER), because its fill and refill read every screen as a page and as
      * a fragment and would swallow it before the reader sees anything. One older than a
@@ -133,7 +143,7 @@ final class Toasts
      */
     public function take(ServerRequestInterface $request): ?Toast
     {
-        if ($request->getHeaderLine('X-Screen') === '1'
+        if (($request->getHeaderLine('X-Screen') === '1' && $request->getHeaderLine(self::LANDING_HEADER) !== '1')
             || $request->getHeaderLine(self::WORKER_FILL_HEADER) === '1'
             || $request->getHeaderLine(WriteResponse::HEADER) === '1'
             || !$this->session->has(self::SESSION_KEY)

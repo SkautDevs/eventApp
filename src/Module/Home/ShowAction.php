@@ -48,11 +48,11 @@ final class ShowAction
         $event = $this->event;
         $now = $this->clock->now();
         $phase = HomeModel::phase($event, $now);
-        $programs = in_array('programs', $event->features, true);
+        $programs = $event->isEnabled('programs');
         $provider = $programs ? $this->provider : null;
 
         // today's notifications, from the start
-        $showsNews = $phase !== 'before' && in_array('info', $event->features, true);
+        $showsNews = $phase !== 'before' && $event->isEnabled('info');
 
         // Every provider read is best effort: whatever the provider says, the homepage
         // renders. A session kissj no longer knows logs the reader out (Profil says

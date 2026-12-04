@@ -439,6 +439,23 @@ final class LocalProgramProviderTest extends TestCase
         self::assertSame('', (string) @file_get_contents($this->stateDir . '/korbo26.json'), 'a refusal writes nothing');
     }
 
+    /** A programme the state file lists as full is refused as kissj refuses one; the list survives a write. */
+    public function testAFullProgrammeIsRefused(): void
+    {
+        $provider = $this->korbo();
+        $token = self::pair($provider);
+        file_put_contents($this->stateDir . '/korbo26.json', json_encode(['registrations' => [], 'revoked' => [], 'full' => [1]]));
+
+        self::assertSame('full', self::refusal(fn() => $provider->register($token, 1)));
+        $provider->register($token, 2);
+        self::assertSame([1], json_decode((string) file_get_contents($this->stateDir . '/korbo26.json'), true)['full']);
+        // already having it is said first, and leaving a full programme is never refused
+        file_put_contents($this->stateDir . '/korbo26.json', json_encode(['registrations' => [], 'revoked' => [], 'full' => [5]]));
+        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->register($token, 5)));
+        $provider->unregister($token, 5);
+        self::assertNotContains(5, array_column($provider->getParticipant($token)->programmes, 'id'));
+    }
+
     /**
      * As kissj: a preregistered programme belongs to a role and holds no registrations, so
      * it is in nobody's list — even when a hand-edited registered.json names it.

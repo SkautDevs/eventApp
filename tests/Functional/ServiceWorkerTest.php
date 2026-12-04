@@ -135,7 +135,7 @@ final class ServiceWorkerTest extends AppTestCase
 
         // purged once the server has answered, before the answer reaches the page: a POST
         // that fails offline leaves the offline copy alone
-        self::assertStringContainsString(': fetch(request).then(response => purgeHtml().catch(() => null).then(() => response), () => offlineRedirect(request)));', $sw);
+        self::assertStringContainsString(': fetch(request).then(response => purgeHtml().catch(() => null).then(() => refillInPlace(event, response)), () => offlineRedirect(request)));', $sw);
         self::assertStringNotContainsString('purgeHtml().catch(() => null).then(() => fetch(request))', $sw);
         // a subscribe changes no rendered HTML, so it purges nothing
         self::assertStringContainsString("if (inScope && !url.pathname.startsWith(BASE + 'admin/') && !url.pathname.startsWith(BASE + 'push/'))", $sw);

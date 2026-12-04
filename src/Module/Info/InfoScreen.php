@@ -72,7 +72,7 @@ final class InfoScreen
         // programme id => its current name, for the participant's own programmes only
         $participant = $this->participant->read()->participant;
         $programmes = $participant->programmes ?? [];
-        if ($participant !== null) {
+        if ($participant !== null && $event->isEnabled('programs')) {
             try {
                 $programmes = Audience::mine($this->provider->getPrograms(), $participant);
             } catch (ProgramUnavailableException|ProgramDataException) {

@@ -1,5 +1,5 @@
 import {SCREEN_FRESHNESS} from '/js/events.js';
-import {parseAliases, resolveScreen, shouldInsertHome, syncFreshness} from '/js/loader/loader.js';
+import {outdated, parseAliases, placeToast, resolveScreen, shouldInsertHome, syncFreshness} from '/js/loader/loader.js';
 import {assert, test} from './harness.js';
 
 const section = attributes => {
@@ -80,4 +80,51 @@ test('shouldInsertHome only on a fresh navigation from outside the event to anot
 	assert.ok(!shouldInsertHome({...base, state: {screen: '/k/informace'}}));
 	assert.ok(!shouldInsertHome({...base, referrer: 'http://x/k/programy'}));
 	assert.ok(shouldInsertHome({...base, referrer: 'http://x/other/'}));
+});
+
+test('outdated drops an answer older than one already taken, a landing only for a newer landing', () => {
+	// nothing taken yet
+	assert.ok(!outdated(1, false, {landed: 0, landedLanding: 0}));
+	// a plain check older than any answer taken is old markup
+	assert.ok(outdated(4, false, {landed: 5, landedLanding: 0}));
+	assert.ok(!outdated(6, false, {landed: 5, landedLanding: 0}));
+	// a landing older than a plain check still carries its toast, which the server gave away
+	assert.ok(!outdated(5, true, {landed: 6, landedLanding: 0}));
+	// but write B's landing (6) taken before write A's (5): A's markup would undo B, and B's toast is the one to show
+	assert.ok(outdated(5, true, {landed: 6, landedLanding: 6}));
+	assert.ok(!outdated(7, true, {landed: 6, landedLanding: 6}));
+});
+
+const screenWith = title => {
+	const element = document.createElement('section');
+	element.innerHTML = '<div class="pg"><p>x</p>' + (title === null ? '' : '<div data-toast data-key="toast"><strong>' + title + '</strong></div>') + '</div>';
+	return element;
+};
+
+const entryOn = title => {
+	const element = screenWith(title);
+	element.hidden = true;
+	return {section: element, toasted: 0};
+};
+
+test('placeToast takes the toast out of the answer and puts it where it sat, in place of the toast on show', () => {
+	const entry = entryOn('shown');
+	const fresh = screenWith('new');
+	placeToast(entry, fresh, 5);
+	assert.equal(fresh.querySelector('[data-toast]'), null);
+	assert.equal(entry.section.querySelectorAll('[data-toast]').length, 1);
+	assert.equal(entry.section.querySelector('.pg').lastElementChild.textContent, 'new');
+	assert.equal(entry.toasted, 5);
+});
+
+test('placeToast drops the toast of an older check than the one already put in', () => {
+	const entry = entryOn(null);
+	placeToast(entry, screenWith('newer'), 6);
+	const older = screenWith('older');
+	placeToast(entry, older, 4);
+	assert.equal(older.querySelector('[data-toast]'), null);
+	assert.equal(entry.section.querySelector('[data-toast]').textContent, 'newer');
+	placeToast(entry, screenWith(null), 7);
+	assert.equal(entry.section.querySelector('[data-toast]').textContent, 'newer');
+	assert.equal(entry.toasted, 6);
 });

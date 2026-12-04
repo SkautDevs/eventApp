@@ -7,7 +7,7 @@
  * open that sheet again, onto any other entry close it; a reload of it reopens it.
  */
 
-import {emitSheetClosed, onScreenHidden} from '../events.js';
+import {emitSheetClosed, onScreenHidden, onScreenMorphed} from '../events.js';
 import {hashTarget, legacyTarget} from './maths.js';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -67,6 +67,15 @@ export function setup(ctx) {
 		inerted = [];
 		trapCard = null;
 	}
+
+	// The refresh after an in-place register morphs the screen under the open sheet, and a
+	// node it inserts beside the dialog was never made inert: the trap is laid again.
+	onScreenMorphed(target => {
+		const parts = sheetParts();
+		if (trapCard && target.contains && target.contains(root) && parts.sheet && parts.card) {
+			trapFocus(parts.sheet, parts.card);
+		}
+	});
 
 	/** Whether the open sheet holds the focus ring. */
 	ctx.trapped = () => !!trapCard;

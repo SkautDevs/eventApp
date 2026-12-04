@@ -6,10 +6,15 @@
  * then goes to what was under the entry the write was sent from, never to a page from
  * before the write. The worker still sees the POST and purges its stored pages first.
  *
+ * A register or unregister is answered `{"next", "ok"}` and lands nowhere: with `ok` the
+ * footer switches to the other form at once, without it a fresh copy of the same form takes
+ * its place, and either way the loader refreshes every screen in place (refreshAll()), the
+ * sheet staying open and the toast arriving with the refreshed screen. Only a refresh that
+ * fails, or a page without the loader, lands on `next` as any other write does.
+ *
  * Without JavaScript, or without fetch, the form posts as it always did. The button is
- * disabled and marked busy while the write is on its way, so a double tap sends it once; a
- * data-busy form without data-write does the same for a plain post. Any other answer
- * (a 403 refusal page, a 5xx) is sent again as the plain form, so the reader sees the
+ * disabled and marked busy while the write is on its way, so a double tap sends it once. Any
+ * other answer (a 403 refusal page, a 5xx) is sent again as the plain form, so the reader sees the
  * server's own page; a fetch that rejects (no worker and no network) changed nothing, so
  * the button comes back with the offline toast.
  *
@@ -18,10 +23,14 @@
  * `pohled` field, programs/deeplink.js) runs before this one on the document.
  */
 
-import {showOfflineToast} from './toast.js';
+import {refreshAll} from '../loader/loader.js';
+import {removeToasts, showOfflineToast} from './toast.js';
 
 /** A programme sheet's hash, as programs/maths.js's hashTarget() reads it. */
 const PROGRAMME_HASH = /^#section-\d+-program-\d+$/;
+
+/** The register and unregister routes (program-register, program-unregister). */
+const PROGRAMME_WRITE = /\/programy\/\d+\/(prihlasit|odhlasit)$/;
 
 /** The answer's `next` resolved against `base`, when it is a string on `origin`; else null. */
 export function nextOf(body, origin, base) {
@@ -86,6 +95,79 @@ export function follow(next) {
 	location.replace(next);
 }
 
+/** Whether `form` is a register or an unregister in a programme's sheet. */
+export function isProgrammeWrite(form) {
+	return PROGRAMME_WRITE.test(new URL(form.action, location.href).pathname);
+}
+
+/**
+ * Puts the other footer form of `template` (the sheet's `template[data-pg-sheet-forms]`, which
+ * templates/_sheet_form.twig renders, as it renders every footer) in place of `form`, a
+ * register for an unregister and the other way round, posting to the other verb of the same
+ * programme. Returns the form now in place; the refresh's morph, which matches it by its
+ * data-key, then finds it as the server has it.
+ */
+export function switchForm(form, template) {
+	return placeForm(form, template, /\/prihlasit$/.test(form.getAttribute('action')) === false);
+}
+
+/** Puts a fresh copy of the same footer form from `template` in place of `form`, without what a tap left on it. */
+export function renewForm(form, template) {
+	return placeForm(form, template, /\/prihlasit$/.test(form.getAttribute('action')));
+}
+
+function placeForm(form, template, register) {
+	const fresh = document.importNode(template.content.querySelector('form[data-key="' + (register ? 'register' : 'unregister') + '"]'), true);
+	fresh.setAttribute('action', form.getAttribute('action').replace(/\/(prihlasit|odhlasit)$/, register ? '/prihlasit' : '/odhlasit'));
+	form.replaceWith(fresh);
+
+	return fresh;
+}
+
+/**
+ * The answer to a register or unregister, in place. `ok`: the footer switches to the other
+ * form and the programme's cards take or lose the registered look at once; otherwise a fresh
+ * copy of the same form comes back, without the flag of a confirmed unregister. Either way
+ * the button stays disabled, without the busy ring and marked data-write-pending, until the
+ * refresh is in: a tap before it would meet the morph (a question asked and then wiped while
+ * its flag stays, a write sent from a form the morph replaces). The refresh fetches the
+ * screen the write was sent from as its landing, which brings the toast; the toasts on show
+ * go first, so the new one is armed for its own 6 s. The focus, lost when the busy button was
+ * disabled, goes to the sheet's card and then to the button.
+ */
+function answerInPlace(form, ok) {
+	const screen = form.closest('[data-screen]');
+	const root = form.closest('[data-pg-root]');
+	const id = form.closest('[data-pg-detail]').getAttribute('data-pg-detail');
+	const template = root.querySelector('template[data-pg-sheet-forms]');
+	if (ok) {
+		const registered = /\/prihlasit$/.test(form.getAttribute('action'));
+		root.querySelectorAll('.tl-card[data-pg-open="' + id + '"], .pl-item[data-pg-open="' + id + '"]').forEach(element => {
+			element.classList.toggle('is-registered', registered);
+		});
+	}
+	const button = (ok ? switchForm(form, template) : renewForm(form, template)).querySelector('button');
+	button.disabled = true;
+	button.setAttribute('data-write-pending', '');
+	removeToasts();
+	const refocus = () => {
+		const card = root.querySelector('.sheet.is-open [data-pg-sheet-card]');
+		const here = document.activeElement;
+		if (!card || (here && here !== document.body && here !== card)) {
+			return;
+		}
+		const ready = root.querySelector('[data-pg-detail="' + id + '"].is-open .sheet-footer button:not([disabled])');
+		(ready || card).focus({preventScroll: true});
+	};
+	refocus();
+
+	return refreshAll({force: true, landing: screen.dataset.screen}).then(() => {
+		button.disabled = false;
+		button.removeAttribute('data-write-pending');
+		refocus();
+	});
+}
+
 /** A button is busy while it is disabled and carries aria-busy="true" (shell.css draws the ring). */
 export function setButtons(form, disabled) {
 	form.querySelectorAll('button').forEach(button => {
@@ -121,6 +203,17 @@ document.addEventListener('submit', event => {
 
 					return;
 				}
+				if (isProgrammeWrite(form) && typeof body.ok === 'boolean') {
+					// a throw inside it falls back too
+					Promise.resolve(body.ok)
+						.then(ok => answerInPlace(form, ok))
+						.catch(() => {
+							// no loader, or the screen could not be fetched: the plain landing is still right
+							follow(next);
+						});
+
+					return;
+				}
 				follow(next);
 			},
 			() => {
@@ -131,18 +224,11 @@ document.addEventListener('submit', event => {
 		);
 });
 
-// a form with data-busy posts as a plain form (no fetch); its buttons show the wait until the page leaves
-document.addEventListener('submit', event => {
-	const form = event.target.closest ? event.target.closest('form[data-busy]') : null;
-	if (form && !event.defaultPrevented) {
-		setButtons(form, true);
-	}
-});
-
 // a page restored from the back-forward cache keeps a busy button
 window.addEventListener('pageshow', () => {
-	document.querySelectorAll('[data-write] button[aria-busy="true"], [data-busy] button[aria-busy="true"]').forEach(button => {
+	document.querySelectorAll('[data-write] button[aria-busy="true"], [data-write] button[data-write-pending]').forEach(button => {
 		button.disabled = false;
 		button.removeAttribute('aria-busy');
+		button.removeAttribute('data-write-pending');
 	});
 });

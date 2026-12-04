@@ -1,0 +1,12 @@
+{#- One of the two forms of a programme sheet's footer, `state` 'register' or 'unregister',
+    posting to `action` with the view `view` in `pohled`. programs.twig renders it in each
+    footer and, with no action, both in the sheet's template, from which
+    www/js/shell/write.js switches a footer after a write made in place. data-write:
+    write.js sends it; www/js/programs/deeplink.js first writes the view on show into
+    pohled, which the answer's next lands on. -#}
+{%- if state == 'register' -%}
+<form method="post" action="{{ action }}" data-key="register" data-write><input type="hidden" name="pohled" value="{{ view }}"><button class="btn btn-primary">Zapsat program</button></form>
+{%- else -%}
+{#- the first tap asks, the second submits (www/js/shell/confirm.js) -#}
+<form method="post" action="{{ action }}" data-key="unregister" data-write><input type="hidden" name="pohled" value="{{ view }}"><button class="btn" data-confirm="Opravdu zrušit zápis?">Zrušit zápis</button></form>
+{%- endif -%}

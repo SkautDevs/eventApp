@@ -8,6 +8,7 @@ use App\Program\ProgramProviderInterface;
 use App\Program\LocalProgramProvider;
 use App\Push\MessageRepository;
 use App\Toast\Toasts;
+use LogicException;
 
 /** Informace: the crisis contact, every notification under day headings, and the quick links. */
 final class InfoModuleTest extends AppTestCase
@@ -451,6 +452,29 @@ final class InfoModuleTest extends AppTestCase
             self::assertStringNotContainsString('inbox-card', $html, $path);
             self::assertStringNotContainsString('Dotaz, problém nebo nápad.', $html, $path);
         }
+    }
+
+    /**
+     * An event without Program reads no programme list for Informace: its notifications for
+     * the reader's programmes go by the registered ones, which the participant read brings.
+     */
+    public function testWithoutProgramsTheListIsNotRead(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__, 2) . '/events/korbo26/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getPrograms(): array
+            {
+                throw new LogicException('the programme list was read without the programs feature');
+            }
+        };
+        $app = $this->createApp('emergency', [MessageRepository::class => $this->messages, ProgramProviderInterface::class => $provider], fixtureEvent: true);
+        $this->messages->add(event: 'emergency', programmeId: 5, role: null, subcamp: null, targetLabel: 'Program', title: 'Speed dating posunut', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->loginAs($app, 1);
+
+        $response = $this->request($app, 'GET', '/informace');
+        self::assertSame(200, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('Speed dating posunut', $html);
+        self::assertStringContainsString('Speed dating (i pro zadané :D)', $html);
     }
 
     /** An event without the inbox keeps the one view it always had: no root, no pills, no second address. */

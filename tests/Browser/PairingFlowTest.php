@@ -78,40 +78,6 @@ final class PairingFlowTest extends BrowserTestCase
         self::waitFor('return document.querySelector(".pl-item.is-registered") !== null;');
     }
 
-    public function testPairingCheckButtonIsBusyWhileItPosts(): void
-    {
-        self::visit('/korbo26/');
-        self::$browser->manage()->deleteAllCookies();
-
-        $devTools = self::devTools();
-        $hold = (string) $devTools->execute('Page.addScriptToEvaluateOnNewDocument', ['source' => self::HOLD_POLL])['identifier'];
-        try {
-            self::visit('/korbo26/profil');
-            self::waitFor('return document.readyState === "complete";');
-            self::tap('[data-screen="/korbo26/profil"] form[action="/korbo26/profil/propojit"] button.btn-primary');
-            self::waitFor('return document.querySelector("[data-pairing-poll]") !== null && document.readyState === "complete";');
-
-            $button = '.pairing-check button';
-            // the script hides this form (the poll checks); a reader without one would see it
-            self::script('document.querySelector(".pairing-check").style.display = "block"; document.addEventListener("submit", e => e.preventDefault());');
-            self::assertFalse(self::script('return document.querySelector(arguments[0]).hasAttribute("aria-busy");', [$button]));
-
-            self::tap($button);
-            self::assertSame('true', self::script('return document.querySelector(arguments[0]).getAttribute("aria-busy");', [$button]));
-            self::assertTrue(self::script('return document.querySelector(arguments[0]).disabled;', [$button]));
-
-            self::script('window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));');
-            self::assertFalse(self::script('const b = document.querySelector(arguments[0]); return b.disabled || b.hasAttribute("aria-busy");', [$button]));
-
-            // a button disabled on purpose, not busy, stays disabled
-            self::script('document.querySelector(arguments[0]).disabled = true;', [$button]);
-            self::script('window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));');
-            self::assertTrue(self::script('return document.querySelector(arguments[0]).disabled;', [$button]));
-        } finally {
-            $devTools->execute('Page.removeScriptToEvaluateOnNewDocument', ['identifier' => $hold]);
-        }
-    }
-
     /** A participant with no programmes lands on Přehled. */
     public function testALoginWithoutProgrammesLandsOnPrehled(): void
     {

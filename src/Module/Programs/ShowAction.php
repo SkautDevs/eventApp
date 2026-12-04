@@ -67,8 +67,7 @@ final class ShowAction
         $notices = [];
         // only a list that was actually read can say "not registered" or "nothing yet"
         $mineRead = false;
-        // what a register or unregister said, on the document its redirect lands on
-        $toast = $toasts->take($request);
+        $toast = null;
 
         $read = $this->participant->read();
         $mine = $read->participant->programmes ?? [];
@@ -164,6 +163,10 @@ final class ShowAction
                 SheetBuilder::audience($detail->targetSubcamps, $subcampNames),
             );
         }
+
+        // what a register or unregister said, on the page or fragment it lands on; taken after
+        // the reads, so a render that fails or is given up on while kissj answers leaves it
+        $toast ??= $toasts->take($request);
 
         $page = new ProgramsPage(
             view: self::view($args),

@@ -36,13 +36,15 @@ use Psr\Clock\ClockInterface;
  *   `<stateDir>/<slug>.json` (`{"registrations": {"1": [1, 2]}, "revoked": [...]}`), so they
  *   survive the request. Every write locks the file; a file that is not valid JSON, as a
  *   reader may catch it half-written, counts as empty. A state file that cannot be written
- *   is a LocalStateException, which callers treat as an outage.
+ *   is a LocalStateException, which callers treat as an outage. An optional `"full": [1, 2]`
+ *   there lists the programmes a register is refused for as kissj refuses a full one
+ *   (`full`); nothing in the app writes it, a test or a developer does.
  * - As in kissj, a preregistered programme is in no participant's list: it belongs to a
  *   role, which the app does not know.
  *
  * The state file as state() reads it; each participant's list is checked where it is used.
  *
- * @phpstan-type State array{registrations: array<mixed>, revoked: list<string>}
+ * @phpstan-type State array{registrations: array<mixed>, revoked: list<string>, full: list<int>}
  */
 final class LocalProgramProvider implements ProgramProviderInterface
 {
@@ -274,7 +276,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
         });
     }
 
-    /** kissj's order of checks: the session, the window, then notFound, notPossible, already/notRegistered. */
+    /** kissj's order of checks: the session, the window, then notFound, notPossible, already/notRegistered, full. */
     private function write(string $sessionToken, int $programmeId, bool $register): void
     {
         $participantId = $this->participantId($sessionToken);
@@ -305,6 +307,9 @@ final class LocalProgramProvider implements ProgramProviderInterface
             }
             if (!$register && !$has) {
                 throw new RegistrationRefusedException('notRegistered');
+            }
+            if ($register && in_array($programmeId, $state['full'], true)) {
+                throw new RegistrationRefusedException('full');
             }
             $state['registrations'][(string) $participantId] = $register
                 ? [...$mine, $programmeId]
@@ -394,8 +399,9 @@ final class LocalProgramProvider implements ProgramProviderInterface
                 throw new LocalStateException('Cannot lock the local programme state file');
             }
             $state = $change(self::state((string) stream_get_contents($handle)));
+            $kept = ['registrations' => (object) $state['registrations'], 'revoked' => $state['revoked']];
             $json = json_encode(
-                ['registrations' => (object) $state['registrations'], 'revoked' => $state['revoked']],
+                $state['full'] === [] ? $kept : $kept + ['full' => $state['full']],
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
             );
             if (!ftruncate($handle, 0) || !rewind($handle) || @fwrite($handle, $json . "\n") === false || !fflush($handle)) {
@@ -418,6 +424,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
         return [
             'registrations' => is_array($state['registrations'] ?? null) ? $state['registrations'] : [],
             'revoked' => is_array($state['revoked'] ?? null) ? array_values(array_filter($state['revoked'], 'is_string')) : [],
+            'full' => is_array($state['full'] ?? null) ? array_values(array_filter($state['full'], 'is_int')) : [],
         ];
     }
 

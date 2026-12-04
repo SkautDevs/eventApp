@@ -130,6 +130,14 @@ test('children the fresh markup no longer has are removed', () => {
 	assert.equal(from.innerHTML, '<p id="b">b</p>');
 });
 
+test('a toast is neither matched, moved, removed nor inserted', () => {
+	const from = tree('<div data-toast data-key="toast">on show</div><p data-key="a">old</p>');
+	const toast = from.firstChild;
+	morphChildren(from, tree('<p data-key="b">b</p><div data-toast data-key="toast">fresh</div><p data-key="a">new</p>'));
+	assert.ok(from.firstChild === toast, 'the toast on show stays first');
+	assert.deepEqual(texts(from), ['on show', 'b', 'new']);
+});
+
 test('the caret of a focused input comes back', () => {
 	const section = document.createElement('section');
 	section.innerHTML = '<input value="hello world"><button type="button">b</button>';

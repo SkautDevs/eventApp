@@ -21,7 +21,7 @@ use App\Toast\Toasts;
  * (RegisterAction and UnregisterAction check the origin and the pairing first): the
  * provider's answer becomes the session toast, and write() names the programme's deep
  * link on the view the write was sent from, where the redirect lands and its sheet reopens
- * under that toast. A repeat's
+ * under that toast, and says whether the provider took the write. A repeat's
  * refusal (`alreadyRegistered` after a register, `notRegistered` after an unregister) does
  * not replace the same write's success toast still waiting unseen
  * (`Toasts::putUnlessPending()`, matched by the `tag` `register:<id>`/`unregister:<id>`
@@ -89,10 +89,12 @@ final class RegistrationWriter
      * @param ?string $view the form's `pohled` field: `overview`, `list` or `timeline`; anything
      *                      else, an empty one (a page cached before the field) and null are `timeline`
      *
-     * @return string the redirect target: `/<slug>/programy/prehled#section-<sectionId>-program-<id>`
-     *                for `overview`, `/<slug>/programy/moje#…` for `list`, `/<slug>/programy#…` otherwise
+     * @return RegistrationOutcome `next`, the redirect target:
+     *                             `/<slug>/programy/prehled#section-<sectionId>-program-<id>` for `overview`,
+     *                             `/<slug>/programy/moje#…` for `list`, `/<slug>/programy#…` otherwise;
+     *                             `accepted` false for a refusal and an outage, null for a gone session
      */
-    public function write(bool $register, int $programmeId, ?string $view = null): string
+    public function write(bool $register, int $programmeId, ?string $view = null): RegistrationOutcome
     {
         $auth = $this->auth;
         $identity = $auth->identity()
@@ -102,12 +104,14 @@ final class RegistrationWriter
 
         // the success toast of this very write, which a repeat of it must not talk over
         $tag = ($register ? 'register:' : 'unregister:') . $programmeId;
+        $accepted = false;
         try {
             if ($register) {
                 $provider->register($identity->sessionToken, $programmeId);
             } else {
                 $provider->unregister($identity->sessionToken, $programmeId);
             }
+            $accepted = true;
             $programme = $this->programme($programmeId);
             $name = $programme?->name;
             if ($register) {
@@ -127,6 +131,7 @@ final class RegistrationWriter
         } catch (SessionExpiredException) {
             // the page the redirect lands on renders logged out, and the toast says why
             $auth->sessionGone();
+            $accepted = null;
             $gone = $toasts->gone();
             $toasts->put($gone->title, $gone->line);
         } catch (ProgramUnavailableException|ProgramDataException $e) {
@@ -140,7 +145,10 @@ final class RegistrationWriter
 
         $path = self::VIEW_PATHS[$view ?? 'timeline'] ?? self::VIEW_PATHS['timeline'];
 
-        return '/' . $this->event->slug . $path . '#section-' . $sectionId . '-program-' . $programmeId;
+        return new RegistrationOutcome(
+            '/' . $this->event->slug . $path . '#section-' . $sectionId . '-program-' . $programmeId,
+            $accepted,
+        );
     }
 
     /**

@@ -12,19 +12,27 @@ use Psr\Http\Message\ServerRequestInterface;
  * www/js/shell/write.js falling back after an answer it cannot use) is redirected there.
  * The script sends the form with `X-Write: 1` instead and gets the address as
  * `{"next": "<location>"}`, which it lands on with `location.replace()`: a redirect it
- * followed would leave the POST's own history entry behind the landing.
+ * followed would leave the POST's own history entry behind the landing. A register or
+ * unregister adds `"ok": true|false`, whether the provider took it, and the script then
+ * refreshes the screens in place instead of landing; `next` stays its fallback.
  */
 final class WriteResponse
 {
     /** The request header shell/write.js sends with a write. */
     public const string HEADER = 'X-Write';
 
-    public static function redirect(ServerRequestInterface $request, ResponseInterface $response, string $location): ResponseInterface
-    {
+    /** @param ?bool $ok whether the provider took the write; null leaves `ok` out of the script's answer */
+    public static function redirect(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        string $location,
+        ?bool $ok = null,
+    ): ResponseInterface {
         if ($request->getHeaderLine(self::HEADER) !== '1') {
             return $response->withHeader('Location', $location)->withStatus(302);
         }
-        $response->getBody()->write((string) json_encode(['next' => $location], JSON_UNESCAPED_SLASHES));
+        $body = $ok === null ? ['next' => $location] : ['next' => $location, 'ok' => $ok];
+        $response->getBody()->write((string) json_encode($body, JSON_UNESCAPED_SLASHES));
 
         return $response
             ->withHeader('Content-Type', 'application/json')

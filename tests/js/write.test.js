@@ -1,5 +1,14 @@
-import {nextOf, reloadState, sameDocument} from '/js/shell/write.js';
+import {refreshAll} from '/js/loader/loader.js';
+import {isProgrammeWrite, nextOf, reloadState, sameDocument, switchForm} from '/js/shell/write.js';
 import {assert, test} from './harness.js';
+
+const holder = html => {
+	const div = document.createElement('div');
+	div.innerHTML = html;
+	return div;
+};
+
+const form = action => holder('<form method="post" action="' + action + '"></form>').firstChild;
 
 test('nextOf takes a same-origin next and nothing else', () => {
 	assert.equal(nextOf({next: '/k/programy/moje#section-1-program-5'}, 'http://x', 'http://x/k/'), 'http://x/k/programy/moje#section-1-program-5');
@@ -22,3 +31,43 @@ test('reloadState keeps the sheet entry for a programme next and drops it otherw
 	assert.deepEqual(reloadState('http://x/k/profil#offline', {screen: '/k/profil'}), {screen: '/k/profil'});
 	assert.equal(reloadState('http://x/k/profil#offline', null), null);
 });
+
+test('isProgrammeWrite is a register or an unregister and no other write', () => {
+	assert.ok(isProgrammeWrite(form('/korbo26/programy/1/prihlasit')));
+	assert.ok(isProgrammeWrite(form('/korbo26/programy/1/odhlasit')));
+	assert.ok(!isProgrammeWrite(form('/korbo26/profil/odpojit')));
+	assert.ok(!isProgrammeWrite(form('/korbo26/profil/odhlasit-zarizeni')));
+	assert.ok(!isProgrammeWrite(form('/korbo26/zpravy/odeslat')));
+	assert.ok(!isProgrammeWrite(form('/korbo26/profil/propojit')));
+});
+
+test('switchForm puts the other form from the template in place of the footer form', () => {
+	const box = holder(
+		'<form action="/k/programy/7/prihlasit" data-key="register"><button>R</button></form>' +
+			'<template><form action="" data-key="register"><button>R</button></form><form action="" data-key="unregister"><button>U</button></form></template>',
+	);
+	const template = box.querySelector('template');
+
+	const unregister = switchForm(box.firstChild, template);
+	assert.equal(box.firstChild, unregister);
+	assert.equal(unregister.getAttribute('data-key'), 'unregister');
+	assert.equal(unregister.getAttribute('action'), '/k/programy/7/odhlasit');
+	assert.equal(unregister.textContent, 'U');
+
+	const register = switchForm(unregister, template);
+	assert.equal(box.firstChild, register);
+	assert.equal(register.getAttribute('data-key'), 'register');
+	assert.equal(register.getAttribute('action'), '/k/programy/7/prihlasit');
+	// the template keeps both forms for the next switch
+	assert.equal(template.content.querySelectorAll('form').length, 2);
+});
+
+test('refreshAll rejects when the loader is not running', () =>
+	refreshAll({force: true, landing: '/k/programy'}).then(
+		() => {
+			throw new Error('expected a rejection');
+		},
+		error => {
+			assert.ok(error instanceof Error);
+		},
+	));

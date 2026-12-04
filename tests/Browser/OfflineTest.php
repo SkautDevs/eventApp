@@ -265,6 +265,32 @@ final class OfflineTest extends BrowserTestCase
     }
 
     /**
+     * A register answered in place loads no page, so nothing would refill what the write's
+     * purge took: the worker refills the offline copy itself, with the registration in it.
+     */
+    public function testAnInPlaceRegistrationIsCarriedIntoTheOfflineCopy(): void
+    {
+        self::resetStubState();
+        self::visit('/korbo26/');
+        self::pair();
+        self::visit('/korbo26/programy');
+        $cache = self::waitForPrecache('korbo26');
+        self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::script('document.querySelector(\'.tl-card[data-key="1"]\').click(); window.__marker = true;');
+        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('const t = document.querySelector("[data-toast] strong"); return t !== null && t.textContent.indexOf("Zapsáno: ") === 0;', [], 20);
+        self::assertTrue(self::script('return window.__marker === true;'), 'the register loaded a new document');
+        self::waitForCachedPage($cache, '/korbo26/programy', '<a class="tl-card is-registered" href="/korbo26/programy#section-1-program-1"');
+
+        self::stopServer();
+        self::visit('/korbo26/programy');
+        self::waitFor('return document.querySelector(\'.tl-card.is-registered[data-key="1"]\') !== null;');
+        self::resetStubState();
+    }
+
+    /**
      * A login tapped with no signal goes back where the reader was: the worker answers the
      * scripted POST with its referrer plus #offline as `{"next"}` (a plain form's gets a 303
      * there), shell/write.js reloads that address in place of the entry, the page comes from

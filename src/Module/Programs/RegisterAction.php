@@ -17,7 +17,8 @@ use Slim\Routing\RouteContext;
  * POST /programy/{id}/prihlasit, the sheet's register form. A cross-site form or a reader
  * who is not paired gets a page of its own (403); otherwise RegistrationWriter writes and
  * leaves the toast, and the reader is sent back to the programme's deep link on the view
- * the form's `pohled` field names (WriteResponse: a redirect, or `{"next"}` for the script).
+ * the form's `pohled` field names (WriteResponse: a redirect, or `{"next", "ok"}` for the
+ * script, which refreshes the screens in place).
  */
 final class RegisterAction
 {
@@ -42,6 +43,12 @@ final class RegisterAction
             return $this->refusal->render($response, RegistrationWriter::NOT_PAIRED . '.', $base . '/profil', 'Přihlásit se');
         }
 
-        return WriteResponse::redirect($request, $response, $this->writer->write(true, (int) $args['id'], FormField::text((array) $request->getParsedBody(), 'pohled')));
+        $outcome = $this->writer->write(
+            true,
+            (int) $args['id'],
+            FormField::text((array) $request->getParsedBody(), 'pohled'),
+        );
+
+        return WriteResponse::redirect($request, $response, $outcome->next, $outcome->accepted);
     }
 }

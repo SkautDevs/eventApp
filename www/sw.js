@@ -378,7 +378,7 @@ self.addEventListener('fetch', event => {
 			// iOS app has no Back button out of. Known to be offline, it is not even tried.
 			event.respondWith(self.navigator.onLine === false
 				? offlineRedirect(request)
-				: fetch(request).then(response => purgeHtml().catch(() => null).then(() => response), () => offlineRedirect(request)));
+				: fetch(request).then(response => purgeHtml().catch(() => null).then(() => refillInPlace(event, response)), () => offlineRedirect(request)));
 		}
 		return;
 	}
@@ -462,6 +462,21 @@ function refill() {
 			cache.match(cacheKey(new Request(url)), {ignoreVary: true}),
 			cache.match(cacheKey(new Request(url, {headers: {'X-Screen': '1'}})), {ignoreVary: true}),
 		]).then(([full, fragment]) => (full && fragment ? null : storeBoth(cache, url).catch(() => null)))))));
+}
+
+/**
+ * A register or unregister www/js/shell/write.js answers in place (`X-Write: 1`, answered
+ * `{"next", "ok"}`) is followed by no navigation, so no page() refills what the purge took:
+ * the worker refills it here, for the identity in the cookie, which such a write leaves as it
+ * was. Any other write lands on a page, whose page() refills. Returns `response` as it is.
+ */
+function refillInPlace(event, response) {
+	if (event.request.headers.get('X-Write') === '1' && response.ok) {
+		event.waitUntil(response.clone().json()
+			.then(body => (body && typeof body.ok === 'boolean' ? refill() : null))
+			.catch(() => null));
+	}
+	return response;
 }
 
 /**

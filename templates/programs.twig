@@ -173,19 +173,20 @@
 
 		{# the programme detail, as a bottom sheet; closed, CSS hides it (visibility), from
 		   assistive technology too. Without JavaScript it opens on the :target body, and
-		   the backdrop and the close row go to #zavrit, which names nothing. #}
-		<div class="sheet" data-key="sheet" data-pg-sheet>
+		   the backdrop and the close row go to #zavrit, which names nothing. The script's
+		   is-open on the sheet and on its body is the reader's (data-morph-keep): the
+		   refresh after an in-place register morphs the screen under the open sheet. #}
+		<div class="sheet" data-key="sheet" data-pg-sheet data-morph-keep="class">
 			<a class="sheet-backdrop" href="{{ pageAddress }}#zavrit" data-pg-close aria-hidden="true" tabindex="-1"></a>
 			{# The server names the first programme so the dialog is never nameless, and
-			   openSheet() points it at the open one. A background morph rewrites it only
-			   while the sheet is closed, because an open sheet defers the morph. #}
-			<div class="sheet-card" role="dialog" aria-modal="true"{% if details is not empty %} aria-labelledby="sheet-name-{{ (details|first).id }}"{% endif %} tabindex="-1" data-pg-sheet-card>
+			   openSheet() points it at the open one, which a morph keeps (data-morph-keep). #}
+			<div class="sheet-card" role="dialog" aria-modal="true"{% if details is not empty %} aria-labelledby="sheet-name-{{ (details|first).id }}"{% endif %} tabindex="-1" data-pg-sheet-card data-morph-keep="aria-labelledby">
 				<div class="sheet-scroll" data-pg-sheet-scroll>
 					{% for detail in details %}
 						{# data-key is the morph's handle on this row: a programme added to the
 						   middle of the day must not shift every detail after it. The id is the
 						   programme's deep link, section and programme. #}
-						<div class="sheet-body" id="section-{{ detail.sectionId }}-program-{{ detail.id }}" data-key="{{ detail.id }}" data-pg-detail="{{ detail.id }}" data-page="{{ detail.page }}">
+						<div class="sheet-body" id="section-{{ detail.sectionId }}-program-{{ detail.id }}" data-key="{{ detail.id }}" data-pg-detail="{{ detail.id }}" data-page="{{ detail.page }}" data-morph-keep="class">
 							{# The photos, a strip that snaps frame by frame, over the event's logo
 							   (_photo_mark.twig) until each loads: lazy, so nothing is fetched until
 							   the sheet opens (a closed body is display: none). www/js/programs/gallery.js
@@ -238,11 +239,9 @@
 									{%- elseif detail.footer.state in ['before', 'after', 'none'] -%}
 										<p class="sheet-line" data-key="{{ detail.footer.state }}">{{ detail.footer.line }}</p>
 									{%- elseif detail.footer.state == 'register' -%}
-										{#- data-write: www/js/shell/write.js sends it and lands on its answer in place of the entry; www/js/programs/deeplink.js first writes the view on show into pohled, which the answer lands on -#}
-										<form method="post" action="{{ url_for('program-register', {id: detail.id}) }}" data-key="register" data-write><input type="hidden" name="pohled" value="{{ view }}"><button class="btn btn-primary">Zapsat program</button></form>
+										{%- include '_sheet_form.twig' with {state: 'register', action: url_for('program-register', {id: detail.id}), view: view} only -%}
 									{%- elseif detail.footer.state == 'unregister' -%}
-										{#- the first tap asks, the second submits (www/js/shell/confirm.js) -#}
-										<form method="post" action="{{ url_for('program-unregister', {id: detail.id}) }}" data-key="unregister" data-write><input type="hidden" name="pohled" value="{{ view }}"><button class="btn" data-confirm="Opravdu zrušit zápis?">Zrušit zápis</button></form>
+										{%- include '_sheet_form.twig' with {state: 'unregister', action: url_for('program-unregister', {id: detail.id}), view: view} only -%}
 									{%- endif -%}
 								{%- endif -%}
 							</div>
@@ -251,6 +250,8 @@
 				</div>
 				<a class="sheet-close" href="{{ pageAddress }}#zavrit" data-pg-close>✕ Zavřít</a>
 			</div>
+			{# both footer forms, which www/js/shell/write.js switches a footer to after a write made in place #}
+			{% if isLogged %}<template data-pg-sheet-forms data-key="sheet-forms">{% include '_sheet_form.twig' with {state: 'register', action: '', view: view} only %}{% include '_sheet_form.twig' with {state: 'unregister', action: '', view: view} only %}</template>{% endif %}
 		</div>
 	</div>
 {% endblock %}

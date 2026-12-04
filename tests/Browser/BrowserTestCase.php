@@ -680,15 +680,17 @@ abstract class BrowserTestCase extends PantherTestCase
 
     /**
      * Sets participants' programmes in the local source of `$slug`, as a write from another
-     * device would: `['1' => [10, 26]]`.
+     * device would: `['1' => [10, 26]]`; `[]` keeps the fixtures'. `$full` lists the
+     * programmes whose register the stub refuses as full.
      *
      * @param array<string, list<int>> $registrations
+     * @param list<int> $full
      */
-    protected static function writeStubRegistrations(string $slug, array $registrations): void
+    protected static function writeStubRegistrations(string $slug, array $registrations, array $full = []): void
     {
         file_put_contents(
             self::stubStateDirectory() . '/' . $slug . '.json',
-            json_encode(['registrations' => (object) $registrations, 'revoked' => []], JSON_THROW_ON_ERROR),
+            json_encode(['registrations' => (object) $registrations, 'revoked' => [], 'full' => $full], JSON_THROW_ON_ERROR),
         );
     }
 

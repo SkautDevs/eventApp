@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Functional;
 
+use App\Toast\Toasts;
+
 /**
  * A stale screen whose HTML changed is morphed into the new one, never replaced.
  *
@@ -227,7 +229,17 @@ final class ScreenMorphTest extends AppTestCase
     {
         $js = $this->loader();
 
-        self::assertSame(1, substr_count($js, "fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', cache: 'no-cache'})"), 'revalidate()');
+        self::assertSame(
+            1,
+            substr_count(
+                $js,
+                "return fetch(path + search, {\n\t\theaders: headers,\n\t\tcredentials: 'same-origin',\n\t\tcache: 'no-cache',",
+            ),
+            'revalidate()',
+        );
+        self::assertSame(1, substr_count($js, "const headers = {'X-Screen': '1'};"), 'revalidate()');
+        // the refresh after an in-place write asks with the header that lets its fragment take the toast
+        self::assertStringContainsString("const LANDING_HEADER = '" . Toasts::LANDING_HEADER . "';", $js);
         // load() carries no cache mode, only the deadline's abort signal
         self::assertSame(1, substr_count($js, "fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', signal: controller ? controller.signal : undefined})"), 'load()');
     }

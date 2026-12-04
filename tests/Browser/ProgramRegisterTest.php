@@ -9,11 +9,13 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Registration from the sheet, in a real Chrome on korbo26, paired: shell/write.js sends
- * the form, the server answers with the programme's deep link on the view the reader acted
- * from (the form's `pohled` field), and the document that lands in place of the sheet's
- * entry reopens the sheet under the toast that says what happened. The
- * toast stays usable over the open sheet, by pointer and by keyboard, and the sheet's own
- * close button stays clear of it.
+ * the form, the server answers whether kissj took it, the button switches (or stays) at
+ * once, and the loader refreshes the screens in place under the open sheet: no new
+ * document, the sheet open on the same programme, the toast that says what happened
+ * arriving with the refreshed screen. A refresh that fails lands on the programme's deep
+ * link instead, a new document that reopens the sheet under the toast. The toast stays
+ * usable over the open sheet, by pointer and by keyboard, and the sheet's own close button
+ * stays clear of it.
  *
  * Every test starts from the fixtures' registrations (resetStubState()), never from what
  * the test before it tapped, so one failure does not take the rest of the class with it.
@@ -23,6 +25,9 @@ final class ProgramRegisterTest extends BrowserTestCase
 {
     /** Volejbal, on the first day's page: not the fixture participant's, not preregistered. */
     private const string ID = '1';
+
+    /** Hennování a zaplétání copánků, on the first day's page: not the participant's either. */
+    private const string OTHER = '2';
 
     /** Speed dating: one of the fixture participant's own, not preregistered. */
     private const string MINE = '5';
@@ -51,7 +56,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="' . $id . '"]\') !== null;');
     }
 
-    /** Waits for the landing after a form post: the toast up and the programme's sheet open again. */
+    /** Waits for the answer to a write: the toast up and the programme's sheet open. */
     private static function waitForLanding(string $title, string $id = self::ID): void
     {
         self::waitFor(
@@ -62,31 +67,510 @@ final class ProgramRegisterTest extends BrowserTestCase
         );
     }
 
+    /**
+     * A footer button's state, the card's look and whether the document and the sheet are the
+     * ones from before the tap, keyed in alphabetical order (WebDriver does not keep the order).
+     *
+     * @return array<string, mixed>
+     */
+    private static function afterWrite(string $id = self::ID): array
+    {
+        $state = self::script(<<<'JS'
+            const id = arguments[0];
+            const button = document.querySelector('.sheet-body[data-pg-detail="' + id + '"] .sheet-footer button');
+            const card = document.querySelector('.tl-card[data-key="' + id + '"]');
+            return {
+                sameDocument: window.__marker === true,
+                open: document.querySelector('.sheet.is-open .sheet-body.is-open[data-pg-detail="' + id + '"]') !== null,
+                focusInside: document.querySelector('.sheet.is-open [data-pg-sheet-card]') !== null && document.querySelector('.sheet.is-open [data-pg-sheet-card]').contains(document.activeElement),
+                button: button === null ? null : button.textContent,
+                busy: button !== null && (button.disabled || button.hasAttribute('aria-busy')),
+                registered: card !== null && card.classList.contains('is-registered'),
+            };
+            JS, [$id]);
+        ksort($state);
+
+        return $state;
+    }
+
+    /**
+     * Review Focus: a write that does not reload. The button switches as soon as the answer
+     * is in, and the screens are refreshed in place under the open sheet: the document from
+     * before the tap (its marker), the timeline's zoom and scroll, the sheet on the same
+     * programme with the focus inside it, and the toast that arrived with the refresh.
+     */
     public function testRegisteringAndUnregisteringFromTheSheet(): void
     {
         self::pair();
-        self::openSheet();
+        self::openProgramScreen();
+        self::script('document.querySelector(\'[data-pg-root] [data-pg-zoom="in"]\').click();');
+        self::script('document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').click();');
+        self::waitForSheet(self::ID);
         self::assertStringNotContainsString('is-registered', self::script('return document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').className;'));
+        $timeline = 'const s = document.querySelector(".tl-page.is-active .tl-scroll"); return {hour: document.querySelector("[data-pg-root]").style.getPropertyValue("--hour-width"), left: s.scrollLeft, page: document.querySelector(".tl-page.is-active").dataset.key};';
+        self::script('document.querySelector(".tl-page.is-active .tl-scroll").scrollLeft = 150; window.__marker = true;');
+        $before = self::script($timeline);
+        $entries = self::script('return history.length;');
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zapsáno: ');
+        self::waitFor('return document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').classList.contains("is-registered");');
+        self::assertSame(
+            ['busy' => false, 'button' => 'Zrušit zápis', 'focusInside' => true, 'open' => true, 'registered' => true, 'sameDocument' => true],
+            self::afterWrite(),
+        );
         self::assertSame('Zapsáno: Volejbal', self::script('return document.querySelector("[data-toast] strong").textContent;'));
         self::assertSame('St 16. 9. · 8:00–22:00 · Volejbalové hřiště', self::script('return document.querySelector("[data-toast] span").textContent;'));
         // the sheet says the time the way the toast does
         self::assertSame('st 16. 9. 8:00–22:00', self::script('return document.querySelector(".sheet-body.is-open .sheet-facts dd").textContent;'));
-        self::assertStringContainsString('is-registered', self::script('return document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').className;'));
-        self::assertStringContainsString('#section-1-program-1', self::script('return location.href;'));
-        // acted from the timeline, landed on the timeline
+        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame($entries, self::script('return history.length;'), 'the write added a history entry');
         self::assertSame('timeline', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
+        self::assertSame($before, self::script($timeline), 'the timeline lost its zoom, scroll or page');
 
         // the unregister asks first: the first tap only changes the label
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::assertSame('Opravdu zrušit zápis?', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zápis zrušen: ');
+        self::waitFor('return !document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').classList.contains("is-registered");');
+        self::assertSame(
+            ['busy' => false, 'button' => 'Zapsat program', 'focusInside' => true, 'open' => true, 'registered' => false, 'sameDocument' => true],
+            self::afterWrite(),
+        );
         self::assertSame('Zápis zrušen: Volejbal', self::script('return document.querySelector("[data-toast] strong").textContent;'));
         self::assertSame('Místo jsme uvolnili', self::script('return document.querySelector("[data-toast] span").textContent;'));
-        self::assertStringNotContainsString('is-registered', self::script('return document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').className;'));
+        // the register button the morph left is a plain one: no question from the unregister
+        self::assertFalse(self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").hasAttribute("data-confirm");'));
+        self::assertSame($before, self::script($timeline), 'the timeline lost its zoom, scroll or page');
+    }
+
+    /** kissj refuses (the stub's `full`): the button comes back as it was, and the toast says why. */
+    public function testARefusedRegistrationKeepsTheButtonAndShowsWhy(): void
+    {
+        self::writeStubRegistrations('korbo26', [], [(int) self::ID]);
+        self::pair();
+        self::openSheet();
+        self::script('window.__marker = true;');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Je plno.');
+        self::assertSame(
+            ['busy' => false, 'button' => 'Zapsat program', 'focusInside' => true, 'open' => true, 'registered' => false, 'sameDocument' => true],
+            self::afterWrite(),
+        );
+        self::assertSame('Je plno.', self::script('return document.querySelector("[data-toast] strong").textContent;'));
+    }
+
+    /**
+     * Two writes within the toast's 6 s: the second toast is a new one with its own time, not
+     * the first one's element with new words and the first one's timer still running.
+     */
+    public function testASecondToastWithinSixSecondsStaysItsFullTime(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Volejbal');
+        $first = microtime(true);
+
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::script('document.querySelector(\'.tl-card[data-key="' . self::OTHER . '"]\').click();');
+        self::waitForSheet(self::OTHER);
+        // half-way through the first toast's time, so its timer would end the second one early
+        usleep((int) max(0, ($first + 3 - microtime(true)) * 1_000_000));
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Hennování', self::OTHER);
+
+        // past the first toast's 6 s, the second one is still up
+        usleep((int) max(0, ($first + 6.8 - microtime(true)) * 1_000_000));
+        self::assertSame('Zapsáno: Hennování a zaplétání copánků', self::script('const t = document.querySelector("[data-toast] strong"); return t === null ? null : t.textContent;'));
+    }
+
+    /**
+     * The switched button stays disabled, without the busy ring, until the refresh is in: a
+     * tap before it would ask the unregister's question and the morph would wipe the label
+     * but keep the question's flag, so the next tap would unregister without asking.
+     */
+    public function testTheSwitchedButtonWaitsForTheRefresh(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
+        $button = '.sheet-body.is-open .sheet-footer button';
+
+        self::tap($button);
+        self::waitFor('return typeof window.__release === "function";', [], 20);
+        self::assertSame(
+            ['busy' => false, 'disabled' => true, 'label' => 'Zrušit zápis'],
+            self::script('const b = document.querySelector(arguments[0]); return {busy: b.hasAttribute("aria-busy"), disabled: b.disabled, label: b.textContent};', [$button]),
+        );
+        self::tap($button);
+        self::assertFalse(self::script('return document.querySelector(arguments[0]).hasAttribute("data-confirming");', [$button]));
+
+        self::script('window.__release();');
+        self::waitForLanding('Zapsáno: ');
+        self::waitFor('return !document.querySelector(arguments[0]).disabled;', [$button]);
+        // the first tap now asks, as it always does
+        self::tap($button);
+        self::assertSame('Opravdu zrušit zápis?', self::script('return document.querySelector(arguments[0]).textContent;', [$button]));
+    }
+
+    /**
+     * kissj fails a confirmed unregister: the footer comes back as a fresh unregister form, so
+     * the next try asks again instead of carrying the confirmed tap's flag into it.
+     */
+    public function testAFailedUnregisterAsksAgainOnTheNextTry(): void
+    {
+        self::pair();
+        self::openSheet(self::MINE);
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.method === "POST" ? Promise.resolve(new Response(JSON.stringify({next: "/korbo26/programy#section-6-program-5", ok: false}), {headers: {"Content-Type": "application/json"}})) : original(input, init));');
+        $button = '.sheet-body.is-open .sheet-footer button';
+
+        self::tap($button);
+        self::tap($button);
+        self::waitFor('const b = document.querySelector(arguments[0]); return b !== null && !b.disabled;', [$button], 20);
+        self::assertSame(
+            ['confirming' => false, 'label' => 'Zrušit zápis'],
+            self::script('const b = document.querySelector(arguments[0]); return {confirming: b.hasAttribute("data-confirming"), label: b.textContent};', [$button]),
+        );
+        self::tap($button);
+        self::assertSame('Opravdu zrušit zápis?', self::script('return document.querySelector(arguments[0]).textContent;', [$button]));
+    }
+
+    /** The same refusal twice: the second landing's toast is as new as the first one was. */
+    public function testTheSameRefusalTwiceShowsItsToastTwice(): void
+    {
+        self::writeStubRegistrations('korbo26', [], [(int) self::ID]);
+        self::pair();
+        self::openSheet();
+        $button = '.sheet-body.is-open .sheet-footer button';
+
+        self::tap($button);
+        self::waitForLanding('Je plno.');
+        self::waitFor('return !document.querySelector(arguments[0]).disabled;', [$button]);
+        self::script('window.__first = document.querySelector("[data-toast]");');
+        self::tap($button);
+        self::waitFor('const t = document.querySelector("[data-toast]"); return t !== null && t !== window.__first && t.textContent.indexOf("Je plno.") === 0;', [], 20);
+        self::assertSame(1, self::script('return document.querySelectorAll("[data-toast]").length;'));
+    }
+
+    /**
+     * The Program screen is asked for another query while its landing is on its way (the
+     * reader went to Domů and came back on a day's address): the landing's markup is not
+     * this visit's, but its toast, which the server has given away, is still said.
+     */
+    public function testALandingForAQueryNoLongerWantedStillSaysItsToast(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__release === "function";', [], 20);
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy?den=20260917"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s !== null && !s.hidden;');
+
+        self::script('window.__release();');
+        self::waitFor('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Volejbal";', [], 20);
+        self::assertSame('/korbo26/programy?den=20260917', self::script('return location.pathname + location.search;'));
+    }
+
+    /**
+     * The usual order when kissj is slow: the landing lands first and is dropped for the day's
+     * query the reader came back on, then the day's own check lands and morphs the screen.
+     * The landing's toast is said at once and stays through that morph.
+     */
+    public function testALandingDroppedForAQueryKeepsItsToastThroughTheNextMorph(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_LANDING_AND_DAY);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::leaveAndComeBackOnADay();
+        self::waitFor('return typeof window.__releaseDay === "function";');
+
+        self::script('window.__releaseLanding();');
+        self::waitFor('return window.__landingDone === true;');
+        self::script('window.__releaseDay();');
+        self::waitFor('return window.__dayDone === true;');
+        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+    }
+
+    /**
+     * The landing lands while Program is hidden and waits there as a held morph; the reader
+     * comes back on a day's address, so that morph is dropped. Its toast waits in Program, not
+     * on Domů, and stays through the day's own answer.
+     */
+    public function testAHeldLandingDroppedOnTheWayBackKeepsItsToast(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_LANDING_AND_DAY);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::script('window.__releaseLanding();');
+        self::waitFor('return window.__landingDone === true;');
+        self::assertNull(self::script('return document.querySelector(\'[data-screen="/korbo26/"] [data-toast]\');'), 'the toast was put on Domů');
+
+        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy?den=20260917"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
+        self::waitFor('return typeof window.__releaseDay === "function";');
+        self::script('window.__releaseDay();');
+        self::waitFor('return window.__dayDone === true;');
+        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+    }
+
+    /** The day's own check answers a 500 after the dropped landing: the landing's toast stays. */
+    public function testADroppedLandingsToastStaysWhenTheNextCheckFails(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_LANDING_AND_DAY . ' window.__failDay = true;');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::leaveAndComeBackOnADay();
+        self::waitFor('return typeof window.__releaseDay === "function";');
+
+        self::script('window.__releaseLanding();');
+        self::waitFor('return window.__landingDone === true;');
+        self::script('window.__releaseDay();');
+        self::waitFor('return window.__dayDone === true;');
+        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+    }
+
+    /**
+     * Another toast is on show where the screen's toast sits, armed, when a dropped landing's
+     * toast is put in: that toast gets its own full time, not the rest of the other one's.
+     */
+    public function testAToastPutOverAnArmedOneGetsItsOwnTime(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_LANDING_AND_DAY);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::leaveAndComeBackOnADay();
+        self::waitFor('return typeof window.__releaseDay === "function";');
+        self::script('window.__releaseDay();');
+        self::waitFor('return window.__dayDone === true;');
+
+        self::asyncScript('const done = arguments[arguments.length - 1]; import("/js/shell/toast.js").then(m => { m.showToast("Jiný toast", null); document.querySelector(\'[data-screen="/korbo26/programy"] .pg\').prepend(document.querySelector("[data-toast]")); done(true); });');
+        $other = microtime(true);
+        usleep(3_000_000);
+        self::script('window.__releaseLanding();');
+        self::waitFor('return window.__landingDone === true;');
+        usleep((int) max(0, ($other + 6.8 - microtime(true)) * 1_000_000));
+        self::assertSame('Zapsáno: Volejbal', self::script('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;'));
+    }
+
+    /**
+     * A write's landing is dropped for the query the reader moved on to, and its answer comes
+     * only after a second write's landing there was taken: its older toast does not replace
+     * the newer one on show.
+     */
+    public function testAnOlderDroppedLandingLeavesTheNewerToast(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_FIRST_LANDING);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::leaveAndComeBackOn('?fbclid=1');
+        self::script('document.querySelector(\'.tl-card[data-key="' . self::OTHER . '"]\').click();');
+        self::waitForSheet(self::OTHER);
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Hennování', self::OTHER);
+
+        self::script('window.__releaseLanding();');
+        self::waitFor('return window.__landingDone === true;');
+        self::assertSame(
+            ['Zapsáno: Hennování a zaplétání copánků'],
+            self::script('return Array.from(document.querySelectorAll("[data-toast] strong"), t => t.textContent);'),
+        );
+    }
+
+    /**
+     * A landing dropped for another query answers while the reader is on Domů with a toast of
+     * its own: Program's toast waits in Program, and Domů's toast stays.
+     */
+    public function testADroppedLandingLeavesTheToastOfTheScreenOnShow(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_FIRST_LANDING);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::leaveAndComeBackOn('?den=20260917');
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::asyncScript('const done = arguments[arguments.length - 1]; import("/js/shell/toast.js").then(m => { m.showToast("Jiný toast", null); done(true); });');
+
+        self::script('window.__releaseLanding();');
+        self::waitFor('return window.__landingDone === true;');
+        self::assertSame('Jiný toast', self::script('const t = document.querySelector(\'[data-screen="/korbo26/"] [data-toast] strong\'); return t === null ? null : t.textContent;'));
+        self::tap('.tabbar a[href="/korbo26/programy"]');
+        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+    }
+
+    /**
+     * A dropped landing's toast is said on Program, and the reader then leaves and comes back
+     * on another query within its 6 s: that answer's morph does not take the toast away early.
+     */
+    public function testASaidToastOutlastsTheNextMorph(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(self::HOLD_FIRST_LANDING);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
+        self::leaveAndComeBackOn('?den=20260917');
+        self::script('window.__releaseLanding();');
+        self::waitFor('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Volejbal";', [], 20);
+        $said = microtime(true);
+
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::comeBackOn('?fbclid=1');
+        self::assertLessThan(5.0, microtime(true) - $said, 'the toast\'s own 6 s would be over before the check');
+        self::assertSame('Zapsáno: Volejbal', self::script('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;'));
+    }
+
+    /** Holds the answer to the first landing, sent at once, until the test releases it. */
+    private const string HOLD_FIRST_LANDING = <<<'JS'
+        const original = window.fetch;
+        let held = false;
+        window.fetch = (input, init) => {
+            const response = original(input, init);
+            if (held || !init || !init.headers || init.headers['X-Write-Landing'] !== '1') {
+                return response;
+            }
+            held = true;
+            return new Promise(resolve => {
+                window.__releaseLanding = () => {
+                    resolve(response);
+                    response.then(() => { setTimeout(() => { window.__landingDone = true; }, 300); });
+                };
+            });
+        };
+        JS;
+
+    /** Closes the sheet, goes to Domů and comes back on Program's address with `query`, its answer morphed in. */
+    private static function leaveAndComeBackOn(string $query): void
+    {
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::comeBackOn($query);
+    }
+
+    /** Goes back to Program on its address with `query`, as Back would, and waits until that answer is morphed in. */
+    private static function comeBackOn(string $query): void
+    {
+        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy" + arguments[0]); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));', [$query]);
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s !== null && !s.hidden && s.querySelector(\'a[href*="\' + arguments[0] + \'#"]\') !== null;', [$query]);
+    }
+
+    /** Holds the landing and the Program screen's fetch for a day's query, each until the test releases it. */
+    private const string HOLD_LANDING_AND_DAY = <<<'JS'
+        const original = window.fetch;
+        const hold = (name, input, init) => new Promise(resolve => {
+            window['__release' + name] = () => resolve((window['__fail' + name] ? Promise.resolve(new Response('kissj is down', {status: 500})) : original(input, init)).then(response => {
+                setTimeout(() => { window['__' + name.toLowerCase() + 'Done'] = true; }, 300);
+                return response;
+            }));
+        });
+        window.fetch = (input, init) => {
+            const headers = (init && init.headers) || {};
+            if (headers['X-Write-Landing'] === '1') {
+                return hold('Landing', input, init);
+            }
+            if (headers['X-Screen'] === '1' && String(input).indexOf('den=') >= 0) {
+                return hold('Day', input, init);
+            }
+            return original(input, init);
+        };
+        JS;
+
+    private static function leaveAndComeBackOnADay(): void
+    {
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy?den=20260917"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s !== null && !s.hidden;');
+    }
+
+    /** The toast is on the shown Program screen, and still there a second later. */
+    private static function assertToastStaysOnProgram(string $title): void
+    {
+        $toast = 'const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;';
+        self::waitFor('return (function () { ' . $toast . ' })() === arguments[0];', [$title]);
+        usleep(1_000_000);
+        self::assertSame($title, self::script($toast));
+    }
+
+    /** A page frozen in the back-forward cache while its refresh was on its way gets its button back when shown again. */
+    public function testAPageShownAgainReleasesAButtonWaitingForItsRefresh(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
+        $button = '.sheet-body.is-open .sheet-footer button';
+
+        self::tap($button);
+        self::waitFor('return typeof window.__release === "function";', [], 20);
+        self::assertTrue(self::script('return document.querySelector(arguments[0]).disabled;', [$button]));
+        self::script('window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));');
+        self::assertSame(
+            ['disabled' => false, 'pending' => false],
+            self::script('const b = document.querySelector(arguments[0]); return {disabled: b.disabled, pending: b.hasAttribute("data-write-pending")};', [$button]),
+        );
+        self::script('window.__release();');
+        self::waitForLanding('Zapsáno: ');
+    }
+
+    /**
+     * The reader closes the sheet and leaves for Domů while the write is on its way: the refresh still fetches the
+     * Program screen as the write's landing, so its toast is not taken by a screen that shows
+     * none, and it is there when the reader comes back.
+     */
+    public function testLeavingTheProgramTabDuringTheWriteKeepsItsToast(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.method === "POST" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return typeof window.__release === "function";');
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::tap('.tabbar a[href="/korbo26/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::script('window.__release();');
+        self::waitFor('return document.querySelector(\'[data-screen="/korbo26/programy"] [data-pg-detail="' . self::ID . '"] .sheet-footer button[data-confirm]\') !== null;', [], 20);
+
+        self::tap('.tabbar a[href="/korbo26/programy"]');
+        self::waitFor('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Volejbal";', [], 20);
+        self::assertNull(self::script('return document.querySelector(\'[data-screen="/korbo26/"] [data-toast]\');'));
     }
 
     /** A first tap on the unregister asks; closing the sheet withdraws the question. */
@@ -180,7 +664,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::assertTrue(self::script('return document.querySelector(".sheet.is-open [data-pg-sheet-card]").contains(document.activeElement);'));
     }
 
-    /** Acted from Přehled: the landing is Přehled again, on that programme, with its sheet open. */
+    /** Acted from Přehled: the screen stays on Přehled, on that programme, with its sheet open. */
     public function testARegistrationFromPrehledLandsOnPrehled(): void
     {
         self::pair();
@@ -200,8 +684,8 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::assertStringContainsString('is-registered', self::script('return document.querySelector(\'.view-overview .pl-item[data-key="' . self::ID . '"]\').className;'));
     }
 
-    /** Acted from Moje: the landing is Moje again, with the sheet open on the programme just left. */
-    public function testAnUnregistrationFromMojeLandsOnMoje(): void
+    /** On Moje an unregister drops the row once the refresh is in, while the sheet stays open on it. */
+    public function testUnregisteringOnMojeDropsTheRowAfterTheRefresh(): void
     {
         self::pair();
         self::openProgramScreen();
@@ -209,44 +693,89 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return document.querySelector("[data-pg-root]").dataset.view === "list";');
         self::script('document.querySelector(\'.view-list .pl-item[data-key="' . self::MINE . '"] .pl-open\').click();');
         self::waitForSheet(self::MINE);
+        self::script('window.__marker = true;');
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zápis zrušen: ', self::MINE);
+        self::waitFor('return document.querySelector(\'.view-list .pl-item[data-key="' . self::MINE . '"]\') === null;');
+        self::assertSame(
+            ['busy' => false, 'button' => 'Zapsat program', 'focusInside' => true, 'open' => true, 'registered' => false, 'sameDocument' => true],
+            self::afterWrite(self::MINE),
+        );
         self::assertSame('/korbo26/programy/moje', self::script('return location.pathname;'));
         self::assertSame('list', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
         self::assertSame('true', self::script('return document.querySelector(\'[data-pg-view="list"]\').getAttribute("aria-selected");'));
-        // it has left Moje, and the sheet now offers the registration back
-        self::assertNull(self::script('return document.querySelector(\'.view-list .pl-item[data-key="' . self::MINE . '"]\');'));
-        self::assertSame('Zapsat program', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
     }
 
     /**
-     * Review Focus: a write that does not reload. shell/write.js sends the form with
-     * `X-Write: 1` and lands on the answer's `next`, here the sheet's own address: a new
-     * document (the marker set before the tap is gone) on the sheet's entry, replaced, not
-     * one more. Back closes the sheet onto the screen under it, which says the programme is
-     * the reader's now: no stale `Zapsat program` from before the write.
+     * The refresh cannot fetch the screen (here every screen fetch fails): the write falls
+     * back to landing on its `next`, a new document that reopens the sheet under the toast.
      */
-    public function testRegisteringReplacesTheEntryAndBackShowsNoStaleSheet(): void
+    public function testAFailedRefreshFallsBackToANavigation(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Screen"] === "1" ? Promise.reject(new TypeError("no screen")) : original(input, init)); window.__marker = true;');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return window.__marker === undefined;', [], 20);
+        self::waitForLanding('Zapsáno: ');
+        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('Zrušit zápis', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
+    }
+
+    /**
+     * The landing fetch never answers: the loader's 8 s timeout (shortened by the test seam
+     * `window.appLoadTimeout`) aborts it, so the write falls back to landing on its `next`
+     * instead of leaving the button disabled for good.
+     */
+    public function testAHungLandingFallsBackToANavigation(): void
+    {
+        self::pair();
+        self::openSheet();
+        self::script(
+            'window.appLoadTimeout = 300;'
+            . ' const original = window.fetch;'
+            . ' window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1"'
+            . ' ? new Promise((resolve, reject) => { init.signal && init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))); })'
+            . ' : original(input, init));'
+            . ' window.__marker = true;',
+        );
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('return window.__marker === undefined;', [], 20);
+        self::waitForLanding('Zapsáno: ');
+        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('Zrušit zápis', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
+    }
+
+    /**
+     * An in-place write adds no history entry: Back closes the sheet onto the screen under
+     * it, in the same document, and that screen says the programme is the reader's now: no
+     * stale `Zapsat program` from before the write.
+     */
+    public function testAnInPlaceWriteAddsNoEntryAndBackShowsNoStaleSheet(): void
     {
         self::pair();
         self::openProgramScreen();
-        $n = self::script('return history.length;');
         self::script('document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').click();');
         self::waitForSheet(self::ID);
-        self::script('window.__old = true;');
+        // counted with the sheet's entry up: Chrome caps history.length at 50 over the whole class
+        $n = self::script('return history.length;');
+        self::script('window.__marker = true;');
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zapsáno: ');
-        self::assertNull(self::script('return window.__old === undefined ? null : window.__old;'), 'the write did not load a new document');
-        self::assertSame($n + 1, self::script('return history.length;'), 'the write added a history entry of its own');
+        self::assertSame($n, self::script('return history.length;'), 'the write added a history entry of its own');
         self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
 
         self::script('history.back();');
-        self::waitFor('return document.readyState === "complete" && location.hash === "" && document.querySelector(".sheet.is-open") === null && document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::waitFor('return location.hash === "" && document.querySelector(".sheet.is-open") === null;');
+        self::assertTrue(self::script('return window.__marker === true;'), 'Back loaded a new document');
         self::assertSame('/korbo26/programy', self::script('return location.pathname;'));
         self::assertSame('Zrušit zápis', self::script('return document.querySelector(\'.sheet-body[data-pg-detail="' . self::ID . '"] .sheet-footer button\').textContent;'));
+        self::assertStringContainsString('is-registered', self::script('return document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').className;'));
     }
 
     /**

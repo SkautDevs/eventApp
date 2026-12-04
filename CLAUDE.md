@@ -87,7 +87,7 @@ One row per screen, as the code stands on 2026-11-18. A screen is one name in th
 - Insert a screen, show it, and only then initialise it, since a hidden subtree measures as zero. See `docs/architecture/shell-and-loader.md`.
 - Keep a `data-key` or id on every child the morph must match, and list client-owned attributes in `data-morph-keep`. See `docs/architecture/shell-and-loader.md`.
 - Inline scripts need `nonce="{{ cspNonce }}"`, and no element may have an `on*=` attribute. See `docs/architecture/http.md`.
-- A write is a POST the worker sees, then a full navigation that replaces the entry, which lets the worker purge stored pages. See `docs/architecture/service-worker.md`.
+- A write is a POST the worker sees, then a full navigation that replaces the entry, which lets the worker purge stored pages. Programme enrol and withdraw are the exception: they answer in place (`{next, ok}`), the loader's forced refresh lands the toast and the worker refills its copies, and any failure falls back to the full navigation. See `docs/architecture/service-worker.md` and `docs/architecture/shell-and-loader.md`.
 - Every screen works without JavaScript: state the server renders goes in the path or the query, never only in a hash; every control is a link or a form a script may intercept; the no-JS suite (`NoJsTestCase`) covers each new part. See `docs/architecture/shell-and-loader.md`.
 - No secret in an exception message, since Sentry sends messages unscrubbed. See `docs/architecture/telemetry.md`.
 - Once deployed, a migration step is never edited; append a new one. See `docs/architecture/push.md`.

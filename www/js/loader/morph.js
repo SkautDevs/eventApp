@@ -18,6 +18,11 @@
  *    ever re-created, which is what keeps .tl-scroll's scrollLeft and the focused
  *    element alive.
  *
+ * A toast is not the screen's markup: the loader puts it in (loader.js, placeToast()) and
+ * toast.js takes it out after its 6 s, so the morph neither matches, moves, removes nor
+ * inserts a toast that is a child of the element it patches. A toast nested deeper goes with
+ * an old element the fresh screen no longer has.
+ *
  * No state and no event: the loader (loader.js) calls it and announces the result.
  */
 
@@ -27,6 +32,20 @@ export function keyOf(node) {
 	}
 
 	return node.id || node.getAttribute('data-key') || null;
+}
+
+function isToast(node) {
+	return node.nodeType === 1 && node.hasAttribute('data-toast');
+}
+
+/** The first node from `node` on that is not a toast. */
+function pastToasts(node) {
+	let here = node;
+	while (here && isToast(here)) {
+		here = here.nextSibling;
+	}
+
+	return here;
 }
 
 /** Two nodes can stand in for one another only if they are the same kind of thing. */
@@ -92,7 +111,9 @@ function patch(from, to) {
 export function morphChildren(from, to) {
 	const oldNodes = [];
 	for (let node = from.firstChild; node; node = node.nextSibling) {
-		oldNodes.push(node);
+		if (isToast(node) === false) {
+			oldNodes.push(node);
+		}
 	}
 	const keyed = new Map();
 	/** unkeyed children queue up per kind, which is "position among same-tag siblings" */
@@ -118,6 +139,9 @@ export function morphChildren(from, to) {
 	const matched = new Set();
 	const plan = [];
 	for (let wanted = to.firstChild; wanted; wanted = wanted.nextSibling) {
+		if (isToast(wanted)) {
+			continue;
+		}
 		const key = keyOf(wanted);
 		let match = null;
 		if (key !== null) {
@@ -135,7 +159,7 @@ export function morphChildren(from, to) {
 		plan.push({wanted: wanted, match: match});
 	}
 
-	let cursor = from.firstChild;
+	let cursor = pastToasts(from.firstChild);
 	plan.forEach(step => {
 		if (!step.match) {
 			from.insertBefore(document.importNode(step.wanted, true), cursor);
@@ -143,7 +167,7 @@ export function morphChildren(from, to) {
 			return;
 		}
 		if (step.match === cursor) {
-			cursor = cursor.nextSibling;
+			cursor = pastToasts(cursor.nextSibling);
 		} else if (!ownsIframe(step.match)) {
 			from.insertBefore(step.match, cursor);
 		} else {
@@ -151,7 +175,7 @@ export function morphChildren(from, to) {
 			// The cursor has to step over it all the same, or every later
 			// insertBefore aims at a position the pinned node is now behind, and
 			// the siblings around it come out in the wrong order.
-			cursor = step.match.nextSibling;
+			cursor = pastToasts(step.match.nextSibling);
 		}
 		patch(step.match, step.wanted);
 	});

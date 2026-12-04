@@ -16,6 +16,7 @@ use App\Program\LocalProgramProvider;
 use App\Program\Programme;
 use App\Program\ProgramUnavailableException;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 use Slim\App;
 
 /**
@@ -178,8 +179,9 @@ final class ProgramRegistrationTest extends AppTestCase
     }
 
     /**
-     * shell/write.js sends the form with `X-Write: 1` and lands on the answer's `next`
-     * without a history step of its own; the toast waits in the session as after a redirect.
+     * shell/write.js sends the form with `X-Write: 1`: the answer names the programme's
+     * address and whether the provider took the write (`ok`), and the script refreshes the
+     * screens in place; the toast waits in the session as after a redirect.
      */
     public function testAScriptedWriteGetsItsNextAsJson(): void
     {
@@ -191,9 +193,63 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertSame('application/json', $response->getHeaderLine('Content-Type'));
         self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         self::assertSame('', $response->getHeaderLine('Location'));
-        self::assertSame('{"next":"/korbo26/programy/moje#section-1-program-1"}', (string) $response->getBody());
+        self::assertSame('{"next":"/korbo26/programy/moje#section-1-program-1","ok":true}', (string) $response->getBody());
 
         self::assertStringContainsString('Zapsáno: ', (string) self::toast($this->html($app, '/programy/moje')));
+    }
+
+    /** A refusal and an outage are answered `"ok": false`: the button stays as it was. */
+    public function testARefusedScriptedWriteAnswersNotOk(): void
+    {
+        foreach ([
+            'refusal' => new RegistrationRefusedException('full'),
+            'outage' => new ProgramUnavailableException('kissj is down'),
+        ] as $case => $failure) {
+            $app = $this->korbo(static fn() => throw $failure);
+            $this->loginAs($app);
+
+            $response = $this->post($app, self::FREE, headers: ['X-Write' => '1']);
+            self::assertSame(200, $response->getStatusCode(), $case);
+            self::assertSame('{"next":"/korbo26/programy#section-1-program-1","ok":false}', (string) $response->getBody(), $case);
+        }
+        $unregister = $this->post($this->korbo(static fn() => throw new RegistrationRefusedException('closed')), self::MINE, 'odhlasit', ['X-Write' => '1']);
+        self::assertSame('{"next":"/korbo26/programy#section-6-program-5","ok":false}', (string) $unregister->getBody());
+        $plain = $this->post($this->korbo(static fn() => throw new RegistrationRefusedException('full')), self::FREE);
+        self::assertSame(302, $plain->getStatusCode());
+        self::assertSame('', (string) $plain->getBody());
+    }
+
+    /**
+     * A session kissj no longer knows logs the reader out, which changes the tab bar and the
+     * identity: the answer carries no `ok`, so the script lands on `next` with a full load.
+     */
+    public function testAScriptedWriteOnAGoneSessionCarriesNoOk(): void
+    {
+        $app = $this->korbo(static fn() => throw new SessionExpiredException());
+        $this->pair($app);
+
+        $response = $this->post($app, self::FREE, headers: ['X-Write' => '1']);
+        self::assertSame('{"next":"/korbo26/programy#section-1-program-1"}', (string) $response->getBody());
+    }
+
+    /**
+     * The loader's refresh after an in-place write (`X-Write-Landing: 1`) is the landing: that
+     * fragment takes the toast, marked so the worker does not store it. A plain fragment
+     * still leaves it.
+     */
+    public function testTheLandingFragmentTakesTheToast(): void
+    {
+        $app = $this->korbo();
+        $this->pair($app);
+        $this->post($app, self::FREE, headers: ['X-Write' => '1']);
+
+        self::assertNull(self::toast($this->html($app, '/programy', ['X-Screen' => '1'])));
+        $landing = $this->request($app, 'GET', '/programy', null, ['X-Screen' => '1', 'X-Write-Landing' => '1']);
+        $html = (string) $landing->getBody();
+        self::assertStringContainsString('Zapsáno: Volejbal', (string) self::toast($html));
+        self::assertSame('1', $landing->getHeaderLine('X-Toast'));
+        self::assertStringNotContainsString('<html', $html);
+        self::assertNull(self::toast($this->html($app)));
     }
 
     /** Without the header (no JavaScript, or its fallback after a failed answer) the write still redirects. */
@@ -219,6 +275,28 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertStringNotContainsString('data-pg-write', $html);
     }
 
+    /**
+     * The sheet holds both footer forms as a template, rendered from the same partial as the
+     * footers: shell/write.js switches a footer from it, so the markup has one source.
+     */
+    public function testTheSheetCarriesBothFooterFormsAsATemplate(): void
+    {
+        $app = $this->korbo();
+        $this->pair($app);
+        $html = $this->html($app, '/programy/moje');
+
+        self::assertSame(1, preg_match('#<template data-pg-sheet-forms data-key="sheet-forms">(.*?)</template>#s', $html, $template));
+        $register = str_replace('action="/korbo26/programy/' . self::FREE . '/prihlasit"', 'action=""', self::sheet($html, self::FREE));
+        $unregister = str_replace('action="/korbo26/programy/' . self::MINE . '/odhlasit"', 'action=""', self::sheet($html, self::MINE));
+        self::assertSame($register . $unregister, $template[1]);
+        self::assertStringContainsString('data-key="register"', $register);
+        self::assertStringContainsString('data-key="unregister"', $unregister);
+
+        // logged out there is nothing to switch
+        $_SESSION = [];
+        self::assertStringNotContainsString('data-pg-sheet-forms', $this->html($this->korbo(), '/programy'));
+    }
+
     /** The forms carry the view the server rendered, so a write without JavaScript keeps it too. */
     public function testTheFormsCarryTheRenderedView(): void
     {
@@ -233,6 +311,24 @@ final class ProgramRegistrationTest extends AppTestCase
             '<input type="hidden" name="pohled" value="overview">',
             self::sheet($this->html($app, '/programy/prehled'), self::MINE),
         );
+    }
+
+    /**
+     * A render that fails while it reads kissj (an outage it does not expect, a request the
+     * reader's 8 s deadline aborted) has shown nothing, so it must not have taken the toast:
+     * the toast is taken after the reads, and the next page still says it.
+     */
+    public function testARenderThatFailsMidReadLeavesTheToast(): void
+    {
+        $app = $this->korbo();
+        $this->pair($app);
+        $this->post($app, self::FREE, headers: ['X-Write' => '1']);
+
+        $failing = $this->korbo(participant: static fn() => throw new RuntimeException('the read never finished'));
+        $landing = $this->request($failing, 'GET', '/programy', null, ['X-Screen' => '1', 'X-Write-Landing' => '1']);
+        self::assertSame(500, $landing->getStatusCode());
+
+        self::assertStringContainsString('Zapsáno: Volejbal', (string) self::toast($this->html($app)));
     }
 
     public function testAFragmentBetweenTheRedirectAndTheDocumentLeavesTheToast(): void
