@@ -266,12 +266,13 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::tap($button);
         self::waitFor('return typeof window.__reject === "function";');
         self::assertTrue(self::script('return document.querySelector(arguments[0]).disabled;', [$button]));
+        self::assertSame('true', self::script('return document.querySelector(arguments[0]).getAttribute("aria-busy");', [$button]));
         // the form carries the view on show, for the answer's next
         self::assertSame('timeline', self::script('return document.querySelector(\'.sheet-body.is-open input[name="pohled"]\').value;'));
 
         self::script('window.__reject(new TypeError("offline"));');
         self::waitFor(
-            'const t = document.querySelector("[data-toast] strong"); return !document.querySelector(arguments[0]).disabled && t !== null && t.textContent === arguments[1];',
+            'const t = document.querySelector("[data-toast] strong"); const b = document.querySelector(arguments[0]); return !b.disabled && !b.hasAttribute("aria-busy") && t !== null && t.textContent === arguments[1];',
             [$button, 'Akci není možné provést, protože jsi offline.'],
         );
         // still the same document, on the sheet

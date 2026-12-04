@@ -7,7 +7,8 @@
  * before the write. The worker still sees the POST and purges its stored pages first.
  *
  * Without JavaScript, or without fetch, the form posts as it always did. The button is
- * disabled while the write is on its way, so a double tap sends it once. Any other answer
+ * disabled and marked busy while the write is on its way, so a double tap sends it once; a
+ * data-busy form without data-write does the same for a plain post. Any other answer
  * (a 403 refusal page, a 5xx) is sent again as the plain form, so the reader sees the
  * server's own page; a fetch that rejects (no worker and no network) changed nothing, so
  * the button comes back with the offline toast.
@@ -85,9 +86,15 @@ export function follow(next) {
 	location.replace(next);
 }
 
-function setButtons(form, disabled) {
+/** A button is busy while it is disabled and carries aria-busy="true" (shell.css draws the ring). */
+export function setButtons(form, disabled) {
 	form.querySelectorAll('button').forEach(button => {
 		button.disabled = disabled;
+		if (disabled) {
+			button.setAttribute('aria-busy', 'true');
+		} else {
+			button.removeAttribute('aria-busy');
+		}
 	});
 }
 
@@ -124,9 +131,18 @@ document.addEventListener('submit', event => {
 		);
 });
 
-// a page restored from the back-forward cache keeps a disabled button
+// a form with data-busy posts as a plain form (no fetch); its buttons show the wait until the page leaves
+document.addEventListener('submit', event => {
+	const form = event.target.closest ? event.target.closest('form[data-busy]') : null;
+	if (form && !event.defaultPrevented) {
+		setButtons(form, true);
+	}
+});
+
+// a page restored from the back-forward cache keeps a busy button
 window.addEventListener('pageshow', () => {
-	document.querySelectorAll('[data-write] button[disabled]').forEach(button => {
+	document.querySelectorAll('[data-write] button[aria-busy="true"], [data-busy] button[aria-busy="true"]').forEach(button => {
 		button.disabled = false;
+		button.removeAttribute('aria-busy');
 	});
 });

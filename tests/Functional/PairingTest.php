@@ -437,7 +437,7 @@ final class PairingTest extends AppTestCase
         $html = $this->html($app, '/profil');
         self::assertStringContainsString('<p class="pairing-status" role="status" data-pairing-status>Čekám na potvrzení v KissJ…</p>', $html);
         self::assertMatchesRegularExpression(
-            '#<p class="pairing-status"[^>]*>Čekám na potvrzení v KissJ…</p>\s*<form method="post" action="/korbo26/profil/kontrola" class="stacked-form pairing-check"><button type="submit" class="btn btn-primary">Zkontrolovat přihlášení</button></form>#u',
+            '#<p class="pairing-status"[^>]*>Čekám na potvrzení v KissJ…</p>\s*<form method="post" action="/korbo26/profil/kontrola" class="stacked-form pairing-check" data-busy><button type="submit" class="btn btn-primary">Zkontrolovat přihlášení</button></form>#u',
             $html,
         );
         // a plain form: the script polls, so it never sends this one

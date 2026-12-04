@@ -30,6 +30,17 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+	/* the ring shell.css draws on a busy button */
+	.btn[aria-busy="true"]::after {
+		animation: btn-busy-spin 0.8s linear infinite;
+	}
+
+	@keyframes btn-busy-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
 	/* the sheet stays visible until the slide-out has finished */
 	.sheet {
 		transition: visibility 0s linear var(--motion);

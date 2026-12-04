@@ -26,7 +26,7 @@
 			{# not .push-status: www/js/push/ hides every one of those while it has no push status #}
 			<p class="pairing-status" role="status" data-pairing-status>{{ pairing.status }}</p>
 			{# no data-write: with a script the poll checks, and this form is hidden (profile.css) #}
-			<form method="post" action="{{ url_for('pairing-check') }}" class="stacked-form pairing-check"><button type="submit" class="btn btn-primary">Zkontrolovat přihlášení</button></form>
+			<form method="post" action="{{ url_for('pairing-check') }}" class="stacked-form pairing-check" data-busy><button type="submit" class="btn btn-primary">Zkontrolovat přihlášení</button></form>
 			<form method="post" action="{{ url_for('pairing-start') }}" class="stacked-form" data-write>
 				{% if returnProgram %}<input type="hidden" name="program" value="{{ returnProgram }}">{% endif %}
 				<button type="submit" class="btn">Začít znovu</button>

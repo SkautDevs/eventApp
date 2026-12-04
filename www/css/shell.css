@@ -479,6 +479,24 @@ a:visited {
 	color: var(--on-action);
 }
 
+/* a button whose request is on the way: shell/write.js sets disabled and aria-busy together */
+.btn[aria-busy="true"] {
+	opacity: 0.7;
+	cursor: progress;
+}
+
+.btn[aria-busy="true"]::after {
+	content: "";
+	display: inline-block;
+	width: 0.9em;
+	height: 0.9em;
+	margin-left: 0.4em;
+	vertical-align: -0.1em;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+}
+
 /* .highlight used to do two jobs — a link the reader should press, and a line of
    text telling them something went wrong. Only the first is a button; a notice
    that stretched across the column would read as pressable and is not. This is
