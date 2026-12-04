@@ -13,9 +13,9 @@ use PHPUnit\Framework\TestCase;
 final class AudienceTest extends TestCase
 {
     /** @param list<string> $roles @param list<string> $subcamps */
-    private static function programme(int $id = 1, array $roles = [], array $subcamps = []): Programme
+    private static function programme(int $id = 1, array $roles = [], array $subcamps = [], bool $preregistered = false): Programme
     {
-        return new Programme($id, 'Program', 1, null, null, null, null, null, null, false, targetRoles: $roles, targetSubcamps: $subcamps);
+        return new Programme($id, 'Program', 1, null, null, null, null, null, null, $preregistered, targetRoles: $roles, targetSubcamps: $subcamps);
     }
 
     /** @param list<Programme> $programmes */
@@ -104,5 +104,59 @@ final class AudienceTest extends TestCase
         self::assertSame([$everyone, $purple, $orange], Audience::filter($all, $reader));
         self::assertSame($all, Audience::filter($all, null));
         self::assertSame($all, Audience::filter($all, self::reader('ot', null)));
+    }
+
+    /**
+     * @param list<Programme> $programmes
+     *
+     * @return list<int>
+     */
+    private static function ids(array $programmes): array
+    {
+        return array_map(static fn(Programme $programme): int => $programme->id, $programmes);
+    }
+
+    public function testMineAddsPreregisteredProgrammesOfTheReadersRoleAndSubcamp(): void
+    {
+        $own = self::programme(5);
+        $all = [
+            self::programme(7, ['tp'], preregistered: true),
+            self::programme(8, ['ist'], preregistered: true),
+            self::programme(9, ['tp'], ['green'], preregistered: true),
+            self::programme(10),
+        ];
+
+        self::assertSame([5, 7], self::ids(Audience::mine($all, self::reader('tp', 'orange', [$own]))));
+    }
+
+    public function testMineDoesNotDuplicateAProgrammeAlreadyInTheList(): void
+    {
+        $seven = self::programme(7, ['tp'], preregistered: true);
+
+        self::assertSame([7], self::ids(Audience::mine([$seven], self::reader('tp', 'orange', [$seven]))));
+    }
+
+    public function testMineGivesAnOtReaderOnlyThePreregisteredProgrammesNamingOt(): void
+    {
+        $all = [
+            self::programme(7, ['tp'], preregistered: true),
+            self::programme(8, ['ot'], preregistered: true),
+        ];
+
+        self::assertSame([8], self::ids(Audience::mine($all, self::reader('ot', null))));
+    }
+
+    public function testMineSkipsAPreregisteredProgrammeWithEmptyTargetRoles(): void
+    {
+        $all = [self::programme(7, preregistered: true)];
+
+        self::assertSame([], self::ids(Audience::mine($all, self::reader('tp', 'orange'))));
+    }
+
+    public function testMineAddsNothingForAReaderWithoutARole(): void
+    {
+        $all = [self::programme(7, ['tp'], preregistered: true), self::programme(8, preregistered: true)];
+
+        self::assertSame([], self::ids(Audience::mine($all, self::reader(null, 'orange'))));
     }
 }

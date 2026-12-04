@@ -64,4 +64,37 @@ final class Audience
             static fn(Programme $programme): bool => self::shows($programme, $reader, $registeredIds),
         ));
     }
+
+    /**
+     * The reader's own programmes: their registered ones, then every auto-enrolled
+     * (`preregistered`) programme of $all that kissj auto-enrols them in. kissj stores no
+     * enrolment for those, so the participant's list never carries one. The rule is
+     * kissj's, not the lenient display rule of shows(): the reader's role is known and in
+     * `targetRoles` (an empty list is nobody), and `targetSubcamps` is empty or holds
+     * their subcamp. Role `ot` has no shortcut here.
+     *
+     * @param list<Programme> $all
+     * @return list<Programme>
+     */
+    public static function mine(array $all, Participant $reader): array
+    {
+        $mine = $reader->programmes;
+        $ownIds = array_map(static fn(Programme $programme): int => $programme->id, $mine);
+        $autoenrolled = array_filter(
+            $all,
+            static fn(Programme $programme): bool => $programme->preregistered
+                && in_array($programme->id, $ownIds, true) === false
+                && self::autoenrols($programme, $reader),
+        );
+
+        return [...$mine, ...$autoenrolled];
+    }
+
+    private static function autoenrols(Programme $programme, Participant $reader): bool
+    {
+        return $reader->role !== null
+            && in_array($reader->role, $programme->targetRoles, true)
+            && ($programme->targetSubcamps === []
+                || ($reader->subcamp !== null && in_array($reader->subcamp, $programme->targetSubcamps, true)));
+    }
 }

@@ -25,7 +25,11 @@ final readonly class Section
         $title = $row['title'] ?? null;
         $description = $row['description'] ?? null;
 
-        return new self(is_int($id) ? $id : 0, is_string($title) ? $title : '', is_string($description) ? $description : null);
+        return new self(
+            is_int($id) ? $id : 0,
+            is_string($title) ? $title : '',
+            is_string($description) ? $description : null,
+        );
     }
 
     /** @return array{id: int, title: string, description: ?string} */

@@ -765,20 +765,40 @@ final class PairingTest extends AppTestCase
         self::assertSame(['status' => 'approved', 'next' => 'programy#section-1-program-103'], $this->poll($app));
     }
 
-    public function testTheApprovalReadsTheListOnlyForAReturnTarget(): void
+    /** A list that cannot be read at the approval is no failed login: the landing counts the enrolments only. */
+    public function testAnUnreadableListAtTheApprovalLandsByTheEnrolments(): void
+    {
+        foreach ([1 => 'programy/moje', 2 => 'programy/prehled'] as $participantId => $landing) {
+            $_SESSION = [];
+            $local = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState);
+            $inner = new class ($local) extends DelegatingProvider {
+                public function getPrograms(): array
+                {
+                    throw new \App\Program\ProgramUnavailableException('down');
+                }
+            };
+            $app = $this->rolesApprovingAs($participantId, $inner);
+            $this->request($app, 'POST', '/profil/propojit');
+
+            self::assertSame(['status' => 'approved', 'next' => $landing], $this->poll($app));
+            self::assertSame($participantId, $this->auth($app)->identity()?->participantId);
+        }
+    }
+
+    public function testTheApprovalReadsTheListOnceForTheLandingAndTheReturnTarget(): void
     {
         $provider = $this->counted();
         $app = $this->korbo($provider);
         $this->request($app, 'POST', '/profil/propojit');
         $this->poll($app);
-        self::assertSame(0, $provider->programReads, 'no target, no list');
+        self::assertSame(1, $provider->programReads, 'no target: the landing reads it once');
 
         $_SESSION = [];
         $provider = $this->counted();
         $app = $this->korbo($provider);
         $this->startWith($app, '1');
         $this->poll($app);
-        self::assertSame(2, $provider->programReads, 'the start and the approval read it once each');
+        self::assertSame(2, $provider->programReads, 'the start once, the approval once for landing and target');
     }
 
     // --- secrets stay on the server ---

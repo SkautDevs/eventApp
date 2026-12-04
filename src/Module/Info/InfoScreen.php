@@ -10,6 +10,10 @@ use App\EventConfig;
 use App\Inbox\Submission;
 use App\Module\Inbox\FormPage;
 use App\Module\Info\View\InfoPage;
+use App\Program\Audience;
+use App\Program\ProgramDataException;
+use App\Program\ProgramProviderInterface;
+use App\Program\ProgramUnavailableException;
 use App\Push\MessageRepository;
 use App\Push\NotificationList;
 use App\Toast\Toasts;
@@ -27,8 +31,9 @@ use Slim\Views\Twig;
  * them (FormPage), filled with `$values` under `$errors`, and the view `$view` painted.
  *
  * A message for everyone is there for every reader; a programme message appears only to a
- * paired participant whose `getParticipant()` programmes include it, under that programme's
- * name (a failing call just leaves those out — Informace logs out only on
+ * paired participant whose programmes include it (the registered ones and the auto-enrolled
+ * ones, Audience::mine()), under that programme's name (a failing call just leaves those out;
+ * a failing programme list leaves out the auto-enrolled ones — Informace logs out only on
  * `SessionExpiredException`), and in that programme's sheet on `/programy` for everyone. A
  * role message appears only to a paired participant whose role it is, under `Pro: <label>`,
  * and a subcamp message only to one in that subcamp, under `Pro: <name> subcamp` (a failing
@@ -43,6 +48,7 @@ final class InfoScreen
         private readonly EventConfig $event,
         private readonly ClockInterface $clock,
         private readonly MessageRepository $messages,
+        private readonly ProgramProviderInterface $provider,
         private readonly CurrentParticipant $participant,
         private readonly Authenticator $auth,
         private readonly FormPage $form,
@@ -65,8 +71,16 @@ final class InfoScreen
 
         // programme id => its current name, for the participant's own programmes only
         $participant = $this->participant->read()->participant;
+        $programmes = $participant->programmes ?? [];
+        if ($participant !== null) {
+            try {
+                $programmes = Audience::mine($this->provider->getPrograms(), $participant);
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                // the auto-enrolled programmes are left out, the registered ones stay
+            }
+        }
         $mine = [];
-        foreach ($participant->programmes ?? [] as $program) {
+        foreach ($programmes as $program) {
             $mine[$program->id] = $program->name;
         }
         // after the read, so a reader it logged out gets the login card, not the form

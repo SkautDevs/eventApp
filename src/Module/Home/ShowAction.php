@@ -8,6 +8,7 @@ use App\Auth\Authenticator;
 use App\Auth\CurrentParticipant;
 use App\EventConfig;
 use App\Module\Home\View\HomePage;
+use App\Program\Audience;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
@@ -67,6 +68,13 @@ final class ShowAction
         if ($phase !== 'before' && ($provider !== null || $showsNews)) {
             $read = $this->participant->read();
             $mine = $provider !== null ? ($read->participant->programmes ?? []) : [];
+            if ($provider !== null && $read->participant !== null) {
+                try {
+                    $mine = Audience::mine($provider->getPrograms(), $read->participant);
+                } catch (ProgramUnavailableException|ProgramDataException) {
+                    // the auto-enrolled programmes are left out, the registered ones stay
+                }
+            }
             $role = $read->participant?->role;
             $subcamp = $read->participant?->subcamp;
             if ($read->gone) {

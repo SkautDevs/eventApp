@@ -12,6 +12,7 @@ use App\Program\Audience;
 use App\Program\PairingStatus;
 use App\Program\Participant;
 use App\Program\ProgramDataException;
+use App\Program\Programme;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
 use App\Telemetry\Collector;
@@ -43,10 +44,19 @@ final class PairingCheck
      * matches wins: an event without Program, `profil` (Program would be a 404); the sheet
      * the reader started from (PairingState::returnTarget()) when Program shows that
      * programme to them ($returnShown, see returnShown()); Moje for a reader with
-     * programmes; else Přehled.
+     * programmes of their own, the auto-enrolled ones too (Audience::mine() over
+     * $programmes, null when they could not be read: then only the registered ones count);
+     * else Přehled.
+     *
+     * @param list<Programme>|null $programmes
      */
-    public static function landing(?string $returnTarget, bool $returnShown, Participant $participant, bool $hasPrograms): string
-    {
+    public static function landing(
+        ?string $returnTarget,
+        bool $returnShown,
+        Participant $participant,
+        ?array $programmes,
+        bool $hasPrograms,
+    ): string {
         if (!$hasPrograms) {
             return 'profil';
         }
@@ -54,24 +64,35 @@ final class PairingCheck
             return $returnTarget;
         }
 
-        return $participant->programmes !== [] ? 'programy/moje' : 'programy/prehled';
+        $mine = $programmes === null ? $participant->programmes : Audience::mine($programmes, $participant);
+
+        return $mine !== [] ? 'programy/moje' : 'programy/prehled';
+    }
+
+    /**
+     * @return list<Programme>|null null when the list cannot be read
+     */
+    private function readProgrammes(): ?array
+    {
+        try {
+            return $this->provider->getPrograms();
+        } catch (ProgramUnavailableException|ProgramDataException) {
+            return null;
+        }
     }
 
     /**
      * Whether Program shows the return programme to the participant just read (Audience,
      * with their own registrations, so a programme they are registered for is shown). A
-     * list that cannot be read, or one that no longer names the programme, keeps the target:
-     * nothing says it is hidden.
+     * list that cannot be read ($programmes null, as the start: the target is only a
+     * convenience, the login goes on), or one that no longer names the programme, keeps the
+     * target: nothing says it is hidden.
+     *
+     * @param list<Programme>|null $programmes
      */
-    private function returnShown(?int $programId, Participant $participant): bool
+    private function returnShown(?int $programId, ?array $programmes, Participant $participant): bool
     {
-        if ($programId === null) {
-            return true;
-        }
-        try {
-            $programmes = $this->provider->getPrograms();
-        } catch (ProgramUnavailableException|ProgramDataException) {
-            // as the start: the target is only a convenience, the login goes on
+        if ($programId === null || $programmes === null) {
             return true;
         }
         foreach ($programmes as $programme) {
@@ -116,8 +137,11 @@ final class PairingCheck
                 // read before approved() drops the return target with the pairing
                 $returnTarget = $pairingState->returnTarget();
                 $hasPrograms = $this->event->isEnabled('programs');
-                $returnShown = $returnTarget === null || !$hasPrograms || $this->returnShown($pairingState->returnProgram(), $participant);
-                $next = self::landing($returnTarget, $returnShown, $participant, $hasPrograms);
+                $programmes = $hasPrograms ? $this->readProgrammes() : null;
+                $returnShown = $returnTarget === null
+                    || !$hasPrograms
+                    || $this->returnShown($pairingState->returnProgram(), $programmes, $participant);
+                $next = self::landing($returnTarget, $returnShown, $participant, $programmes, $hasPrograms);
                 // the pairing goes before the ID rotates, so the old ID holds neither it
                 // nor the identity: a late poll under it cannot collect a re-issued
                 // approval, which would end the token just stored. An old outcome

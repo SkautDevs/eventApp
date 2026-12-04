@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Functional;
 
+use App\Program\LocalProgramProvider;
+use App\Program\Participant;
+use App\Program\ProgramProviderInterface;
+use App\Program\Programme;
 use App\Push\MessageRepository;
+use DateTimeImmutable;
+use LogicException;
 use Psr\Clock\ClockInterface;
 use Tests\CoreStylesheet;
 use Tests\FixedClock;
@@ -313,6 +319,63 @@ final class HomepageTest extends AppTestCase
         // after today's notifications, before the install card
         self::assertLessThan(strpos($html, 'data-install-card'), strpos($html, 'data-next-up'));
         self::assertGreaterThan(strpos($html, 'home-date'), strpos($html, 'data-next-up'));
+    }
+
+    /** kissj stores no enrolment for an auto-enrolled programme: it is in no list, yet the reader's. */
+    public function testNextUpCanBeAnAutoenrolledProgramme(): void
+    {
+        $app = $this->createApp('korbo26', [
+            ClockInterface::class => new FixedClock(new DateTimeImmutable('2026-09-16T09:30:00+02:00')),
+            ProgramProviderInterface::class => $this->autoenrolledProvider(),
+        ]);
+        $this->pair($app);
+        $html = (string) $this->request($app, 'GET', '/')->getBody();
+
+        self::assertMatchesRegularExpression('#<a class="link-card is-highlight next-card" href="[^"]*" data-key="900" data-start="2026-09-16T10:00:00\+02:00"[^>]* data-deep-link>#', $html);
+        self::assertMatchesRegularExpression('#data-key="900"[^>]*data-deep-link>.*?<p class="next-lead" data-next-lead>Za 30 min#s', $html);
+    }
+
+    /** A message to a programme the reader is auto-enrolled in is listed on Domů and on Informace alike. */
+    public function testAMessageToAnAutoenrolledProgrammeShowsOnHomeAndInfo(): void
+    {
+        $messages = new MessageRepository(self::memoryDb());
+        $messages->add(event: 'korbo26', programmeId: 900, role: null, subcamp: null, targetLabel: 'Program', title: 'Sraz před nástupem', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $app = $this->createApp('korbo26', [
+            MessageRepository::class => $messages,
+            ProgramProviderInterface::class => $this->autoenrolledProvider(),
+        ]);
+        $this->pair($app);
+
+        foreach (['/', '/informace'] as $path) {
+            $html = (string) $this->request($app, 'GET', $path)->getBody();
+            self::assertStringContainsString('Sraz před nástupem', $html, $path);
+            self::assertStringContainsString('Slavnostní nástup', $html, $path);
+        }
+    }
+
+    private function autoenrolledProvider(): DelegatingProvider
+    {
+        return new class (new LocalProgramProvider(dirname(__DIR__, 2) . '/events/korbo26/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getPrograms(): array
+            {
+                return [...parent::getPrograms(), Programme::fromArray([
+                    'id' => 900,
+                    'name' => 'Slavnostní nástup',
+                    'section' => ['id' => 2],
+                    'start' => ['date' => '2026-09-16 10:00:00'],
+                    'end' => ['date' => '2026-09-16 11:00:00'],
+                    'preregistered' => true,
+                    'targetRoles' => ['tp'],
+                ]) ?? throw new LogicException('not a programme row')];
+            }
+
+            public function getParticipant(string $sessionToken): Participant
+            {
+                $participant = parent::getParticipant($sessionToken);
+
+                return new Participant($participant->id, $participant->nickname, $participant->programmes, 'tp', null);
+            }
+        };
     }
 
     public function testOnceEverythingIsOverTheBoxAndEveryCardWaitForTheDeviceClock(): void

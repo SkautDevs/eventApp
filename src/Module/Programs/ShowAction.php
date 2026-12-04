@@ -99,6 +99,9 @@ final class ShowAction
         // only what is offered to the reader's role and subcamp, and their own programmes;
         // a reader who is not paired, or whose participant could not be read, sees everything
         $all = Audience::filter($all, $read->participant);
+        if ($read->participant !== null) {
+            $mine = Audience::mine($all, $read->participant);
+        }
 
         $schedule = ScheduleBuilder::buildViewModel($sections, $all, $mine, $mineRead, $now);
 

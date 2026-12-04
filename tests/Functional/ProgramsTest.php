@@ -6,7 +6,10 @@ namespace Tests\Functional;
 
 use App\Module\Programs\View\Sheet;
 use App\Program\LocalProgramProvider;
+use App\Program\Participant;
 use App\Program\ProgramProviderInterface;
+use App\Program\Programme;
+use LogicException;
 use Tests\CoreStylesheet;
 
 final class ProgramsTest extends AppTestCase
@@ -778,6 +781,37 @@ final class ProgramsTest extends AppTestCase
         self::assertStringContainsString('<p class="sheet-mine"><i class="fas fa-star" aria-hidden="true"></i> Tvůj program</p>', self::sheetBody($html, 107));
     }
 
+    /** kissj stores no enrolment for an auto-enrolled programme, so the reader's list never carries it. */
+    public function testMojeListsTheReadersAutoenrolledProgramme(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/window-open/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getPrograms(): array
+            {
+                return [Programme::fromArray([
+                    'id' => 41,
+                    'name' => 'Slavnostní nástup',
+                    'section' => ['id' => 1],
+                    'start' => ['date' => '2098-06-03 09:00:00'],
+                    'end' => ['date' => '2098-06-03 10:00:00'],
+                    'preregistered' => true,
+                    'targetRoles' => ['tp'],
+                ]) ?? throw new LogicException('not a programme row')];
+            }
+
+            public function getParticipant(string $sessionToken): Participant
+            {
+                return new Participant(1, 'Jana', [], 'tp', null);
+            }
+        };
+        $app = $this->createApp('window-open', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+        $this->loginAs($app, 1);
+
+        $html = (string) $this->request($app, 'GET', '/programy/moje')->getBody();
+
+        self::assertSame([41], self::viewIds($html, 'list'));
+        self::assertStringNotContainsString('<form', self::sheetFooter($html, 41));
+    }
+
     /** Review Focus 1: a reader whose participant read fails sees every programme, never an empty Program. */
     public function testAReaderWhoseParticipantReadFailsSeesEveryProgramme(): void
     {
@@ -866,6 +900,18 @@ final class ProgramsTest extends AppTestCase
             1,
             preg_match('~<div class="sheet-body"[^>]* data-pg-detail="' . $id . '"[^>]*>(.*?)(?=<div class="sheet-body"|<a class="sheet-close")~s', $html, $m),
             'the page carries programme ' . $id . "'s sheet",
+        );
+
+        return $m[1];
+    }
+
+    /** The inside of programme $id's `.sheet-footer`. */
+    private static function sheetFooter(string $html, int $id): string
+    {
+        self::assertSame(
+            1,
+            preg_match('~data-pg-detail="' . $id . '".*?<div class="sheet-footer">(.*?)</div>~s', $html, $m),
+            'the page carries programme ' . $id . "'s footer",
         );
 
         return $m[1];
