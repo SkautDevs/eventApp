@@ -37,7 +37,8 @@ final class SheetBuilder
             perex: $program->perex,
             lector: $program->lector,
             tools: $program->tools,
-            section: $section === null ? null : self::sectionTitle($section),
+            section: $section?->title,
+            sectionDescription: $section?->description,
             page: $pageOfProgram[$program->id] ?? null,
             sectionId: $program->sectionId,
             registered: isset($registeredIds[$program->id]),
@@ -102,10 +103,5 @@ final class SheetBuilder
         }
 
         return new SheetFooter($detail->registered ? 'unregister' : 'register', null);
-    }
-
-    private static function sectionTitle(Section $section): string
-    {
-        return $section->subTitle !== null ? $section->title . ' – ' . $section->subTitle : $section->title;
     }
 }

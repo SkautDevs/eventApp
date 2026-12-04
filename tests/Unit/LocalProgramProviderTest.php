@@ -81,8 +81,8 @@ final class LocalProgramProviderTest extends TestCase
         $sections = array_map(static fn(Section $section): array => $section->toArray(), $this->provider->getSections());
 
         self::assertSame([10, 12, 13, 1, 2, 11, 14, 15, 16, 3, 4, 17, 18], array_keys($sections));
-        self::assertSame(['id' => 10, 'title' => 'Putování', 'subTitle' => null], $sections[10]);
-        self::assertSame('1. blok', $sections[3]['subTitle']);
+        self::assertSame(['id' => 10, 'title' => 'Putování', 'description' => null], $sections[10]);
+        self::assertSame('1. blok', $sections[3]['description']);
     }
 
     public function testNoSectionsFixtureMeansNoSections(): void

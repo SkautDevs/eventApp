@@ -33,7 +33,7 @@ final class DemoMediaTest extends TestCase
     {
         return [
             'enrolment' => ['start' => null, 'end' => null],
-            'sections' => [['id' => 1, 'name' => 'S', 'subtitle' => null]],
+            'sections' => [['id' => 1, 'name' => 'S', 'description' => null]],
             'programmes' => [
                 self::programme(1, 'B'),
                 self::programme(2, 'A'),

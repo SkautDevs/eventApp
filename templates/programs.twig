@@ -209,6 +209,7 @@
 							<div class="sheet-head">
 								<h2 class="sheet-name" id="sheet-name-{{ detail.id }}">{{ detail.name }}</h2>
 								{% if detail.section %}<span class="sheet-chip">{{ detail.section }}</span>{% endif %}
+								{% if detail.sectionDescription %}<p class="sheet-section-description">{{ detail.sectionDescription }}</p>{% endif %}
 							</div>
 							<dl class="sheet-facts"><dt>Kdy</dt><dd>{{ detail.when }}</dd>{% if detail.location %}<dt>Kde</dt><dd>{% if detail.placeHref %}<a class="place-pin" href="{{ detail.placeHref }}" data-deep-link><i class="fas fa-map-marker-alt" aria-hidden="true"></i> {{ detail.location }}</a>{% else %}{{ detail.location }}{% endif %}</dd>{% endif %}{% if detail.audience %}<dt>Pro</dt><dd>{{ detail.audience }}</dd>{% endif %}</dl>
 							{% if detail.registered %}<p class="sheet-mine"><i class="fas fa-star" aria-hidden="true"></i> Tvůj program</p>{% endif %}

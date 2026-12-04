@@ -33,7 +33,7 @@ final class Sections
                 throw new ProgramDataException('kissj section record has no name');
             }
 
-            $sections[$section['id']] = new Section($section['id'], $section['name'], self::optionalString($section, 'subtitle'));
+            $sections[$section['id']] = new Section($section['id'], $section['name'], self::optionalString($section, 'description'));
         }
 
         return $sections;

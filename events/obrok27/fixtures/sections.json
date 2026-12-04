@@ -2,36 +2,36 @@
     {
         "id": 1,
         "name": "Účastníci",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 2,
         "name": "V areálu",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 3,
         "name": "VaPro",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 4,
         "name": "VýRo",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 5,
         "name": "Semináře",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 6,
         "name": "RoPro",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 7,
         "name": "Inspiromat",
-        "subtitle": null
+        "description": null
     }
 ]

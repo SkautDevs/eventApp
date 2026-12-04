@@ -373,7 +373,7 @@ final class ProgramsModuleTest extends TestCase
 
     private static function buildViewModel(array $all, array $mine = []): Schedule
     {
-        $sections = [1 => Section::fromArray(['id' => 1, 'title' => 'Sekce', 'subTitle' => null])];
+        $sections = [1 => Section::fromArray(['id' => 1, 'title' => 'Sekce', 'description' => null])];
 
         return self::call('buildViewModel', $sections, $all, $mine, $mine !== [], new \DateTimeImmutable());
     }

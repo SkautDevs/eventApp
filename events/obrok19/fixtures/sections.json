@@ -38,12 +38,12 @@
     {
         "id": 3,
         "name": "Vapro",
-        "subtitle": "1. blok"
+        "description": "1. blok"
     },
     {
         "id": 4,
         "name": "Vapro",
-        "subtitle": "2. blok"
+        "description": "2. blok"
     },
     {
         "id": 17,

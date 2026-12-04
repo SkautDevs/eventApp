@@ -28,8 +28,8 @@ use Tests\FixedClock;
 final class CachingProgramProviderTest extends TestCase
 {
     private const array SECTIONS = [
-        10 => ['id' => 10, 'title' => 'Putování', 'subTitle' => null],
-        1 => ['id' => 1, 'title' => 'Hlavní program', 'subTitle' => null],
+        10 => ['id' => 10, 'title' => 'Putování', 'description' => null],
+        1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null],
     ];
 
     private const array PROGRAMMES = [[
@@ -985,7 +985,7 @@ final class CachingProgramProviderTest extends TestCase
     /** Entries written by the release before the Programme objects read as they did, row for row. */
     public function testEntriesOfThePreviousReleaseAreRead(): void
     {
-        $list = json_decode('{"sections":{"10":{"id":10,"title":"Putování","subTitle":null},"1":{"id":1,"title":"Hlavní program","subTitle":null}},"programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}],"registration":{"start":"2027-03-15T18:00:00+01:00","end":"2027-05-19T00:00:00+02:00"}}', true);
+        $list = json_decode('{"sections":{"10":{"id":10,"title":"Putování","description":null},"1":{"id":1,"title":"Hlavní program","description":null}},"programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}],"registration":{"start":"2027-03-15T18:00:00+01:00","end":"2027-05-19T00:00:00+02:00"}}', true);
         $session = json_decode('{"id":1,"nickname":"Jana","programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}]}', true);
         $this->seed(CachingProgramProvider::LIST_KEY, $list, 10);
         $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), $session, 10);
@@ -1000,6 +1000,15 @@ final class CachingProgramProviderTest extends TestCase
         // so the participant is read again rather than taken to have no subcamp
         self::assertSame(self::PROGRAMMES, self::mine($provider));
         self::assertSame(1, $inner->identityCalls);
+    }
+
+    /** A list entry written before contract 5.0 keeps `subTitle`, which no longer exists: the section has no description. */
+    public function testASectionRowOfTheOldShapeLoadsWithoutADescription(): void
+    {
+        self::assertEquals(
+            new Section(1, 'Vapro', null),
+            Section::fromArray(['id' => 1, 'title' => 'Vapro', 'subTitle' => '1. blok']),
+        );
     }
 
     public function testPlacesAreCachedWithTheList(): void

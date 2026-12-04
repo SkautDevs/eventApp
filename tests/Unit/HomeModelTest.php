@@ -184,8 +184,8 @@ final class HomeModelTest extends TestCase
     public function testNextUpItemsCarryTheirTimesPlaceAndSection(): void
     {
         $sections = [
-            1 => ['id' => 1, 'title' => 'Workshopy', 'subTitle' => null],
-            2 => ['id' => 2, 'title' => 'Přednášky', 'subTitle' => 'odpoledne'],
+            1 => ['id' => 1, 'title' => 'Workshopy', 'description' => null],
+            2 => ['id' => 2, 'title' => 'Přednášky', 'description' => 'odpoledne'],
         ];
         $nextUp = self::build('2027-05-21 12:00:00', mine: self::mine(), sections: $sections)->nextUp;
 

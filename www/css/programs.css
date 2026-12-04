@@ -950,6 +950,14 @@
 	overflow-wrap: anywhere;
 }
 
+/* the section's description under the chip: muted, its line breaks kept */
+.sheet-section-description {
+	margin: 4px 0 0;
+	font-size: var(--fs-sm);
+	opacity: 0.75;
+	white-space: pre-line;
+}
+
 /* Kdy and Kde, two columns: the label, then what it says */
 .sheet-facts {
 	display: grid;

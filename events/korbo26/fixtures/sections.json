@@ -2,31 +2,31 @@
     {
         "id": 1,
         "name": "Pohybová",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 2,
         "name": "Tvořivá",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 3,
         "name": "Kulturní",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 4,
         "name": "Přednáška",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 5,
         "name": "Debata",
-        "subtitle": null
+        "description": null
     },
     {
         "id": 6,
         "name": "Jiné",
-        "subtitle": null
+        "description": null
     }
 ]

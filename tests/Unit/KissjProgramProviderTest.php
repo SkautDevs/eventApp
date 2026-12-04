@@ -168,8 +168,8 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionsKeepKissjsOrderAndAreKeyedById(): void
     {
         self::assertSame([
-            10 => ['id' => 10, 'title' => 'Putování', 'subTitle' => null],
-            1 => ['id' => 1, 'title' => 'Hlavní program', 'subTitle' => null],
+            10 => ['id' => 10, 'title' => 'Putování', 'description' => null],
+            1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null],
         ], self::sectionRows($this->answering(new Response(200, [], self::listBody()))->getSections()));
     }
 
@@ -180,13 +180,19 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionPresentationFieldsMapOntoTheScreensShape(): void
     {
         $sections = $this->answering(new Response(200, [], self::listBody(sections: [
-            ['id' => 17, 'name' => 'Netradiční sporty', 'subtitle' => '1. blok'],
-            ['id' => 18, 'name' => 'Mše', 'subtitle' => ''],
+            ['id' => 17, 'name' => 'Vapro', 'description' => 'Na celé dopoledne'],
+            ['id' => 18, 'name' => 'Mše', 'description' => ''],
+            ['id' => 19, 'name' => 'Hry', 'description' => null],
+            ['id' => 20, 'name' => 'Sporty'],
+            ['id' => 21, 'name' => 'Dříve', 'subtitle' => '1. blok'],
         ])))->getSections();
         $sections = self::sectionRows($sections);
 
-        self::assertSame(['id' => 17, 'title' => 'Netradiční sporty', 'subTitle' => '1. blok'], $sections[17]);
-        self::assertSame(['id' => 18, 'title' => 'Mše', 'subTitle' => null], $sections[18]);
+        self::assertSame(['id' => 17, 'title' => 'Vapro', 'description' => 'Na celé dopoledne'], $sections[17]);
+        self::assertSame(['id' => 18, 'title' => 'Mše', 'description' => null], $sections[18]);
+        self::assertSame(['id' => 19, 'title' => 'Hry', 'description' => null], $sections[19]);
+        self::assertSame(['id' => 20, 'title' => 'Sporty', 'description' => null], $sections[20]);
+        self::assertSame(['id' => 21, 'title' => 'Dříve', 'description' => null], $sections[21]);
     }
 
     /** The screen asks for all three in one request, and kissj serves them in one response. */
@@ -329,7 +335,7 @@ final class KissjProgramProviderTest extends TestCase
             'section with a non-int id' => $withSections([['id' => '10', 'name' => 'Putování']]),
             'section without name' => $withSections([['id' => 10]]),
             'section with a non-string name' => $withSections([['id' => 10, 'name' => 7]]),
-            'section with a non-string subtitle' => $withSections([['id' => 10, 'name' => 'P', 'subtitle' => 3]]),
+            'section with a non-string description' => $withSections([['id' => 10, 'name' => 'P', 'description' => 3]]),
         ];
 
         foreach ($bodies as $label => $body) {

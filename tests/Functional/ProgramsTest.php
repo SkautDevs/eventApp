@@ -135,24 +135,35 @@ final class ProgramsTest extends AppTestCase
         self::assertStringNotContainsString('Duplicitni id', $html);
     }
 
-    /** Sections come from the provider, presentation and all. */
-    public function testSectionPresentationFromTheProviderRendersInTheSheet(): void
+    /** The chip names the section; its description is a paragraph of the sheet's head. */
+    public function testSectionDescriptionRendersUnderTheChipInTheSheet(): void
     {
         $html = $this->programsWith([7 => [
             'id' => 7,
-            'title' => 'Velká hra',
-            'subTitle' => '1. blok',
+            'title' => 'Vapro',
+            'description' => 'Na celé dopoledne',
         ]]);
 
         self::assertStringContainsString('Hra v lese', $html);
-        self::assertStringContainsString('<span class="sheet-chip">Velká hra – 1. blok</span>', $html);
+        self::assertMatchesRegularExpression(
+            '~<div class="sheet-head">.*<span class="sheet-chip">Vapro</span>\s*<p class="sheet-section-description">Na celé dopoledne</p>.*</div>~s',
+            $html,
+        );
+    }
+
+    public function testASectionWithoutDescriptionRendersNoDescriptionParagraph(): void
+    {
+        $html = $this->programsWith([7 => ['id' => 7, 'title' => 'Vapro', 'description' => null]]);
+
+        self::assertStringContainsString('<span class="sheet-chip">Vapro</span>', $html);
+        self::assertStringNotContainsString('sheet-section-description', $html);
     }
 
     /** A programme in a section the provider did not list gets no place on the timeline. */
     public function testAProgrammeInAnUnlistedSectionIsNotOnTheTimeline(): void
     {
-        $listed = $this->programsWith([7 => ['id' => 7, 'title' => 'Velká hra', 'subTitle' => null]]);
-        $unlisted = $this->programsWith([8 => ['id' => 8, 'title' => 'Jiná', 'subTitle' => null]]);
+        $listed = $this->programsWith([7 => ['id' => 7, 'title' => 'Velká hra', 'description' => null]]);
+        $unlisted = $this->programsWith([8 => ['id' => 8, 'title' => 'Jiná', 'description' => null]]);
 
         self::assertStringContainsString('data-pg-open="1"', $listed);
         self::assertStringNotContainsString('data-pg-open="1"', $unlisted);
@@ -166,7 +177,7 @@ final class ProgramsTest extends AppTestCase
     public function testEveryProgrammeTheProviderSendsIsShown(): void
     {
         $html = $this->programsWith(
-            [7 => ['id' => 7, 'title' => 'Velká hra', 'subTitle' => null]],
+            [7 => ['id' => 7, 'title' => 'Velká hra', 'description' => null]],
             name: 'Osobní volno',
         );
 

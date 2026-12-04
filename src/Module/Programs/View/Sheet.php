@@ -8,7 +8,7 @@ use App\Program\ProgrammeImage;
 
 /**
  * One programme's sheet (SheetBuilder::buildDetail()): its name, Kdy, the place as given,
- * the perex, the lector and what to bring, the section's title, the timeline page its deep
+ * the perex, the lector and what to bring, the section's title and its description, the timeline page its deep
  * link opens, the section it belongs to (the deep link's `section-<sectionId>-program-<id>`,
  * 0 when the record names none), and whether it is the participant's or preregistered. ScheduleBuilder leaves
  * `messages` empty and `footer` null; ShowAction then makes the completed() copy with the
@@ -50,6 +50,7 @@ final readonly class Sheet
         public int $sectionId,
         public bool $registered,
         public bool $preregistered,
+        public ?string $sectionDescription = null,
         public array $messages = [],
         public ?SheetFooter $footer = null,
         public array $images = [],
@@ -94,6 +95,7 @@ final readonly class Sheet
             $this->sectionId,
             $this->registered,
             $this->preregistered,
+            $this->sectionDescription,
             $messages,
             $footer,
             $this->images,
