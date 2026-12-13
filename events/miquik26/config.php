@@ -9,6 +9,8 @@
 return [
     'name' => 'Miquik 2026',
     'shortName' => 'Miquik',
+    // the reader's KissJ registration page (Profil's button); correct it if KissJ's event slug differs
+    'kissjUrl' => 'https://kissj.net/v2/event/miquik26',
     'features' => ['programs', 'push', 'info'],
     'theme' => ['radius' => '6px', 'radius-card' => '6px', 'radius-sheet' => '6px'],
     'colors' => [

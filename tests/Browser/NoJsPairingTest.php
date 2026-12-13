@@ -37,6 +37,7 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertSame('Čekám na potvrzení v KissJ…', self::text('[data-pairing-status]'));
         self::assertTrue(self::displayed('.pairing-check button'), 'the check button is offered');
         self::assertSame('Zkontrolovat přihlášení', self::text('.pairing-check button'));
+        self::assertFalse(self::present('.profile-kissj'), 'no KissJ registration link before the approval');
 
         self::pairWithoutScript(self::SLUG);
 
@@ -103,5 +104,22 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertTrue(self::displayed('.profile-role'), 'the role line is shown');
         self::assertSame('IST', self::text('.profile-role'));
         self::assertSame('V Programu vidíš jen programy určené pro tebe.', self::text('.profile-filter'));
+    }
+
+    /**
+     * A paired reader's way into their own KissJ registration: a plain link under the role
+     * lines, to the event's kissjUrl in a new tab. Not followed: it leaves the site.
+     */
+    public function testProfilLinksTheReadersKissjRegistration(): void
+    {
+        self::resetStubState('obrok27');
+        self::pairWithoutScript('obrok27');
+        self::follow('.tabbar a[href="/obrok27/profil"]');
+
+        self::assertTrue(self::displayed('.login-box a.profile-kissj'), 'the KissJ registration link is shown');
+        self::assertSame('Moje registrace v KissJ ↗', self::text('.profile-kissj'));
+        self::assertSame('https://kissj.net/v2/event/obrok27', self::attribute('.profile-kissj', 'href'));
+        self::assertSame('_blank', self::attribute('.profile-kissj', 'target'));
+        self::assertSame('noopener', self::attribute('.profile-kissj', 'rel'));
     }
 }

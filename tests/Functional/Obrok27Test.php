@@ -140,18 +140,16 @@ final class Obrok27Test extends AppTestCase
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/www/events/obrok27/style.css');
         $hradba = '/clip-path:\s*polygon\((?=[^;]*var\(--o27-step\))([^;]*,){5}[^;]*\);/';
 
-        // the app bar's fill is a clipped layer, so the notch shows the bar's own ground and never the content under it
+        // the app bar's fill is a clipped layer over an unfilled box, so the step shows the content under it
         self::assertMatchesRegularExpression($hradba, self::rulesOf($css, '.appbar::before'));
-        self::assertStringContainsString('background-color: var(--ground);', self::rulesOf($css, '.appbar'));
+        self::assertStringContainsString('background-color: transparent;', self::rulesOf($css, '.appbar'));
         self::assertStringNotContainsString('clip-path', self::rulesOf($css, '.appbar'));
 
         // the tab bar is clipped whole, so the active tab fills its column from the step to the edge;
-        // over the step a strip of the ground (under the docked switcher) keeps the content out of the notch
+        // over the step nothing is painted, so the content shows through (EventStylesheetTest)
         self::assertMatchesRegularExpression($hradba, self::rulesOf($css, '.tabbar'));
         self::assertSame('', self::rulesOf($css, '.tabbar::before'));
-        self::assertStringContainsString('background-color: var(--ground);', self::rulesOf($css, 'body::after'));
-        self::assertStringContainsString('height: var(--o27-step);', self::rulesOf($css, 'body::after'));
-        self::assertStringContainsString('z-index: 14;', self::rulesOf($css, 'body::after'));
+        self::assertSame('', self::rulesOf($css, 'body::after'));
 
         // the step is cut out of each bar's own box, so the heights stay what www/js/programs/ and --screen-height assume
         self::assertStringContainsString('padding-bottom: var(--o27-step);', self::rulesOf($css, '.appbar'));

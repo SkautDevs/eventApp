@@ -373,6 +373,47 @@ final class EventConfigTest extends TestCase
         $this->loadWithConfigLines('    ' . $line);
     }
 
+    public function testKissjUrlIsReadVerbatim(): void
+    {
+        $event = $this->loadWithConfigLines("    'kissjUrl' => 'https://kissj.net/v2/event/obrok27',");
+
+        self::assertSame('https://kissj.net/v2/event/obrok27', $event->kissjUrl);
+    }
+
+    public function testKissjUrlIsOptional(): void
+    {
+        self::assertNull(EventConfig::load(dirname(__DIR__) . '/fixtures/events', 'minimal')->kissjUrl);
+        self::assertNull($this->loadWithConfigLines("    'kissjUrl' => null,")->kissjUrl);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function invalidKissjUrls(): array
+    {
+        return [
+            'plain http' => ["'kissjUrl' => 'http://kissj.net/x',"],
+            'a relative path' => ["'kissjUrl' => '/v2/event/x',"],
+            'empty' => ["'kissjUrl' => '',"],
+            'no host' => ["'kissjUrl' => 'https://',"],
+            'a number' => ["'kissjUrl' => 42,"],
+        ];
+    }
+
+    /** Review Focus: a link that would render broken refuses to boot, naming the event and the key. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidKissjUrls')]
+    public function testAnInvalidKissjUrlFailsAtBoot(string $line): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Event config "tmp26" has an invalid kissjUrl (expected an absolute https:// URL)');
+        $this->loadWithConfigLines('    ' . $line);
+    }
+
+    public function testEveryShippedEventLinksItsKissjEvent(): void
+    {
+        foreach (['obrok19', 'obrok27', 'navigamus27', 'korbo26', 'miquik26'] as $slug) {
+            self::assertSame('https://kissj.net/v2/event/' . $slug, EventConfig::load($this->eventsDir, $slug)->kissjUrl, $slug);
+        }
+    }
+
     public function testPlanBoundsAreRead(): void
     {
         $event = EventConfig::load($this->eventsDir, 'obrok27');

@@ -17,6 +17,8 @@
 			{# the role and the subcamp kissj knows, and what Program shows for them (ShowAction) #}
 			{% if roleLine %}<p class="profile-role">{{ roleLine }}</p>{% endif %}
 			{% if programFilter %}<p class="profile-filter">{{ programFilter }}</p>{% endif %}
+			{# the reader's own registration in KissJ, for an event whose config names it (kissjUrl) #}
+			{% if event.kissjUrl %}<a class="btn profile-kissj" href="{{ event.kissjUrl }}" target="_blank" rel="noopener">Moje registrace v KissJ ↗</a>{% endif %}
 		{% elseif pairing %}
 			{# pending: www/js/profile/pairing.js polls while this paragraph is on a visible screen;
 			   without a script the reader checks with the button under the status line #}

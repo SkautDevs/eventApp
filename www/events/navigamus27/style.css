@@ -10,13 +10,13 @@
 	/* the app bar's wave: 8px deep, cut out of the bar's own box, so its height stays what www/js/programs/ reads */
 	--n27-bar-wave: 8px;
 	--n27-bar-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M0 0V4Q30 11 60 4Q90 -3 120 4V0Z'/%3E%3C/svg%3E");
-	/* the area above the same wave mirrored: painted in the page ground over the top edge of the tab bar
-	   and of the view switcher, it cuts the bar and the selected fill under it with one curve */
+	/* the area above the same wave mirrored: painted in the page ground over the view switcher's top
+	   edge, it cuts the plain fill and the selected segment under it with one curve */
 	--n27-bar-wave-over: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M0 0V4Q30 -3 60 4Q90 11 120 4V0Z'/%3E%3C/svg%3E");
 	/* the tab bar's own outline: the area below the same wave mirrored */
 	--n27-bar-wave-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M0 8V4Q30 -3 60 4Q90 11 120 4V8Z'/%3E%3C/svg%3E");
 	/* the switcher's foot, which runs down behind the tab bar: its fill ends 3px above the tab bar's
-	   curve (the area above that curve, in a tile 3px taller), leaving the ground's line between them */
+	   curve (the area above that curve, in a tile 3px taller), leaving a line between them */
 	--n27-gap: 3px;
 	--n27-switcher-foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 11' preserveAspectRatio='none'%3E%3Cpath d='M0 0V4Q30 -3 60 4Q90 11 120 4V0Z'/%3E%3C/svg%3E");
 	/* the switcher's height in the column: 48px segments under its top wave (its foot overlaps the tab bar) */
@@ -63,9 +63,10 @@ div.news p,
 
 /* --- app bar: kissj's purple band, its bottom edge a wave ---------------------------------- */
 
-/* the fill is a masked layer over the page ground, so the wave never shows content scrolling under the bar */
+/* the fill is a masked layer and the bar's own box is not filled, so the wave shows the content
+   scrolling under the bar, by design */
 .appbar {
-	background-color: var(--ground);
+	background-color: transparent;
 	padding-bottom: var(--n27-bar-wave);
 	color: var(--role-on-bar, var(--on-state));
 	border-bottom: none;
@@ -87,6 +88,20 @@ div.news p,
 	mask-size: 100% calc(100% - var(--n27-bar-wave)), 120px var(--n27-bar-wave);
 }
 
+/* Program's day strip docks right under the app bar's box, so its own fill runs up behind the
+   bar's wave: rows scrolled past the strip do not show again in the cut-out above it (8 < 10,
+   so the bar's shaped fill still paints over it) */
+.pager::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 100%;
+	height: var(--n27-bar-wave);
+	background-color: var(--ground);
+	pointer-events: none;
+}
+
 /* the mark and the title sit straight on the band: no tonal pill, which would put the white N27 on lilac */
 .appbar-brand, .appbar-brand:visited {
 	padding-inline: 4px;
@@ -106,13 +121,13 @@ div.news p,
 
 /* --- tab bar and view switcher: one wave between them -----------------------------------------
    The wave replaces the hairline. The tab bar is masked to the area under its curve, so its fill
-   and the active tab are cut by it; above the curve a strip of the page ground shows, so content
-   never shows through the wave. The view switcher docks one wave lower, its foot running down
-   behind the tab bar to fill that area instead: its plain fill stops a few pixels short of the
-   curve, which leaves a line of the ground between the two bars, while the selected segment runs
-   on to the curve, so it merges with an active tab right under it. The switcher's own top edge is
-   the same wave, a strip of the ground laid over it. The tab bar keeps its height (the screens
-   read it); the labels move down under the curve. */
+   and the active tab are cut by it; above the curve the cut-out shows the content scrolling under
+   it, by design. The view switcher docks one wave lower, its foot running down behind the tab bar
+   to fill that area instead: its plain fill stops a few pixels short of the curve, which leaves a
+   line between the two bars, while the selected segment runs on to the curve, so it merges with
+   an active tab right under it. The switcher's own top edge is the same wave, a strip of the
+   ground laid over it. The tab bar keeps its height (the screens read it); the labels move down
+   under the curve. */
 
 .tabbar {
 	border-top: none;
@@ -124,22 +139,6 @@ div.news p,
 	mask-position: left top, left var(--n27-bar-wave);
 	-webkit-mask-size: 120px var(--n27-bar-wave), 100% calc(100% - var(--n27-bar-wave));
 	mask-size: 120px var(--n27-bar-wave), 100% calc(100% - var(--n27-bar-wave));
-}
-
-/* the ground above the tab bar's curve, under the switcher's foot (15) and the tab bar (20) */
-body::after {
-	content: '';
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) - var(--n27-bar-wave));
-	margin-inline: auto;
-	width: 100%;
-	max-width: var(--app-width);
-	height: var(--n27-bar-wave);
-	z-index: 14;
-	background-color: var(--ground);
-	pointer-events: none;
 }
 
 .tab, .tab:visited {

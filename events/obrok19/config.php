@@ -5,6 +5,8 @@ return [
     'name' => 'Obrok 2019',
     // fits the home tab; keep it in step with short_name in www/events/obrok19/site.webmanifest
     'shortName' => 'Obrok 19',
+    // the reader's KissJ registration page (Profil's button); correct it if KissJ's event slug differs
+    'kissjUrl' => 'https://kissj.net/v2/event/obrok19',
     'features' => [
         'map',
         'programs',

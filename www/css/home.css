@@ -29,6 +29,11 @@ article.link-card p,
 	margin: 0;
 }
 
+/* the date line under a card's heading: 17/14, as a programme row's name and meta */
+.link-card .card-date {
+	font-size: var(--fs-sm);
+}
+
 /* the card's button fills the card, not the column's gutter */
 .pair-card .btn,
 article.link-card .btn {

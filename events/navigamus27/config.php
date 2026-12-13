@@ -16,6 +16,8 @@
 return [
     'name' => 'Navigamus 2027',
     'shortName' => 'Navigamus',
+    // the reader's KissJ registration page (Profil's button); correct it if KissJ's event slug differs
+    'kissjUrl' => 'https://kissj.net/v2/event/navigamus27',
     'features' => ['programs', 'map', 'push', 'info'],
     'listed' => true,
     'dates' => ['start' => '2027-06-03', 'end' => '2027-06-06'],

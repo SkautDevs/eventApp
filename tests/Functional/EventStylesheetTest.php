@@ -93,6 +93,55 @@ final class EventStylesheetTest extends AppTestCase
         self::assertStringNotContainsString('<img', $this->appBar('minimal'));
     }
 
+    /**
+     * obrok27's hradba and navigamus27's wave are cut out of both bars and show the content under
+     * them: no strip of the page ground sits under the tab bar's cut-out and the app bar's box is
+     * not filled, so only its clipped or masked ::before paints. A docked view switcher's foot
+     * still runs down behind the tab bar into the bottom cut-out, and Program's docked day strip
+     * runs its fill up behind the top one.
+     */
+    public function testCutOutsShowTheContentUnderThem(): void
+    {
+        foreach (['obrok27' => 'o27-step', 'navigamus27' => 'n27-bar-wave'] as $slug => $step) {
+            $css = (string) file_get_contents(dirname(__DIR__, 2) . '/www/events/' . $slug . '/style.css');
+            $rules = (string) preg_replace('!/\*.*?\*/!s', '', $css);
+
+            self::assertFalse(str_contains($rules, 'body::after'), $slug . ' paints a strip under the tab bar\'s cut-out');
+            self::assertStringContainsString('background-color: transparent;', self::rulesOf($css, '.appbar'), $slug);
+            self::assertStringNotContainsString('var(--ground)', self::rulesOf($css, '.appbar'), $slug);
+
+            $wrap = self::rulesOf($css, '.tabs-wrap');
+            self::assertStringContainsString('bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + var(--netstate-height) - var(--' . $step . '));', $wrap, $slug);
+            self::assertStringContainsString('margin-bottom: calc(-1 * var(--' . $step . '));', $wrap, $slug);
+
+            // Program's day strip docks under the bar's box; its fill runs up behind the cut-out, so
+            // rows scrolled past the strip do not show again in a slit above it
+            $pager = self::rulesOf($css, '.pager::before');
+            self::assertStringContainsString('bottom: 100%;', $pager, $slug);
+            self::assertStringContainsString('height: var(--' . $step . ');', $pager, $slug);
+            self::assertStringContainsString('background-color: var(--ground);', $pager, $slug);
+        }
+    }
+
+    /** The declarations of every rule whose selector list names $selector exactly, comments stripped. */
+    private static function rulesOf(string $css, string $selector): string
+    {
+        $css = (string) preg_replace('!/\*.*?\*/!s', '', $css);
+        $found = '';
+        foreach (explode('}', $css) as $block) {
+            $open = strrpos($block, '{');
+            if ($open === false) {
+                continue;
+            }
+            $selectors = array_map('trim', explode(',', substr($block, 0, $open)));
+            if (in_array($selector, $selectors, true)) {
+                $found .= substr($block, $open + 1);
+            }
+        }
+
+        return $found;
+    }
+
     private function appBar(string $slug): string
     {
         $html = $this->home($slug);

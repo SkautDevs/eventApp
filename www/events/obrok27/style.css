@@ -51,10 +51,10 @@ textarea,
 	opacity: 1;
 }
 
-/* --- app bar: the fill is a clipped layer over the page ground, so the notch never shows content scrolling under the bar --- */
+/* --- app bar: the fill is a clipped layer and the bar's own box is not filled, so the step shows the content scrolling under the bar, by design --- */
 
 .appbar {
-	background-color: var(--ground);
+	background-color: transparent;
 }
 
 .appbar::before {
@@ -62,6 +62,20 @@ textarea,
 	position: absolute;
 	inset: 0;
 	z-index: -1;
+}
+
+/* Program's day strip docks right under the app bar's box, so its own fill runs up behind the
+   bar's step: rows scrolled past the strip do not show again in the cut-out above it (8 < 10,
+   so the bar's shaped fill still paints over it) */
+.pager::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 100%;
+	height: var(--o27-step);
+	background-color: var(--ground);
+	pointer-events: none;
 }
 
 /* --- app bar: a hradba whose right part steps up --------------------------- */
@@ -120,28 +134,13 @@ textarea,
 	clip-path: var(--o27-tab-shape);
 }
 
-/* --- view switcher: docked one step lower, so no ground shows between it and the tab bar ---
+/* --- view switcher: docked one step lower, so it meets the tab bar with nothing between them ---
    Above the hradba the clipped tab bar paints nothing, and the switcher's foot runs down
    behind it to the hradba: the plain fill and the selected segment both meet the step with no
-   strip of the ground between the rows, and a selected segment meets the active tab under it. Where no switcher is docked, a strip of the ground
-   under the switcher (14 < 15) and over the screen fills the step, so content never shows
-   through the notch. The negative margin keeps the column's height, so --tabs-height (which
-   the screens read) is unchanged, and the labels stay centred in the 48px above the step. */
-
-body::after {
-	content: '';
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) - var(--o27-step));
-	margin-inline: auto;
-	width: 100%;
-	max-width: var(--app-width);
-	height: var(--o27-step);
-	z-index: 14;
-	background-color: var(--ground);
-	pointer-events: none;
-}
+   gap between the rows, and a selected segment meets the active tab under it. Where no switcher
+   is docked, the step is a cut-out that shows the content scrolling under it, by design. The
+   negative margin keeps the column's height, so --tabs-height (which the screens read) is
+   unchanged, and the labels stay centred in the 48px above the step. */
 
 .tabs-wrap {
 	bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + var(--netstate-height) - var(--o27-step));

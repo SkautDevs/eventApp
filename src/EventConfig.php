@@ -80,6 +80,11 @@ final readonly class EventConfig
         public EventHomepage $homepage,
         public ?EventMap $map,
         public ?EventHandbook $handbook,
+        /**
+         * The reader's KissJ registration page, an absolute https:// URL: Profil's
+         * `Moje registrace v KissJ ↗` for a paired reader. Optional: no key, no button.
+         */
+        public ?string $kissjUrl = null,
     ) {}
 
     public static function load(string $eventsDir, string $slug): self
@@ -189,6 +194,12 @@ final readonly class EventConfig
             }
         }
         $handbook = $data['handbook'] ?? null;
+        $kissjUrl = $data['kissjUrl'] ?? null;
+        // a link Profil would render broken refuses to boot instead
+        if ($kissjUrl !== null && (!is_string($kissjUrl) || !str_starts_with($kissjUrl, 'https://')
+            || filter_var($kissjUrl, FILTER_VALIDATE_URL) === false || (string) parse_url($kissjUrl, PHP_URL_HOST) === '')) {
+            throw new \RuntimeException(sprintf('Event config "%s" has an invalid kissjUrl (expected an absolute https:// URL)', $slug));
+        }
 
         return new self(
             slug: $slug,
@@ -209,6 +220,7 @@ final readonly class EventConfig
             homepage: EventHomepage::fromArray(is_array($homepage) ? $homepage : []),
             map: $map,
             handbook: is_array($handbook) ? EventHandbook::fromArray($handbook) : null,
+            kissjUrl: $kissjUrl,
         );
     }
 

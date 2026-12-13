@@ -10,7 +10,7 @@ This document covers Domů, the event's first screen, in each phase of the event
 
 ## Before the start
 
-**Before the start**: the install card, then the notifications card, then `Co tě čeká` — a window card driven by the provider's `getRegistrationWindow()` (`Přihlašování na programy` with the opening date and time before the window, `Výběr programů` / `Do <end date>` while it is open, with a `Vybrat programy` button to Přehled (`programy/prehled`) when paired and the line `Výběr programů je otevřený. Programy si můžeš prohlédnout v sekci Program.` when not; none without a window) and the countdown `Potkáme se už za N dní` with the event's range (`HomeModel::range()`, `19.–23. 5. 2027`).
+**Before the start**: the install card, then the notifications card, then `Co tě čeká` — a window card driven by the provider's `getRegistrationWindow()` (`Přihlašování na programy` with the opening date and time before the window, `Výběr programů` / `Do <end date>` while it is open, with a `Vybrat programy` button to Přehled (`programy/prehled`) when paired and the line `Výběr programů je otevřený. Programy si můžeš prohlédnout v sekci Program.` when not; none without a window) and the countdown `Potkáme se už za N dní` with the event's range (`HomeModel::range()`, `19.–23. 5. 2027`). The date line under each of these cards' headings (the window's date or `Do <end date>`, and the countdown's range) is a `<p class="card-date">`, set at `--fs-sm` (14px) under the 17px heading, as a programme row's name and meta (`home.css`); its weight is the event's, and the open window's explanatory line keeps the body size.
 
 ## From the start
 

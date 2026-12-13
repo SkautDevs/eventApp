@@ -12,6 +12,8 @@
 return [
     'name' => 'Korbo 2026',
     'shortName' => 'Korbo',
+    // the reader's KissJ registration page (Profil's button); correct it if KissJ's event slug differs
+    'kissjUrl' => 'https://kissj.net/v2/event/korbo26',
     'features' => ['programs', 'push', 'info'],
     'listed' => true,
     'dates' => ['start' => '2026-09-16', 'end' => '2026-09-20'],

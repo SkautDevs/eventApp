@@ -1240,4 +1240,45 @@ final class PairingTest extends AppTestCase
         self::assertStringNotContainsString('profile-role', $html);
         self::assertStringNotContainsString('profile-filter', $html);
     }
+
+    // --- the reader's KissJ registration, on Profil ---
+
+    /** A paired reader on an event with `kissjUrl`: a plain link under the role lines, to a new tab. */
+    public function testThePairedProfilLinksTheReadersKissjRegistration(): void
+    {
+        $app = $this->korbo();
+        $this->loginAs($app, 1, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertStringContainsString('<a class="btn profile-kissj" href="https://kissj.net/v2/event/korbo26" target="_blank" rel="noopener">Moje registrace v KissJ ↗</a>', $html);
+        // inside the paired box, after its lines
+        self::assertGreaterThan(strpos($html, 'class="profile-who"'), strpos($html, 'Moje registrace v KissJ'));
+        self::assertLessThan(strpos($html, 'data-install-card') ?: PHP_INT_MAX, strpos($html, 'Moje registrace v KissJ'));
+    }
+
+    /** Review Focus: only `identity` shows the button, not the logged-out nor the pending Profil. */
+    public function testOnlyAPairedReaderGetsTheKissjButton(): void
+    {
+        $app = $this->korbo();
+        self::assertStringNotContainsString('Moje registrace v KissJ', $this->html($app, '/profil'));
+
+        $this->request($app, 'POST', '/profil/propojit');
+        $html = $this->html($app, '/profil');
+        self::assertStringContainsString('data-pairing-poll', $html);
+        self::assertStringNotContainsString('Moje registrace v KissJ', $html);
+    }
+
+    /** Review Focus: an event without `kissjUrl` boots and its paired Profil has no button. */
+    public function testAnEventWithoutKissjUrlHasNoKissjButton(): void
+    {
+        $app = $this->createApp('roles', fixtureEvent: true);
+        $this->loginAs($app, 3, 'Jana Nováková');
+
+        $html = $this->html($app, '/profil');
+
+        self::assertStringContainsString('Jana Nováková</h2>', $html);
+        self::assertStringNotContainsString('Moje registrace v KissJ', $html);
+        self::assertStringNotContainsString('profile-kissj', $html);
+    }
 }
