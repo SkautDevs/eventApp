@@ -827,13 +827,15 @@ function onPopstate() {
 /**
  * Files the first screen as it was served, writes its history entry and wires the
  * worker's messages, the links and Back. Returns false, having done nothing, on a page
- * it cannot drive: no <main> or no screen in it, or no fetch, pushState or Map; every
- * tap there stays the plain navigation it always was.
+ * it does not drive: no <main> or no screen in it, a page that is no screen of the app
+ * (data-standalone: the login address, whose token must reach no history entry or fetch of
+ * ours), or no fetch, pushState or Map; every tap there stays the plain navigation it
+ * always was.
  */
 export function startLoader() {
 	const found = document.querySelector('main');
 	const first = found && found.querySelector('[data-screen]');
-	if (!found || !first || !window.fetch || !window.history.pushState || !window.Map) {
+	if (!found || !first || first.hasAttribute('data-standalone') || !window.fetch || !window.history.pushState || !window.Map) {
 		return false;
 	}
 	main = found;

@@ -85,6 +85,11 @@ abstract class DelegatingProvider implements ProgramProviderInterface
         return $this->inner->pollPairing($deviceCode);
     }
 
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        return $this->inner->exchangeLogin($loginToken);
+    }
+
     public function register(string $sessionToken, int $programmeId): void
     {
         $this->inner->register($sessionToken, $programmeId);

@@ -112,8 +112,9 @@ final class ServiceWorkerTest extends AppTestCase
         $sw = $this->source();
 
         self::assertStringContainsString('if (url.origin !== self.location.origin) {', $sw);
-        // the pairing poll too: it must reach the server every 5 s and is not a write
-        self::assertStringContainsString("url.pathname.startsWith(BASE + 'admin/') || url.pathname.startsWith(BASE + 'push/') || url.pathname === BASE + 'precache.json' || url.pathname === BASE + 'profil/propojit/stav'", $sw);
+        // the pairing poll too: it must reach the server every 5 s and is not a write; and the
+        // login address, whose query is a secret no cache may keep
+        self::assertStringContainsString("url.pathname.startsWith(BASE + 'admin/') || url.pathname.startsWith(BASE + 'push/') || url.pathname === BASE + 'precache.json' || url.pathname === BASE + 'profil/propojit/stav' || url.pathname === BASE + 'prihlaseni'", $sw);
         // an event file revalidates past a year of immutable HTTP caching
         self::assertStringContainsString("fetch(request, {cache: 'no-cache'})", $sw);
     }

@@ -1318,6 +1318,77 @@ final class KissjProgramProviderTest extends TestCase
         }
     }
 
+    /** An invented login token. */
+    private const string LOGIN_TOKEN = 'ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12';
+
+    public function testExchangeLoginPostsTheToken(): void
+    {
+        $approved = $this->answering(self::json([
+            'status' => 'approved',
+            'sessionToken' => self::TOKEN,
+            'expiresAt' => '2027-11-20T08:00:00+01:00',
+        ]))->exchangeLogin(self::LOGIN_TOKEN);
+
+        $request = $this->lastRequest();
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('/v3/device/login/exchange', $request->getUri()->getPath());
+        self::assertSame('', $request->getUri()->getQuery());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertFalse($request->hasHeader(self::SESSION_HEADER));
+        self::assertTrue((string) $request->getBody() === '{"loginToken":"' . self::LOGIN_TOKEN . '"}');
+        self::assertSame(PairingStatus::Approved, $approved->status);
+        self::assertSame(self::TOKEN, $approved->sessionToken);
+        self::assertSame('2027-11-20T08:00:00+01:00', $approved->sessionExpiresAt?->format(\DATE_ATOM));
+
+        $expired = $this->answering(self::json(['status' => 'expired']))->exchangeLogin(self::LOGIN_TOKEN);
+        self::assertSame(PairingStatus::Expired, $expired->status);
+        self::assertNull($expired->sessionToken);
+    }
+
+    public function testAMalformedExchangeAnswerIsADataErrorWithoutTheToken(): void
+    {
+        $bodies = [
+            'no status' => [],
+            'an unknown status' => ['status' => self::LOGIN_TOKEN],
+            'a status of the pairing alone' => ['status' => 'pending'],
+            'approved without a token' => ['status' => 'approved', 'expiresAt' => '2027-11-20T08:00:00+01:00'],
+            'approved without an expiry' => ['status' => 'approved', 'sessionToken' => self::TOKEN],
+            'approved with a broken expiry' => ['status' => 'approved', 'sessionToken' => self::TOKEN, 'expiresAt' => 'never'],
+        ];
+
+        foreach ($bodies as $label => $body) {
+            try {
+                $this->answering(self::json($body))->exchangeLogin(self::LOGIN_TOKEN);
+                self::fail(sprintf('no provider error for %s', $label));
+            } catch (ProgramDataException $e) {
+                self::assertFalse(str_contains($e->getMessage(), self::LOGIN_TOKEN), $label);
+                self::assertFalse(str_contains($e->getMessage(), self::TOKEN), $label);
+            }
+        }
+    }
+
+    /** A refused token, and a kissj that never answers: once asked, and nothing of the token in what is thrown. */
+    public function testA400OnTheExchangeIsNotAnOutageOfTheWholeSource(): void
+    {
+        $answers = [
+            'kissj answered HTTP 400 on the login exchange endpoint' => new Response(400, ['Content-Type' => 'text/plain'], 'Invalid loginToken'),
+            'kissj could not be reached on the login exchange endpoint (ConnectException)' => new ConnectException('timed out', new Request('POST', 'v3/device/login/exchange')),
+        ];
+        foreach ($answers as $message => $answer) {
+            // a second answer is there for a retry to find
+            $provider = $this->provider(new MockHandler([$answer, self::json(['status' => 'expired'])]));
+            try {
+                $provider->exchangeLogin(self::LOGIN_TOKEN);
+                self::fail('no provider error');
+            } catch (KissjTransferException $e) {
+                self::assertSame($message, $e->getMessage());
+                self::assertNull($e->getPrevious());
+                self::assertFalse(str_contains((string) $e, substr(self::LOGIN_TOKEN, 0, 12)));
+            }
+            self::assertCount(1, $this->history, 'the token works once: no retry');
+        }
+    }
+
     /** eventApp's register is kissj's enrol, its unregister kissj's withdraw. */
     public function testRegisterAndUnregisterPostNoBodyUnderBothHeaders(): void
     {

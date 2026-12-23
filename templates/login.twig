@@ -1,0 +1,20 @@
+{# The page of a login address from KissJ (LoginLinkAction). Always the whole document, as
+   error.twig, and no screen of the loader's: the address carries a one-time token. #}
+{% extends "_layout.twig" %}
+
+{% set pageTitle = 'Přihlášení' %}
+{% set standalone = true %}
+
+{% block content %}
+	<div class="login-box">
+		<p>Tímhle odkazem z KissJ se přihlásíš do aplikace.</p>
+		{% if paired %}
+			<p class="notice">Na tomhle zařízení už jsi přihlášen. Pokračováním se přihlásíš podle odkazu.</p>
+		{% endif %}
+		{# data-write lands in place of this page's history entry; data-write-once: never sent twice #}
+		<form method="post" action="{{ url_for('login-confirm') }}" class="stacked-form" data-write data-write-once="{{ url_for('profile') }}">
+			<input type="hidden" name="kod" value="{{ kod }}">
+			<button type="submit" class="btn btn-primary">Přihlásit se</button>
+		</form>
+	</div>
+{% endblock %}

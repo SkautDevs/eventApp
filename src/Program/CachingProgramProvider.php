@@ -60,9 +60,9 @@ use Psr\Clock\ClockInterface;
  * Where the cache directory (`var/cache/`) cannot be written all three quietly do nothing,
  * and the provider behaves as it did without them.
  *
- * The pairing calls, the revoke, a programme's participants, the roles, the subcamp groups,
- * the unfinished deals and the enrolments are never cached (the last four are not asked for
- * while kissj is known to be down, see getRoles()). A
+ * The pairing calls, the login exchange, the revoke, a programme's participants, the roles, the subcamp groups,
+ * the unfinished deals and the enrolments are never cached (the last four and
+ * the exchange are not asked for while kissj is known to be down, see getRoles()). A
  * register, unregister or swap that succeeds deletes the session's entry, the `occupancy`
  * entry and this request's memos of them, so the very next read — the redirect after the
  * write — asks kissj again. The session entry's delete first rewrites the entry's write marker (`written-<key>`, a random value,
@@ -338,8 +338,7 @@ final class CachingProgramProvider implements ProgramProviderInterface
      */
     private function uncachedRead(string $what, \Closure $call): mixed
     {
-        $failedHere = $this->failure !== null && $this->failure['generation'] === $this->freshness->generation();
-        if ($failedHere || $this->breakerOpen($this->clock->now())) {
+        if ($this->knownDown()) {
             throw new ProgramUnavailableException(sprintf('kissj is marked down: the %s were not asked for', $what));
         }
 
@@ -388,6 +387,27 @@ final class CachingProgramProvider implements ProgramProviderInterface
     public function pollPairing(string $deviceCode): PairingPoll
     {
         return $this->inner->pollPairing($deviceCode);
+    }
+
+    /**
+     * Never cached, and never sent while kissj is known to be down (knownDown()): the token
+     * works once, so it is kept for a later tap rather than spent on a call that may time
+     * out. Its own failure marks nothing, as a pairing's does not.
+     */
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        if ($this->knownDown()) {
+            throw new ProgramUnavailableException('kissj is marked down: the login exchange was not sent');
+        }
+
+        return $this->inner->exchangeLogin($loginToken);
+    }
+
+    /** Whether this request already failed to reach kissj, or the breaker is open. */
+    private function knownDown(): bool
+    {
+        return ($this->failure !== null && $this->failure['generation'] === $this->freshness->generation())
+            || $this->breakerOpen($this->clock->now());
     }
 
     public function register(string $sessionToken, int $programmeId): void

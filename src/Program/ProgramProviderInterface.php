@@ -118,6 +118,16 @@ interface ProgramProviderInterface
     public function pollPairing(string $deviceCode): PairingPoll;
 
     /**
+     * Trades the one-time token of a login address (contract 6.2) for a device session:
+     * `approved` with its token, or `expired`. The token works once, so no caller and no
+     * implementation asks twice, and it is a secret: in no log line or exception.
+     *
+     * @param string $loginToken 64 lowercase hex
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll;
+
+    /**
      * @throws RegistrationRefusedException with the contract's code when the source says no
      * @throws SessionExpiredException when the session is unknown, expired or revoked
      * @throws ProgramUnavailableException|ProgramDataException when the provider fails

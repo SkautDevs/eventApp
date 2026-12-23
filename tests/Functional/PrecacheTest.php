@@ -42,6 +42,14 @@ final class PrecacheTest extends AppTestCase
         );
     }
 
+    /** The login address is a secret and its page is nobody's to keep. */
+    public function testTheLoginAddressIsNotInTheList(): void
+    {
+        foreach (['obrok19', 'korbo26', 'obrok27'] as $slug) {
+            self::assertStringNotContainsString('/prihlaseni', json_encode($this->listFor($slug), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        }
+    }
+
     /** A screen's other addresses lead to its stored copy; they are not documents of their own. */
     public function testTheListMapsEveryAliasToItsScreen(): void
     {

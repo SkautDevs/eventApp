@@ -18,7 +18,9 @@ use Psr\Clock\ClockInterface;
  * session, which a logged-out Profil shows for ten minutes as a `.notice`: `expired`
  * `Kód vypršel, začni znovu.`, `gone` `Propojení s KissJ už neplatí, přihlas se znovu.`,
  * `busy` (the throttle) `Teď se propojuje moc lidí najednou, zkus to za chvíli.`,
- * `unavailable` `Propojení se teď nedaří, zkus to prosím později.`.
+ * `unavailable` `Propojení se teď nedaří, zkus to prosím později.`. A login address from
+ * KissJ that did not log in leaves `linkExpired`, `linkUnavailable` or `busy`, which a paired
+ * Profil and one with a pairing pending show as well (linkFailed()).
  *
  * While a pairing is pending, a no-JS check (`POST /profil/kontrola`) that found it still
  * waiting leaves `pairingChecked` (a Unix timestamp), and for a minute Profil's status
@@ -40,8 +42,8 @@ use Psr\Clock\ClockInterface;
 final class PairingState
 {
     /**
-     * The line a logged-out Profil shows after a pairing ended without a login, or a start
-     * or a session went wrong, by the code in the session's pairingOutcome.
+     * The line Profil shows after a pairing or a login address ended without a login, or a
+     * start or a session went wrong, by the code in the session's pairingOutcome.
      *
      * @var array<string, string>
      */
@@ -50,6 +52,8 @@ final class PairingState
         'gone' => 'Propojení s KissJ už neplatí, přihlas se znovu.',
         'busy' => 'Teď se propojuje moc lidí najednou, zkus to za chvíli.',
         'unavailable' => 'Propojení se teď nedaří, zkus to prosím později.',
+        'linkExpired' => 'Přihlašovací odkaz už neplatí. Otevři si v KissJ nový, nebo se přihlas kódem.',
+        'linkUnavailable' => 'Přihlášení se teď nedaří, zkus to prosím později.',
     ];
 
     /**
@@ -149,6 +153,16 @@ final class PairingState
             unset($bag[self::PAIRING_KEY], $bag[self::CHECK_KEY], $bag[self::RETURN_KEY]);
             $bag[self::OUTCOME_KEY] = ['code' => $code, 'at' => $now];
         });
+    }
+
+    /**
+     * A login address did not log in: leaves the outcome `$code` (a key of LINES) and nothing
+     * else changed. Neither a login nor a pending pairing ends with it, since anyone's page
+     * can make a browser open such an address.
+     */
+    public function linkFailed(string $code): void
+    {
+        $this->session->set(self::OUTCOME_KEY, ['code' => $code, 'at' => $this->clock->now()->getTimestamp()]);
     }
 
     /**

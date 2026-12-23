@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Module\Profile;
 
+use App\Module\Admin\AdminHeadersMiddleware;
 use App\Module\MenuItem;
 use App\Module\ModuleInterface;
 use Slim\App;
 
 /**
  * Profil and the login, part of every event: the screen (`GET /profil`, the last tab), and
- * kissj's device pairing — the start, the poll, the no-JS check and the logout.
+ * kissj's device pairing — the start, the poll, the no-JS check and the logout — and the
+ * login by an address from KissJ, its page and the tap on it.
  */
 final class ProfileModule implements ModuleInterface
 {
@@ -38,6 +40,9 @@ final class ProfileModule implements ModuleInterface
     public function registerRoutes(App $app): void
     {
         $app->get('/profil', ShowAction::class)->setName('profile');
+        // the address carries a one-time secret: no cache and no Referer has it
+        $app->get('/prihlaseni', LoginLinkAction::class)->setName('login-link')->add(AdminHeadersMiddleware::class);
+        $app->post('/prihlaseni', LoginConfirmAction::class)->setName('login-confirm')->add(AdminHeadersMiddleware::class);
         $app->post('/profil/propojit', StartPairingAction::class)->setName('pairing-start');
         $app->get('/profil/propojit/stav', PollPairingAction::class)->setName('pairing-poll');
         $app->post('/profil/kontrola', CheckPairingAction::class)->setName('pairing-check');

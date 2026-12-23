@@ -195,6 +195,203 @@ final class PairingFlowTest extends BrowserTestCase
         self::assertNull(self::script('return document.querySelector("[data-pairing-poll]");'), 'Back showed a Profil with a code');
     }
 
+    /** An invented login token; the local source takes it for the fixture participant. */
+    private const string LOGIN_ADDRESS = '/obrok27/prihlaseni?kod=ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12';
+
+    private const string CONFIRM = 'form[action="/obrok27/prihlaseni"] button[type="submit"]';
+
+    /** Logged out in obrok27, its worker installed and its Profil stored logged out. */
+    private static function loggedOutObrok27(): string
+    {
+        self::resetStubState('obrok27');
+        self::visit('/obrok27/');
+        self::$browser->manage()->deleteAllCookies();
+        self::visit('/obrok27/');
+
+        return self::waitForPrecache('obrok27');
+    }
+
+    /** Whether any cache of the browser has the login address, its page or its token. */
+    private static function loginAddressIsCached(): bool
+    {
+        return (bool) self::asyncScript(<<<'JS'
+            const done = arguments[arguments.length - 1];
+            caches.keys()
+                .then(keys => Promise.all(keys.map(key => caches.open(key).then(cache => cache.keys().then(requests => Promise.all(requests.map(request =>
+                    cache.match(request).then(response => response.clone().text()).then(text => request.url.includes('prihlaseni') || text.includes('name="kod"') || text.includes('ab12ab12'))
+                )))))))
+                .then(found => done(found.flat().includes(true)), error => done('error: ' + error));
+            JS);
+    }
+
+    /**
+     * An address from KissJ, with the worker in control: the page is no screen, one tap logs
+     * in and lands on Výběr in place of its history entry, and the stored Profil of the
+     * logged-out reader is gone. Back never meets the address again.
+     */
+    public function testALoginAddressLogsInAndTheStoredProfilFollows(): void
+    {
+        self::loggedOutObrok27();
+
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete" && document.querySelector(arguments[0]) !== null;', [self::CONFIRM]);
+        self::assertTrue(self::script('return navigator.serviceWorker.controller !== null;'), 'the worker controls the page');
+        self::assertTrue(self::script('return history.state === null;'), 'the loader wrote no entry for it');
+        self::assertFalse(self::loginAddressIsCached(), 'the page was stored');
+        $n = self::script('return history.length;');
+
+        self::tap(self::CONFIRM);
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/programy/vyber";', [], 20);
+        self::assertTrue(self::script('const t = document.querySelector("[data-toast]"); return t !== null && t.textContent.includes("Jsi přihlášen");'), 'the login toast is on the landing');
+
+        self::assertSame('1', self::script('return document.querySelector("meta[name=push-identity]").content;'));
+        self::tap('.tabbar a[href="/obrok27/profil"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok27/profil"]\'); return s !== null && !s.hidden && s.querySelector(".profile-who") !== null;');
+        self::assertFalse(self::loginAddressIsCached(), 'the address was stored');
+
+        // the landing took the address's entry, with Domů put under it by the loader (+1), and Profil's own (+1)
+        self::assertSame($n + 2, self::script('return history.length;'));
+        self::script('history.back();');
+        self::waitFor('return location.pathname === "/obrok27/programy/vyber";');
+        self::script('history.back();');
+        self::waitFor('return location.pathname === "/obrok27/" && document.readyState === "complete";');
+        self::script('history.back();');
+        self::waitFor('return location.pathname === "/obrok27/" && document.readyState === "complete";');
+    }
+
+    /** Two taps are one exchange: the button is disabled with the first, whose answer is held back here. */
+    public function testADoubleTapSendsOneConfirm(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete";');
+        self::script(<<<'JS'
+            window.__posts = 0;
+            window.fetch = () => {
+                window.__posts += 1;
+                return new Promise(() => {});
+            };
+            JS);
+
+        self::script('const b = document.querySelector(arguments[0]); b.click(); b.click();', [self::CONFIRM]);
+
+        self::assertSame([1, true], self::script('return [window.__posts, document.querySelector(arguments[0]).disabled];', [self::CONFIRM]));
+    }
+
+    /** An answer the script cannot read is not a reason to send the token again: Profil shows how it stands. */
+    public function testAnUnreadableAnswerDoesNotSendTheTokenAgain(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete";');
+        self::script('window.fetch = () => Promise.resolve(new Response("Bad gateway", {status: 502}));');
+
+        self::tap(self::CONFIRM);
+
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/profil";');
+        self::assertSame('', self::script('return document.querySelector("meta[name=push-identity]").content;'), 'the form was sent again and logged in');
+    }
+
+    /** Out by a tab is a full load, and so is Back to the page, whose token is still unused. */
+    public function testTheLoginPageIsLeftAndReachedByFullLoads(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete";');
+        self::script('window.__same = 1;');
+
+        self::tap('.tabbar a[href="/obrok27/informace"]');
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/informace";');
+        self::assertNull(self::script('return window.__same === undefined ? null : 1;'), 'the tab swapped the screen in place');
+        self::assertNull(self::script('return document.querySelector(\'[data-screen="/obrok27/prihlaseni"]\');'));
+        self::assertFalse(self::script('return document.referrer.includes("kod=");'));
+
+        // without a Referer the tab's page counts as opened from outside: Domů is under it
+        self::script('history.back();');
+        self::waitFor('return location.pathname === "/obrok27/";');
+        self::script('history.back();');
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/prihlaseni" && document.querySelector(arguments[0]) !== null;', [self::CONFIRM]);
+        self::assertFalse(self::loginAddressIsCached());
+    }
+
+    /** No signal: the address opens as the browser's own error, never as a stored page. */
+    public function testTheLoginAddressIsNeverAnsweredFromTheCache(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete";');
+        self::stopServer();
+        try {
+            try {
+                self::visit(self::LOGIN_ADDRESS);
+            } catch (\Facebook\WebDriver\Exception\WebDriverException) {
+                // Chrome reports its own error page
+            }
+            $page = self::$browser->getPageSource();
+            self::assertFalse(str_contains($page, 'name="kod"'), 'a stored copy of the page');
+            self::assertFalse(str_contains($page, 'class="offline"'), 'the offline page');
+        } finally {
+            self::startServer();
+        }
+    }
+
+    /** A tap with no signal goes to Domů with the offline toast, as the page sends no Referer to go back to. */
+    public function testATapOnTheLoginPageWithoutSignalSaysSo(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete";');
+        self::stopServer();
+        try {
+            self::tap(self::CONFIRM);
+            self::waitFor('const t = document.querySelector("[data-toast]"); return t !== null && t.textContent.includes("Akci není možné provést, protože jsi offline.");');
+            self::assertSame('/obrok27/', self::script('return location.pathname + location.search + location.hash;'));
+        } finally {
+            self::startServer();
+        }
+    }
+
+    /** On a small phone, in both modes, logged out and over a login: nothing overflows, the button is whole above the tab bar. */
+    public function testTheLoginPageFitsASmallPhone(): void
+    {
+        self::loggedOutObrok27();
+        try {
+            foreach (['', '1'] as $identity) {
+                if ($identity !== '') {
+                    self::tap(self::CONFIRM);
+                    self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/programy/vyber";', [], 20);
+                }
+                foreach ([[320, 'light'], [320, 'dark'], [390, 'light'], [390, 'dark']] as [$width, $mode]) {
+                    self::overrideViewport($width, 700);
+                    self::script('localStorage.setItem("obrokColorMode", arguments[0]);', [$mode]);
+                    self::visit(self::LOGIN_ADDRESS);
+                    self::waitFor('return document.readyState === "complete";');
+                    $at = $width . ' ' . $mode . ' ' . $identity;
+                    $seen = self::script(<<<'JS'
+                        const button = document.querySelector(arguments[0]);
+                        const box = button.getBoundingClientRect();
+                        const notice = document.querySelector('.login-box .notice');
+                        return {
+                            identity: document.querySelector('meta[name=push-identity]').content,
+                            mode: document.documentElement.dataset.mode,
+                            overflow: document.documentElement.scrollWidth - window.innerWidth,
+                            height: box.height,
+                            whole: box.left >= 0 && box.right <= window.innerWidth && box.bottom <= document.querySelector('.tabbar').getBoundingClientRect().top,
+                            notice: notice !== null && notice.getClientRects().length > 0,
+                        };
+                        JS, [self::CONFIRM]);
+                    self::assertSame([$identity, $mode, $identity !== ''], [$seen['identity'], $seen['mode'], $seen['notice']], $at);
+                    self::assertLessThanOrEqual(0, $seen['overflow'], $at);
+                    self::assertGreaterThanOrEqual(44, $seen['height'], $at);
+                    self::assertTrue($seen['whole'], $at);
+                }
+            }
+        } finally {
+            self::script('localStorage.removeItem("obrokColorMode");');
+            self::overrideViewport(self::VIEWPORT_WIDTH, self::VIEWPORT_HEIGHT);
+        }
+    }
+
     /** The logout asks first: the first tap turns the button into the question, the second logs out. */
     public function testTheLogoutTakesASecondTap(): void
     {

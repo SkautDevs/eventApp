@@ -21,15 +21,17 @@ final class WriteResponse
     /** The request header shell/write.js sends with a write. */
     public const string HEADER = 'X-Write';
 
-    /** @param ?bool $ok whether the provider took the write; null leaves `ok` out of the script's answer */
+    /** @param ?bool $ok whether the provider took the write; null leaves `ok` out of the script's answer
+     *  @param int $status the plain form's redirect */
     public static function redirect(
         ServerRequestInterface $request,
         ResponseInterface $response,
         string $location,
         ?bool $ok = null,
+        int $status = 302,
     ): ResponseInterface {
         if ($request->getHeaderLine(self::HEADER) !== '1') {
-            return $response->withHeader('Location', $location)->withStatus(302);
+            return $response->withHeader('Location', $location)->withStatus($status);
         }
         $body = $ok === null ? ['next' => $location] : ['next' => $location, 'ok' => $ok];
         $response->getBody()->write((string) json_encode($body, JSON_UNESCAPED_SLASHES));

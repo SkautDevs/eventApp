@@ -700,6 +700,11 @@ final class AdminNotifyTest extends AppTestCase
                 return $this->stub->pollPairing($deviceCode);
             }
 
+            public function exchangeLogin(#[\SensitiveParameter] string $loginToken): \App\Program\PairingPoll
+            {
+                return $this->stub->exchangeLogin($loginToken);
+            }
+
             public function register(string $sessionToken, int $programmeId): void
             {
                 $this->stub->register($sessionToken, $programmeId);
@@ -1157,6 +1162,11 @@ final class AdminNotifyTest extends AppTestCase
             }
 
             public function pollPairing(string $deviceCode): \App\Program\PairingPoll
+            {
+                throw new \LogicException('not used by this test');
+            }
+
+            public function exchangeLogin(#[\SensitiveParameter] string $loginToken): \App\Program\PairingPoll
             {
                 throw new \LogicException('not used by this test');
             }

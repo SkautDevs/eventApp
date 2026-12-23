@@ -126,6 +126,24 @@ final class SessionRotationTest extends TestCase
         self::assertStringContainsString('Nejsi přihlášen', (string) $this->get('/korbo26/profil', $after)->getBody());
     }
 
+    /** A login by an address from KissJ over an earlier login: the old ID is left logged out too. */
+    public function testARequestWithTheIdBeforeALoginLinkStaysLoggedOutAndSetsNoCookie(): void
+    {
+        $paired = $this->cookieOf($this->login($this->anonymousSession()));
+        $confirm = $this->http->post('/korbo26/prihlaseni', [
+            'headers' => ['Cookie' => 'eventapp=' . $paired],
+            'form_params' => ['kod' => str_repeat('ab12', 16)],
+        ]);
+        self::assertSame(303, $confirm->getStatusCode());
+        $after = $this->cookieOf($confirm);
+        self::assertNotSame($paired, $after, 'the login rotates the session ID');
+
+        $late = $this->get('/korbo26/profil', $paired);
+        self::assertSame([], $late->getHeader('Set-Cookie'), 'a late request must not replace the new login\'s cookie');
+        self::assertStringNotContainsString(self::PAIRED, (string) $late->getBody(), 'the old ID still held the earlier identity');
+        self::assertStringContainsString(self::PAIRED, (string) $this->get('/korbo26/profil', $after)->getBody());
+    }
+
     public function testACookielessReadStartsNoSession(): void
     {
         foreach (['/korbo26/', '/korbo26/programy', '/korbo26/profil', '/korbo26/informace'] as $path) {

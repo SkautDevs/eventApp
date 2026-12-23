@@ -15,7 +15,9 @@
  * Without JavaScript, or without fetch, the form posts as it always did. The button is
  * disabled and marked busy while the write is on its way, so a double tap sends it once. Any
  * other answer (a 403 refusal page, a 5xx) is sent again as the plain form, so the reader sees the
- * server's own page; a fetch that rejects (no worker and no network) changed nothing, so
+ * server's own page, except for a form with data-write-once (the login by an address from
+ * KissJ, whose token works once): that one is never sent again, and the page lands on the
+ * address the attribute names. A fetch that rejects (no worker and no network) changed nothing, so
  * the button comes back with the offline toast.
  *
  * Event order: shell/confirm.js stops a data-confirm button's first tap at click, so only
@@ -214,8 +216,13 @@ document.addEventListener('submit', event => {
 			body => {
 				const next = nextOf(body, location.origin, location.href);
 				if (next === null) {
-					// a refusal page, a server error: the plain form shows the server's own answer
-					form.submit();
+					const once = form.getAttribute('data-write-once');
+					if (once === null) {
+						// a refusal page, a server error: the plain form shows the server's own answer
+						form.submit();
+					} else {
+						follow(new URL(once, document.baseURI).href);
+					}
 
 					return;
 				}

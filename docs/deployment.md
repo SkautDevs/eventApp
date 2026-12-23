@@ -215,6 +215,9 @@ On the FTP host the access log is not ours to configure, and it **will contain t
 of every opened admin link**. **Rotate `ADMIN_TOKEN_<SLUG>` after the event**, and
 whenever a link leaked: change it in `.env`, and send the organisers the new link.
 
+The login address from KissJ, `/<slug>/prihlaseni?kod=<token>`, is in that log too. Its
+token lives a few minutes and works once, so a used or old line is worth nothing.
+
 ### HTTP to HTTPS redirect
 
 The redirect is deliberately not in the repository. Once the certificate works, add
@@ -463,7 +466,8 @@ What the stack does, and why:
   error log still carries the full request on an upstream error (a 502 or 504 on an
   admin request), so **rotate `ADMIN_TOKEN_<SLUG>` after the event** here too. A reverse
   proxy in front of the stack writes its own access log: make it drop the query string
-  of admin requests as well.
+  of admin requests as well. The login address (`/<slug>/prihlaseni?kod=…`) is treated the
+  same way, in nginx here and in a proxy of yours; its token works once, for a few minutes.
 - **Environment reaches PHP.** php-fpm clears the environment of its workers by
   default and PHP's `variables_order` would leave `$_ENV` empty. `docker/php-fpm.conf`
   sets `clear_env = no` and `docker/php.ini` sets `variables_order = "EGPCS"`. Without

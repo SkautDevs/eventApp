@@ -276,6 +276,11 @@ final class ProgramsTest extends AppTestCase
                 throw new \LogicException('not used by this test');
             }
 
+            public function exchangeLogin(#[\SensitiveParameter] string $loginToken): \App\Program\PairingPoll
+            {
+                throw new \LogicException('not used by this test');
+            }
+
             public function register(string $sessionToken, int $programmeId): void
             {
                 throw new \LogicException('not used by this test');
@@ -789,6 +794,11 @@ final class ProgramsTest extends AppTestCase
             public function pollPairing(string $deviceCode): \App\Program\PairingPoll
             {
                 return $this->inner->pollPairing($deviceCode);
+            }
+
+            public function exchangeLogin(#[\SensitiveParameter] string $loginToken): \App\Program\PairingPoll
+            {
+                return $this->inner->exchangeLogin($loginToken);
             }
 
             public function register(string $sessionToken, int $programmeId): void

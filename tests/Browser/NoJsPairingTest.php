@@ -75,6 +75,29 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertSame('Jsi přihlášen', self::text('[data-toast] strong'));
     }
 
+    /** An address from KissJ: one tap on the page it opens, and the token is used up. */
+    public function testTheLoginAddressWorksWithoutScript(): void
+    {
+        self::resetStubState('obrok27');
+        self::visit('/obrok27/prihlaseni?kod=' . str_repeat('ab12', 16));
+        self::assertTrue(self::displayed('form[action="/obrok27/prihlaseni"] button'));
+        self::assertSame('Přihlásit se', self::text('form[action="/obrok27/prihlaseni"] button'));
+
+        self::follow('form[action="/obrok27/prihlaseni"] button[type="submit"]');
+
+        self::assertSame('/obrok27/programy/vyber', self::path(), 'before the start Program opens on Výběr');
+        self::assertSame('Jsi přihlášen', self::text('[data-toast] strong'));
+        self::assertSame('1', self::attribute('meta[name="push-identity"]', 'content'));
+
+        // a used address, over the login it made: that one stays, and Profil says why nothing changed
+        self::visit('/obrok27/prihlaseni?kod=' . str_repeat('0', 64));
+        self::assertSame('Na tomhle zařízení už jsi přihlášen. Pokračováním se přihlásíš podle odkazu.', self::text('.login-box .notice'));
+        self::follow('form[action="/obrok27/prihlaseni"] button[type="submit"]');
+        self::assertSame('/obrok27/profil', self::path());
+        self::assertTrue(self::displayed('.profile-who'));
+        self::assertSame('Přihlašovací odkaz už neplatí. Otevři si v KissJ nový, nebo se přihlas kódem.', self::text('.login-box .notice'));
+    }
+
     public function testLogoutSubmitsOnTheFirstTap(): void
     {
         self::pairWithoutScript(self::SLUG);

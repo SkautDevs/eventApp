@@ -385,8 +385,10 @@ self.addEventListener('fetch', event => {
 
 	if (inScope) {
 		// the pairing poll goes to the network untouched and is never stored: it has to reach
-		// the server every 5 s, and it is a GET, so it purges nothing either
-		if (url.pathname.startsWith(BASE + 'admin/') || url.pathname.startsWith(BASE + 'push/') || url.pathname === BASE + 'precache.json' || url.pathname === BASE + 'profil/propojit/stav') {
+		// the server every 5 s, and it is a GET, so it purges nothing either. So does the login
+		// address, /prihlaseni?kod=…: its query is a secret that no cache may keep, and without
+		// a signal the browser says so itself
+		if (url.pathname.startsWith(BASE + 'admin/') || url.pathname.startsWith(BASE + 'push/') || url.pathname === BASE + 'precache.json' || url.pathname === BASE + 'profil/propojit/stav' || url.pathname === BASE + 'prihlaseni') {
 			return;
 		}
 		if (request.mode === 'navigate') {

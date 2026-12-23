@@ -16,7 +16,9 @@ use Slim\Middleware\ErrorMiddleware;
  * to needs to know where the organiser came from. An exception would pass this middleware
  * by and reach the app's error middleware without these headers (the sender throwing is
  * an expected path, since the message is logged first), so it is rendered here through the
- * container's ErrorMiddleware, the same handler, and so reported once.
+ * container's ErrorMiddleware, the same handler, and so reported once. The login address
+ * from KissJ (Profile\LoginLinkAction, LoginConfirmAction) uses it too: its query is a
+ * one-time secret.
  */
 final class AdminHeadersMiddleware implements MiddlewareInterface
 {

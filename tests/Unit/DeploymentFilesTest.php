@@ -20,6 +20,8 @@ final class DeploymentFilesTest extends TestCase
         self::assertStringContainsString('map $request_uri $loggable_uri {', $nginx);
         // any case, any position, and any %-escape: %61dmin and admin%2F reach the admin route too
         self::assertStringContainsString('"~*^(?<path>[^?]*(?:admin|%[0-9a-f]{2})[^?]*)\?" $path;', $nginx);
+        // the login address from KissJ carries its one-time token the same way
+        self::assertStringContainsString('"~*^(?<login>[^?]*prihlaseni[^?]*)\?" $login;', $nginx);
         self::assertStringContainsString('access_log /var/log/nginx/access.log eventapp;', $nginx);
         self::assertStringNotContainsString('$request ', $nginx, 'the log line must not carry $request, which holds the query');
     }

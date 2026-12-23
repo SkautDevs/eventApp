@@ -23,6 +23,8 @@ final class CountingProgramProvider implements ProgramProviderInterface
 
     public int $pairingPolls = 0;
 
+    public int $loginExchanges = 0;
+
     public int $revokes = 0;
 
     /** @var list<array{string, int}> register, unregister and swap calls, as [kind, programme id] */
@@ -108,6 +110,13 @@ final class CountingProgramProvider implements ProgramProviderInterface
         $this->pairingPolls++;
 
         return $this->inner->pollPairing($deviceCode);
+    }
+
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        $this->loginExchanges++;
+
+        return $this->inner->exchangeLogin($loginToken);
     }
 
     public function register(string $sessionToken, int $programmeId): void

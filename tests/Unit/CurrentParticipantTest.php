@@ -122,6 +122,11 @@ final class CurrentParticipantTest extends TestCase
                 throw new \LogicException('not asked');
             }
 
+            public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+            {
+                throw new \LogicException('not asked');
+            }
+
             public function register(string $sessionToken, int $programmeId): void
             {
                 throw new \LogicException('not asked');

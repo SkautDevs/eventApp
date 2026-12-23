@@ -14,9 +14,9 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Talks to kissj's programme and device API, as kissj's API contract 6.1 describes it: the
- * list (with its places and subcamp names), the device pairing, the participant behind a
- * device session (with their role, subcamp and registration), the event's roles and
+ * Talks to kissj's programme and device API, as kissj's API contract 6.2 describes it: the
+ * list (with its places and subcamp names), the device pairing, the login exchange, the
+ * participant behind a device session (role, subcamp and registration), the event's roles and
  * subcamps, its unfinished deals and enrolments, the programmes' occupancy, the write
  * endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
  * register() and unregister(), its `enrolment` window the RegistrationWindow, its
@@ -428,12 +428,40 @@ final class KissjProgramProvider implements ProgramProviderInterface
         if ($status === null) {
             throw new ProgramDataException(sprintf('kissj sent no known pairing status for %s', $where));
         }
-        if ($status !== PairingStatus::Approved) {
-            return new PairingPoll($status);
-        }
 
+        return $status === PairingStatus::Approved ? self::approval($data, $where) : new PairingPoll($status);
+    }
+
+    /** One request, never sent again: the client has no retry, and a used token reads as expired. */
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        $where = 'the login exchange endpoint';
+        $data = $this->request(
+            'POST',
+            'v3/device/login/exchange',
+            [],
+            ['loginToken' => $loginToken],
+            'kissj.login-exchange',
+            'POST v3/device/login/exchange',
+            $where,
+        );
+
+        return match ($data['status'] ?? null) {
+            PairingStatus::Approved->value => self::approval($data, $where),
+            PairingStatus::Expired->value => new PairingPoll(PairingStatus::Expired),
+            default => throw new ProgramDataException(sprintf('kissj sent no known login status for %s', $where)),
+        };
+    }
+
+    /**
+     * An approved pairing's or login's device session.
+     *
+     * @param array<mixed> $data
+     */
+    private static function approval(array $data, string $where): PairingPoll
+    {
         return new PairingPoll(
-            $status,
+            PairingStatus::Approved,
             self::requiredString($data, 'sessionToken', $where),
             self::instant($data['expiresAt'] ?? null, 'expiresAt', $where)
                 ?? throw new ProgramDataException(sprintf('kissj sent an approval without expiresAt for %s', $where)),
@@ -642,6 +670,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
         string $method,
         string $path,
         array $headers,
+        #[\SensitiveParameter]
         ?array $json,
         string $op,
         string $description,

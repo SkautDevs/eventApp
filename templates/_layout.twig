@@ -1,6 +1,9 @@
 {# pageTitle / activeTab are set by the extending template before this renders #}
 {% set pageTitle = pageTitle|default(event.name) %}
 {% set activeTab = activeTab|default('') %}
+{# a page that is no screen of the app (login.twig sets it): on data-standalone the loader
+   does not start, so every way in and out of the page is a full navigation #}
+{% set standalone = standalone|default(false) %}
 {# an event is dark-capable only if it hand-authored a full dark role set; one that
    did not gets none of the mode plumbing (and Profil shows no mode control) #}
 {% set hasDark = event.roles.dark is defined and event.roles.dark is not empty %}
@@ -113,8 +116,11 @@
    inside Google's iframe before the tab bar is reached. It targets <main> rather
    than a screen, because <main> is the one anchor that survives a screen swap. The href
    carries the current address (pageAddress, path and query) because <base href="/"> would
-   send a bare "#obsah" to the picker, and a view address (/programy/moje) stays itself. #}
+   send a bare "#obsah" to the picker, and a view address (/programy/moje) stays itself.
+   A standalone page has none: its address is not to be repeated in the history. #}
+{%~ if not standalone %}
 <a class="skip-link" href="{{ pageAddress }}#obsah">Přeskočit na obsah</a>
+{%~ endif %}
 <header class="appbar">
 	<a class="appbar-brand" href="{{ url_for('homepage') }}">
 		{# the logo is decorative and the title names the screen: without this the link to the homepage is announced as the current screen #}
@@ -148,7 +154,8 @@
 	   banner above the tab bar (www/js/shell/netstate.js) reads them off whichever screen is visible. #}
 	<section class="screen"
 		aria-label="{{ pageTitle }}"
-		data-screen="{{ screenPath }}"
+		data-screen="{{ screenPath }}"{% if standalone %} data-standalone{% endif %}
+
 		data-title="{{ pageTitle }}"
 		data-doc-title="{{ pageTitle == event.name ? event.name : pageTitle ~ ' · ' ~ event.name }}"
 		data-tab="{{ activeTab }}"

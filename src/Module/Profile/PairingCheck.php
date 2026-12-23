@@ -10,6 +10,7 @@ use App\Auth\PairingState;
 use App\EventConfig;
 use App\Module\Programs\DefaultView;
 use App\Program\Audience;
+use App\Program\PairingPoll;
 use App\Program\PairingStatus;
 use App\Program\Participant;
 use App\Program\ProgramDataException;
@@ -29,7 +30,8 @@ use Psr\Clock\ClockInterface;
  * with the `Jsi přihlášen` toast waiting for the next full document, and carries `next`,
  * where the reader lands (landing()); "expired" ends the pairing and leaves the line to
  * Profil. No pending pairing is "expired". A failure is "pending" too and the pairing
- * stays, so kissj's re-issued approval is collected later.
+ * stays, so kissj's re-issued approval is collected later. What an approval does, logIn(),
+ * is the login address's too (LoginConfirmAction).
  */
 final class PairingCheck
 {
@@ -132,6 +134,46 @@ final class PairingCheck
         return true;
     }
 
+    /**
+     * Logs the reader in with an approval, an approved poll's or a login address's
+     * (LoginConfirmAction): the participant is read, the landing chosen, a pending pairing
+     * dropped, the identity stored (in place of an earlier one) and the toast left. Returns
+     * the landing (landing()), or null when the participant cannot be read: that is
+     * collected, and nothing is stored or dropped.
+     */
+    public function logIn(PairingPoll $approval): ?string
+    {
+        $pairingState = $this->pairingState;
+        try {
+            $sessionToken = $approval->sessionToken
+                ?? throw new ProgramDataException('An approved pairing without a session token');
+            $participant = $this->provider->getParticipant($sessionToken);
+        } catch (\Throwable $e) {
+            Collector::collect($e);
+
+            return null;
+        }
+        // read before approved() drops the return target with the pairing
+        $returnTarget = $pairingState->returnTarget();
+        $hasPrograms = $this->event->isEnabled('programs');
+        $programmes = $hasPrograms ? $this->readProgrammes() : null;
+        $returnShown = $returnTarget === null
+            || !$hasPrograms
+            || $this->returnShown($pairingState->returnProgram(), $programmes, $participant);
+        $next = self::landing($returnTarget, $returnShown, $participant, $programmes, $hasPrograms, $this->opensOnChoice($programmes));
+        // the pairing goes before the ID rotates, so the old ID holds neither it
+        // nor the identity: a late poll under it cannot collect a re-issued
+        // approval, which would end the token just stored. An old outcome
+        // line goes with it: the reader is in now.
+        $pairingState->approved();
+        $this->auth->store(new Identity($participant->id, $participant->nickname, $sessionToken));
+        // after the rotation: only the new ID carries it to the landing loaded next
+        $this->toasts->loggedIn();
+        Tracer::tag('pairing_outcome', 'approved');
+
+        return $next;
+    }
+
     public function run(): PairingAnswer
     {
         $pairingState = $this->pairingState;
@@ -139,9 +181,8 @@ final class PairingCheck
         if ($pairing === null) {
             return new PairingAnswer(PairingStatus::Expired->value);
         }
-        $provider = $this->provider;
         try {
-            $poll = $provider->pollPairing($pairing->deviceCode);
+            $poll = $this->provider->pollPairing($pairing->deviceCode);
         } catch (ProgramUnavailableException|ProgramDataException $e) {
             Collector::collect($e);
 
@@ -150,37 +191,13 @@ final class PairingCheck
 
         switch ($poll->status) {
             case PairingStatus::Approved:
-                try {
-                    if ($poll->sessionToken === null) {
-                        throw new ProgramDataException('An approved pairing without a session token');
-                    }
-                    $participant = $provider->getParticipant($poll->sessionToken);
-                } catch (\Throwable $e) {
-                    // nothing is stored and the pairing stays: the next check collects
-                    // the approval kissj re-issues within a minute
-                    Collector::collect($e);
+                $next = $this->logIn($poll);
 
-                    return new PairingAnswer(PairingStatus::Pending->value);
-                }
-                // read before approved() drops the return target with the pairing
-                $returnTarget = $pairingState->returnTarget();
-                $hasPrograms = $this->event->isEnabled('programs');
-                $programmes = $hasPrograms ? $this->readProgrammes() : null;
-                $returnShown = $returnTarget === null
-                    || !$hasPrograms
-                    || $this->returnShown($pairingState->returnProgram(), $programmes, $participant);
-                $next = self::landing($returnTarget, $returnShown, $participant, $programmes, $hasPrograms, $this->opensOnChoice($programmes));
-                // the pairing goes before the ID rotates, so the old ID holds neither it
-                // nor the identity: a late poll under it cannot collect a re-issued
-                // approval, which would end the token just stored. An old outcome
-                // line goes with it: the reader is in now.
-                $pairingState->approved();
-                $this->auth->store(new Identity($participant->id, $participant->nickname, $poll->sessionToken));
-                // after the rotation: only the new ID carries it to the landing loaded next
-                $this->toasts->loggedIn();
-                Tracer::tag('pairing_outcome', 'approved');
-
-                return new PairingAnswer($poll->status->value, $next);
+                // null: the pairing stays, and the next check collects the approval kissj
+                // re-issues within a minute
+                return $next === null
+                    ? new PairingAnswer(PairingStatus::Pending->value)
+                    : new PairingAnswer($poll->status->value, $next);
             case PairingStatus::Expired:
                 $outcome = $poll->status->value;
                 $pairingState->fail($outcome);

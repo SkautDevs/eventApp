@@ -715,6 +715,52 @@ final class CachingProgramProviderTest extends TestCase
         self::assertSame([], glob($this->dir . '/*') ?: []);
     }
 
+    public function testTheExchangeIsNeverCached(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $provider = $this->provider($inner);
+        $token = str_repeat('ab12', 16);
+
+        $first = $provider->exchangeLogin($token);
+        $second = $provider->exchangeLogin($token);
+
+        self::assertSame(2, $inner->exchangeCalls);
+        self::assertSame(PairingStatus::Approved, $first->status);
+        self::assertNotSame($first->sessionToken, $second->sessionToken);
+        self::assertSame([], glob($this->dir . '/*') ?: [], 'nothing of it is on disk');
+    }
+
+    /** The token works once: while kissj is known to be down it is kept for a later tap. */
+    public function testTheExchangeIsNotSentWhileTheBreakerIsOpen(): void
+    {
+        $this->seed(CachingProgramProvider::DOWN_KEY, null, 30);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+
+        try {
+            $this->provider($inner)->exchangeLogin(str_repeat('ab12', 16));
+            self::fail('an open breaker answers with an outage');
+        } catch (ProgramUnavailableException $e) {
+            self::assertSame('kissj is marked down: the login exchange was not sent', $e->getMessage());
+        }
+        self::assertSame(0, $inner->exchangeCalls);
+    }
+
+    /** One bad token says nothing about kissj: the readers' pages are not made stale by it. */
+    public function testAFailedExchangeDoesNotOpenTheBreaker(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->exchangeFailure = self::down();
+
+        try {
+            $this->provider($inner)->exchangeLogin(str_repeat('ab12', 16));
+            self::fail('the failure is the caller\'s');
+        } catch (ProgramUnavailableException $e) {
+            self::assertSame($inner->exchangeFailure, $e);
+        }
+        self::assertSame(1, $inner->exchangeCalls, 'never retried');
+        self::assertNull($this->cache()->get(CachingProgramProvider::DOWN_KEY));
+    }
+
     public function testAnExpiredSessionDeletesTheEntryAndRethrows(): void
     {
         $key = CachingProgramProvider::sessionKey(self::TOKEN);
@@ -1910,6 +1956,11 @@ final class FakeProgramProvider implements ProgramProviderInterface
 
     public int $pollCalls = 0;
 
+    public int $exchangeCalls = 0;
+
+    /** thrown by exchangeLogin() */
+    public ?\Throwable $exchangeFailure = null;
+
     public int $revokeCalls = 0;
 
     /** @var array{register: list<array{string, int}>, unregister: list<array{string, int}>} */
@@ -2082,6 +2133,16 @@ final class FakeProgramProvider implements ProgramProviderInterface
     public function pollPairing(string $deviceCode): PairingPoll
     {
         $this->pollCalls++;
+
+        return new PairingPoll(PairingStatus::Approved, 'stub-1-' . bin2hex(random_bytes(8)), new \DateTimeImmutable('+6 months'));
+    }
+
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        $this->exchangeCalls++;
+        if ($this->exchangeFailure !== null) {
+            throw $this->exchangeFailure;
+        }
 
         return new PairingPoll(PairingStatus::Approved, 'stub-1-' . bin2hex(random_bytes(8)), new \DateTimeImmutable('+6 months'));
     }

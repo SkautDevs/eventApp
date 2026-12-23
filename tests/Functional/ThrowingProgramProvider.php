@@ -156,6 +156,11 @@ final class ThrowingProgramProvider implements ProgramProviderInterface
         throw new \LogicException('ThrowingProgramProvider answers no pairing');
     }
 
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        throw new \LogicException('ThrowingProgramProvider answers no login');
+    }
+
     public function register(string $sessionToken, int $programmeId): void
     {
         throw new \LogicException('ThrowingProgramProvider answers no write');

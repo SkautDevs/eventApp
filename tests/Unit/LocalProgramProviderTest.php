@@ -239,6 +239,22 @@ final class LocalProgramProviderTest extends TestCase
         self::assertNull($poll->sessionToken);
     }
 
+    public function testAWellFormedLoginTokenIsApprovedAndZerosAreExpired(): void
+    {
+        $provider = $this->korbo(new SystemClock());
+
+        $approved = $provider->exchangeLogin(str_repeat('ab12', 16));
+
+        self::assertSame(PairingStatus::Approved, $approved->status);
+        self::assertSame(1, $provider->getParticipant((string) $approved->sessionToken)->id);
+        self::assertGreaterThan(new \DateTimeImmutable('+5 months'), $approved->sessionExpiresAt);
+        foreach ([str_repeat('0', 64), str_repeat('AB12', 16), 'x'] as $token) {
+            $expired = $provider->exchangeLogin($token);
+            self::assertSame(PairingStatus::Expired, $expired->status);
+            self::assertNull($expired->sessionToken);
+        }
+    }
+
     /** The fixture events have no registered.json: participant 1, with nothing registered. */
     public function testAnEventWithoutRegistrationsPairsParticipantOneWithNoProgrammes(): void
     {

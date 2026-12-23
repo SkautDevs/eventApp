@@ -38,6 +38,39 @@ final class ScrubberTest extends TestCase
         self::assertSame('failed for https://app.example/?token=<redacted>', $scrubbed->getMessageFormatted());
     }
 
+    public function testTheLoginCodeIsScrubbed(): void
+    {
+        $token = str_repeat('ab12', 16);
+        $address = 'https://app.example/blocks/prihlaseni?kod=' . $token;
+        $event = Event::createEvent();
+        $event->setRequest([
+            'url' => $address,
+            'method' => 'GET',
+            'query_string' => 'kod=' . $token,
+            'headers' => ['Referer' => [$address], 'Accept' => ['text/html']],
+        ]);
+        $event->setBreadcrumb([
+            new \Sentry\Breadcrumb('info', 'default', 'http', 'GET ' . $address, ['url' => $address, 'status' => 200]),
+        ]);
+
+        $scrubbed = Scrubber::scrub($event);
+
+        $request = $scrubbed->getRequest();
+        self::assertTrue('https://app.example/blocks/prihlaseni?kod=<redacted>' === $request['url']);
+        self::assertTrue('kod=<redacted>' === $request['query_string']);
+        self::assertTrue(['Referer' => ['https://app.example/blocks/prihlaseni?kod=<redacted>'], 'Accept' => ['text/html']] === $request['headers']);
+        $breadcrumb = $scrubbed->getBreadcrumbs()[0];
+        self::assertTrue('GET https://app.example/blocks/prihlaseni?kod=<redacted>' === $breadcrumb->getMessage());
+        self::assertTrue(['url' => 'https://app.example/blocks/prihlaseni?kod=<redacted>', 'status' => 200] === $breadcrumb->getMetadata());
+        self::assertFalse(str_contains(print_r($scrubbed, true), $token));
+
+        foreach ([['kod' => $token], 'kod=' . $token] as $body) {
+            $event = Event::createEvent();
+            $event->setRequest(['url' => 'https://app.example/blocks/prihlaseni', 'method' => 'POST', 'data' => $body]);
+            self::assertTrue(Scrubber::LOGIN_REDACTED === Scrubber::scrub($event)->getRequest()['data']);
+        }
+    }
+
     public function testASubscribeBodyIsReplacedWhole(): void
     {
         $event = Event::createEvent();

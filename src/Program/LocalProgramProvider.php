@@ -42,7 +42,9 @@ use Psr\Clock\ClockInterface;
  *   registration. The unfinished deals are read from it, and the enrolments list its paid
  *   participants (no file: nobody's status is known, and they list everybody).
  * - A pairing is approved on the first poll, with a fresh token each time:
- *   `stub-<participant id>-<16 hex>`. The token is all the stub needs to know who asks.
+ *   `stub-<participant id>-<16 hex>`. The token is all the stub needs to know who asks. A
+ *   login address's token is approved the same way, whatever it is, unless it is 64 zeros,
+ *   which have expired.
  * - Registrations made in the app and revoked tokens are kept in
  *   `<stateDir>/<slug>.json` (`{"registrations": {"1": [1, 2]}, "revoked": [...]}`), so they
  *   survive the request. Every write locks the file; a file that is not valid JSON, as a
@@ -359,9 +361,18 @@ final class LocalProgramProvider implements ProgramProviderInterface
      */
     public function pollPairing(string $deviceCode): PairingPoll
     {
-        if (preg_match('/^[0-9a-f]{32}$/', $deviceCode) !== 1) {
-            return new PairingPoll(PairingStatus::Expired);
-        }
+        return preg_match('/^[0-9a-f]{32}$/', $deviceCode) === 1 ? $this->approval() : new PairingPoll(PairingStatus::Expired);
+    }
+
+    /** Any well-formed token is approved, as the fixture participant; 64 zeros have expired. */
+    public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+    {
+        return preg_match('/^(?!0{64}\z)[0-9a-f]{64}\z/', $loginToken) === 1 ? $this->approval() : new PairingPoll(PairingStatus::Expired);
+    }
+
+    /** A fresh session of the fixture participant, the first of registered.json. */
+    private function approval(): PairingPoll
+    {
         $registered = $this->readJson('registered.json');
         $id = $registered === [] ? 1 : (int) array_key_first($registered);
 

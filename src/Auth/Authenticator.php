@@ -24,7 +24,10 @@ final class Authenticator
     {
         // the identity changes here, so the ID that carries it has to change too —
         // otherwise an ID planted before login is the logged-in session afterwards.
-        // Rotated first: the old ID keeps the logged-out state (Session::regenerateId()).
+        // Rotated first: the old ID keeps the logged-out state (Session::regenerateId()). An
+        // earlier identity, which a login address replaces, goes before that: under the old
+        // ID a late request would find its ended session and log this browser out.
+        $this->session->delete(self::SESSION_KEY);
         $this->session->regenerateId();
         $this->session->set(self::SESSION_KEY, $identity->toArray());
     }
