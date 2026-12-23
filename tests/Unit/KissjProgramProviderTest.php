@@ -192,6 +192,7 @@ final class KissjProgramProviderTest extends TestCase
         self::assertSame('GET', $request->getMethod());
         self::assertSame('/v3/programme/list', $request->getUri()->getPath());
         self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertSame('cs', $request->getHeaderLine('Accept-Language'), 'kissj names subcamps and deals in it');
         self::assertFalse($request->hasHeader(self::SESSION_HEADER), 'the list is nobody\'s in particular');
     }
 

@@ -46,6 +46,9 @@ final class KissjProgramProvider implements ProgramProviderInterface
     /** the contract's header for a device session token, sent beside the API key */
     public const string SESSION_HEADER = 'X-Kissj-Device-Session';
 
+    /** the language every request asks kissj for (contract 6.3), which names deals and subcamps in it: the app's own */
+    private const string LANGUAGE = 'cs';
+
     /** kissj's refusal codes that eventApp knows by its own names; every other code passes as sent */
     private const array REFUSALS = ['alreadyEnrolled' => 'alreadyRegistered', 'notEnrolled' => 'notRegistered'];
 
@@ -678,7 +681,11 @@ final class KissjProgramProvider implements ProgramProviderInterface
         bool $refusable = false,
     ): array {
         $options = [
-            'headers' => ['Authorization' => 'Bearer ' . $this->apiKey, 'Accept' => 'application/json'] + $headers,
+            'headers' => [
+                'Authorization' => 'Bearer ' . $this->apiKey,
+                'Accept' => 'application/json',
+                'Accept-Language' => self::LANGUAGE,
+            ] + $headers,
         ];
         if ($json !== null) {
             $options['json'] = $json;
