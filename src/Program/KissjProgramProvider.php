@@ -14,15 +14,17 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Talks to kissj's programme and device API, as kissj's API contract 6.0 describes it: the
+ * Talks to kissj's programme and device API, as kissj's API contract 6.1 describes it: the
  * list (with its places and subcamp names), the device pairing, the participant behind a
- * device session (with their role and subcamp), the event's roles and subcamps, the
- * programmes' occupancy, the write endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
+ * device session (with their role, subcamp and registration), the event's roles and
+ * subcamps, its unfinished deals and enrolments, the programmes' occupancy, the write
+ * endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
  * register() and unregister(), its `enrolment` window the RegistrationWindow, its
  * `isAutoenrolled` a programme's `preregistered`, and its refusals `alreadyEnrolled` and
  * `notEnrolled` are `alreadyRegistered` and `notRegistered` (REFUSALS). Everything that
  * arrives is validated here rather than trusted: the 3.0 fields strict, the 3.1 additions
- * lenient, and a section's `isExclusive` (6.0) required: an older kissj is not read. A list without `places`, `placeId` or `images` reads without them. The 4.2
+ * lenient, and a section's `isExclusive` (6.0) and the participant's registration (6.1,
+ * Registration::fromKissj()) required: an older kissj is not read. A list without `places`, `placeId` or `images` reads without them. The 4.2
  * additions (`targetRoles`, `targetSubcamps`, the participant's `subcamp`) read as none
  * when missing and are strict when sent: a malformed one fails the answer. The 4.3
  * `subcamps` names are lenient, as `places` are (subcampNames()). A
@@ -144,6 +146,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
             $this->programmes($data, $where),
             $role === '' ? null : $role,
             $subcamp === '' ? null : $subcamp,
+            Registration::fromKissj($participant, $where),
         );
     }
 
@@ -196,6 +199,50 @@ final class KissjProgramProvider implements ProgramProviderInterface
         );
     }
 
+    /** Contract 6.1's unfinished deals, validated as the subcamps are; `name` is required too. */
+    public function getPendingDeals(): array
+    {
+        $where = 'the deals endpoint';
+        $deals = [];
+        foreach ($this->rows('v3/participant/deals', 'deals', 'deal', 'kissj.deals', $where) as $row) {
+            $slug = self::code($row, 'slug', 'deal', $where);
+            if (isset($deals[$slug])) {
+                throw new ProgramDataException(sprintf('kissj sent a deal entry twice for %s', $where));
+            }
+            $name = $row['name'] ?? null;
+            if (!is_string($name) || $name === '') {
+                throw new ProgramDataException(sprintf('kissj sent a deal entry without a name for %s', $where));
+            }
+            $deals[$slug] = new DealGroup($slug, $name, self::ids($row, 'participantIds', 'participant', 'deal', $where));
+        }
+
+        return array_values($deals);
+    }
+
+    /** Contract 6.1's enrolments, validated as a whole: one malformed row, or a participant listed twice, fails the answer. */
+    public function getEnrolments(): array
+    {
+        $where = 'the enrolments endpoint';
+        $enrolments = [];
+        foreach ($this->rows('v3/programme/enrolments', 'participants', 'participant', 'kissj.enrolments', $where) as $row) {
+            $id = $row['id'] ?? null;
+            if (!is_int($id) || $id < 1) {
+                throw new ProgramDataException(sprintf('kissj sent a participant without a positive integer id for %s', $where));
+            }
+            if (isset($enrolments[$id])) {
+                throw new ProgramDataException(sprintf('kissj sent a participant entry twice for %s', $where));
+            }
+            $enrolments[$id] = new ParticipantEnrolment(
+                $id,
+                self::optionalCode($row, 'role', $where),
+                self::optionalCode($row, 'subcamp', $where),
+                self::ids($row, 'programmeIds', 'programme', 'participant', $where),
+            );
+        }
+
+        return array_values($enrolments);
+    }
+
     /** Contract 6.0's read of its own, validated as a whole: one malformed row fails the answer. */
     public function getOccupancy(): array
     {
@@ -242,37 +289,93 @@ final class KissjProgramProvider implements ProgramProviderInterface
      */
     private function groups(string $path, string $list, string $field, string $op, string $where, bool $unique): array
     {
-        $rows = $this->request('GET', $path, [], null, $op, 'GET ' . $path, $where)[$list] ?? null;
-        if (!is_array($rows) || !array_is_list($rows)) {
-            throw new ProgramDataException(sprintf('kissj sent no list of %s for %s', $list, $where));
-        }
         $groups = [];
         $seen = [];
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                throw new ProgramDataException(sprintf('kissj sent a %s entry that is not an object for %s', $field, $where));
-            }
-            $code = $row[$field] ?? null;
-            if (!is_string($code) || $code === '') {
-                throw new ProgramDataException(sprintf('kissj sent a %s entry without a %s code for %s', $field, $field, $where));
-            }
+        foreach ($this->rows($path, $list, $field, $op, $where) as $row) {
+            $code = self::code($row, $field, $field, $where);
             if ($unique && isset($seen[$code])) {
                 throw new ProgramDataException(sprintf('kissj sent a %s entry twice for %s', $field, $where));
             }
             $seen[$code] = true;
-            $ids = $row['participantIds'] ?? null;
-            if (!is_array($ids) || !array_is_list($ids)) {
-                throw new ProgramDataException(sprintf('kissj sent a %s entry without a list of participantIds for %s', $field, $where));
-            }
-            foreach ($ids as $id) {
-                if (!is_int($id)) {
-                    throw new ProgramDataException(sprintf('kissj sent a participant id that is not an integer for %s', $where));
-                }
-            }
-            $groups[] = [$code, array_values(array_unique($ids))];
+            $groups[] = [$code, self::ids($row, 'participantIds', 'participant', $field, $where)];
         }
 
         return $groups;
+    }
+
+    /**
+     * The objects of an answer that is `{"<list>": [{...}, ...]}`, read with the API key alone.
+     *
+     * @param string $entry what a message calls one of them
+     * @return list<array<mixed>>
+     */
+    private function rows(string $path, string $list, string $entry, string $op, string $where): array
+    {
+        $rows = $this->request('GET', $path, [], null, $op, 'GET ' . $path, $where)[$list] ?? null;
+        if (!is_array($rows) || !array_is_list($rows)) {
+            throw new ProgramDataException(sprintf('kissj sent no list of %s for %s', $list, $where));
+        }
+        $objects = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                throw new ProgramDataException(sprintf('kissj sent a %s entry that is not an object for %s', $entry, $where));
+            }
+            $objects[] = $row;
+        }
+
+        return $objects;
+    }
+
+    /**
+     * A row's code, never empty.
+     *
+     * @param array<mixed> $row
+     */
+    private static function code(array $row, string $key, string $entry, string $where): string
+    {
+        $code = $row[$key] ?? null;
+        if (!is_string($code) || $code === '') {
+            throw new ProgramDataException(sprintf('kissj sent a %s entry without a %s code for %s', $entry, $key, $where));
+        }
+
+        return $code;
+    }
+
+    /**
+     * A participant row's `role` or `subcamp`: the key is required, and "" is none, as in the session read.
+     *
+     * @param array<mixed> $row
+     */
+    private static function optionalCode(array $row, string $key, string $where): ?string
+    {
+        $code = $row[$key] ?? null;
+        if (!array_key_exists($key, $row) || ($code !== null && !is_string($code))) {
+            throw new ProgramDataException(sprintf('kissj sent a participant entry without a usable %s for %s', $key, $where));
+        }
+
+        return $code === '' ? null : $code;
+    }
+
+    /**
+     * A row's list of integer ids, duplicates dropped.
+     *
+     * @param array<mixed> $row
+     * @param string $what what the ids are of
+     * @return list<int>
+     */
+    private static function ids(array $row, string $key, string $what, string $entry, string $where): array
+    {
+        $ids = $row[$key] ?? null;
+        if (!is_array($ids) || !array_is_list($ids)) {
+            throw new ProgramDataException(sprintf('kissj sent a %s entry without a list of %s for %s', $entry, $key, $where));
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id)) {
+                throw new ProgramDataException(sprintf('kissj sent a %s id that is not an integer for %s', $what, $where));
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     public function startPairing(string $deviceId): Pairing

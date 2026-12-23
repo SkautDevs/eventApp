@@ -9,9 +9,10 @@ use App\Storage\Row;
 /**
  * One row of the `messages` log as MessageRepository reads it: what an organiser sent, to
  * whom (`programmeId` for one programme, `role` — a kissj role code — for one role,
- * `subcamp` — a kissj subcamp code — for one subcamp, all three null for everyone; under
- * `targetLabel`, the label at send time), the counts its send came to
- * — all four null while the send runs, and for good when it died — and the last hide or
+ * `subcamp` — a kissj subcamp code — for one subcamp, `pending` — `programmes` or
+ * `deal:<slug>`, as Program\Pending names it — for a reminder to those it still holds for,
+ * all four null for everyone; under `targetLabel`, the label at send time), the counts its
+ * send came to — all four null while the send runs, and for good when it died — and the last hide or
  * show (`toggledAt`, `toggledBy`). `sentAt` and `toggledAt` stay the stored local-time
  * strings (`Y-m-d H:i:s`): the admin page formats them with Twig's `date` filter and
  * NotificationList reads `sentAt` as Prague time.
@@ -25,6 +26,7 @@ final readonly class Message
         public ?int $programmeId,
         public ?string $role,
         public ?string $subcamp,
+        public ?string $pending,
         public string $targetLabel,
         public string $title,
         public string $body,
@@ -52,6 +54,7 @@ final readonly class Message
             programmeId: Row::nullableInt($row, 'programme_id'),
             role: Row::nullableString($row, 'role'),
             subcamp: Row::nullableString($row, 'subcamp'),
+            pending: Row::nullableString($row, 'pending'),
             targetLabel: Row::string($row, 'target_label'),
             title: Row::string($row, 'title'),
             body: Row::string($row, 'body'),

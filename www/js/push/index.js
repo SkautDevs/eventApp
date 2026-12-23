@@ -1,12 +1,13 @@
 /**
- * The notifications card on Domů and Profil (templates/_notifications.twig): shown once the
- * browser has said it is not subscribed, with its button and status line; the subscribe
- * call and its toast; Profil's quiet line once subscribed; and the re-sync of a
- * subscription whose paired participant changed. It still listens for DOMContentLoaded
+ * The second step of the device card on Domů and Profil (templates/_device.twig): shown once
+ * the browser has said it is not subscribed, with its button and status line; the subscribe
+ * call and its toast; its done line once subscribed; and the re-sync of a subscription whose
+ * paired participant changed. The card around it is www/js/shell/install.js's, which hears
+ * from here what the step shows (emitPushState()). It still listens for DOMContentLoaded
  * itself: PushToggleTest dispatches that event again to restart it with its fakes in place.
  */
 
-import {onScreenMorphed, onScreenShown} from '../events.js';
+import {emitPushState, onInstallAccepted, onScreenMorphed, onScreenShown} from '../events.js';
 import {showToast} from '../shell/toast.js';
 
 /** The bytes of a URL-safe base64 string without padding: the VAPID public key's form. */
@@ -57,12 +58,12 @@ const supported = () => 'serviceWorker' in navigator && 'PushManager' in window;
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /**
- * What the card shows: the card itself, its button, its status line (null: none) and
- * Profil's quiet line. iOS outside an installed app has no push at all and is told to save
- * the app first, whatever is known. Elsewhere the card waits until the browser has said
+ * What step two shows: the open step (`card`), its button, its status line (null: none) and
+ * its done line (`on`). iOS outside an installed app has no push at all and is told to save
+ * the app first, whatever is known. Elsewhere the step waits until the browser has said
  * whether it is subscribed (known), so a subscribed reader never sees it flash; once
- * subscribed it goes for good, since notifications are turned off only in the browser's
- * own settings, and Profil says quietly that they are on.
+ * subscribed only the done line is left, since notifications are turned off only in the
+ * browser's own settings.
  */
 export function cardState({supported, ios, known, subscribed, status}) {
 	if (!supported && ios) {
@@ -77,16 +78,18 @@ export function cardState({supported, ios, known, subscribed, status}) {
 	return {card: true, button: true, status, on: false};
 }
 
-// The card is drawn from these three by render(), so a screen the loader shows — or
+// The step is drawn from these three by render(), so a screen the loader shows — or
 // morphs back to the server's markup — later is simply drawn again. known turns true
 // once detectSubscription() has answered, whatever it found.
 let subscribed = false;
 let status = null;
 let known = false;
 
+const stepState = () => cardState({supported: supported(), ios: isIos(), known, subscribed, status});
+
 const render = () => {
-	const state = cardState({supported: supported(), ios: isIos(), known, subscribed, status});
-	document.querySelectorAll('[data-push-card]').forEach(el => {
+	const state = stepState();
+	document.querySelectorAll('[data-push-step]').forEach(el => {
 		el.hidden = !state.card;
 	});
 	document.querySelectorAll('.push-enable').forEach(el => {
@@ -102,6 +105,8 @@ const render = () => {
 	document.querySelectorAll('[data-push-on]').forEach(el => {
 		el.hidden = !state.on;
 	});
+	// without push there is nothing to wait for
+	emitPushState({known: known || !supported(), open: state.card, done: state.on});
 };
 
 const setBusy = busy =>
@@ -141,12 +146,15 @@ const workerReady = () => {
 	]).finally(() => clearTimeout(timer));
 };
 
-const enablePush = async () => {
+/** `tapped` is false when the question follows an accepted install rather than the button. */
+const enablePush = async (tapped = true) => {
 	setBusy(true);
 	try {
 		const permission = await Notification.requestPermission();
 		if (permission !== 'granted') {
-			status = TEXT.denied;
+			// "default" without a tap: the browser asked nothing, or the reader closed the question.
+			// Nothing is forbidden then, and the step stays as it was, with its button.
+			status = tapped || permission === 'denied' ? TEXT.denied : null;
 			return;
 		}
 		let subscription = null;
@@ -184,11 +192,14 @@ const enablePush = async () => {
 	}
 };
 
+/** Only a browser that granted the permission can hold a subscription: any other is known at once not to be subscribed. */
+const mayBeSubscribed = () => supported() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+
 // Whether this browser is already subscribed. Whatever it finds — or if it fails — the
-// card is known afterwards: shown when not subscribed, the quiet line when subscribed.
+// step is known afterwards: open when not subscribed, the done line when subscribed.
 const detectSubscription = async () => {
 	try {
-		if (!supported() || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+		if (!mayBeSubscribed()) {
 			return;
 		}
 		const registration = await navigator.serviceWorker.getRegistration(meta('event-base'));
@@ -239,7 +250,7 @@ const syncIdentity = async () => {
 	}
 };
 
-// The homepage button has no inline handler (the CSP allows no inline script): it is bound
+// The button has no inline handler (the CSP allows no inline script): it is bound
 // here, on the first document and on every screen the loader shows or morphs later. The
 // WeakSet keeps a button that is shown twice from getting two listeners.
 const boundToggles = new WeakSet();
@@ -259,8 +270,9 @@ const bindPushToggles = scope => {
 
 document.addEventListener('DOMContentLoaded', () => {
 	bindPushToggles(document);
-	// a start (or PushToggleTest's restart) begins unknown: the card waits for the answer
-	known = false;
+	// a start (or PushToggleTest's restart) begins unknown where the browser may be subscribed:
+	// the card waits for the answer. Anywhere else it is drawn whole at once.
+	known = !mayBeSubscribed();
 	render();
 	// one after the other: a re-sync that finds the subscription dead lets go of it,
 	// and only then is the browser asked whether it is still subscribed
@@ -268,6 +280,12 @@ document.addEventListener('DOMContentLoaded', () => {
 		.catch(() => {})
 		.then(() => detectSubscription())
 		.catch(() => {});
+});
+// an accepted install goes straight on to the question, where the step still offers it
+onInstallAccepted(() => {
+	if (stepState().button) {
+		enablePush(false);
+	}
 });
 // the morph writes the server's hidden back; render() puts the state back
 onScreenShown(target => {

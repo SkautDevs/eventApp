@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\EventConfig;
 use App\Program\KissjProgramProvider;
 use App\Program\Programme;
+use App\Program\Registration;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -72,12 +73,23 @@ final class DemoFixturesTest extends TestCase
 
         $participant = self::json('tests/fixtures/kissj/' . $slug . '/participant.json');
         self::assertArrayNotHasKey('places', $participant);
+        self::assertNotNull(Registration::fromArray($participant['participant']), 'the five keys of contract 6.1');
         foreach ($participant['programmes'] as $programme) {
             self::assertArrayHasKey('isAutoenrolled', $programme, 'participant programme ' . $programme['id']);
             self::assertArrayNotHasKey('isPreregistered', $programme, 'participant programme ' . $programme['id']);
             self::assertArrayHasKey('placeId', $programme, 'participant programme ' . $programme['id']);
             self::assertArrayHasKey('images', $programme, 'participant programme ' . $programme['id']);
         }
+    }
+
+    /** Compared with assertTrue(), so a failure prints no code, though these are invented. */
+    public function testObrok27ServesItsParticipantsRegistration(): void
+    {
+        $participant = self::json('tests/fixtures/kissj/obrok27/participant.json')['participant'];
+        $served = self::json('events/obrok27/fixtures/registrations.json');
+
+        self::assertSame([1], array_keys($served));
+        self::assertTrue(Registration::fromArray($participant)?->toArray() === $served[1]);
     }
 
     #[DataProvider('events')]

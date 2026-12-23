@@ -9,6 +9,7 @@ use App\Auth\CurrentParticipant;
 use App\EventConfig;
 use App\Module\Home\View\HomePage;
 use App\Program\Audience;
+use App\Program\Pending;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
@@ -20,14 +21,16 @@ use App\View\TemplateContext;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Slim\Routing\RouteContext;
 use Slim\Views\Twig;
 
 /**
- * GET / (Domů), built by HomeModel from the event's dates. Before the start nothing
- * personal is read; from it the participant (their programmes, their role and their
- * subcamp, which pick the role and subcamp messages they see), the sections and the messages are read best effort — a `SessionExpiredException` logs the reader out and this very
- * page carries the toast that says why, an outage just leaves its part out. The message
- * log is a lazy service: it is read, and the database opened, only from the event's start.
+ * GET / (Domů), built by HomeModel from the event's dates and by Checklist from what is
+ * still open for the reader. Every provider read is best effort: a `SessionExpiredException`
+ * logs the reader out and this very page carries the toast that says why, an outage only
+ * leaves its part out, and a logged-out reader needs none. The participant is read once, for
+ * their registration, their programmes, and the role and subcamp that pick the messages they
+ * see; a reminder is one of them only while it is known to hold (Pending::holding()).
  */
 final class ShowAction
 {
@@ -47,74 +50,91 @@ final class ShowAction
     {
         $event = $this->event;
         $now = $this->clock->now();
-        $phase = HomeModel::phase($event, $now);
-        $programs = $event->isEnabled('programs');
-        $provider = $programs ? $this->provider : null;
+        $before = HomeModel::phase($event, $now) === 'before';
+        $hasPrograms = $event->isEnabled('programs');
 
-        // today's notifications, from the start
-        $showsNews = $phase !== 'before' && $event->isEnabled('info');
+        $read = $this->participant->read();
+        $reader = $read->participant;
+        // this very page renders logged out, so it says why itself
+        $toast = $read->gone ? $this->toasts->gone() : null;
 
-        // Every provider read is best effort: whatever the provider says, the homepage
-        // renders. A session kissj no longer knows logs the reader out (Profil says
-        // why); an outage logs nobody out and only leaves its part of the screen out.
-        // Before the start the screen shows no programme of the day and no notification,
-        // so nothing personal is read. The participant is read once, for their programmes
-        // (with `programs`) and for their role and subcamp, which the notifications need
-        // (with `info`).
+        // null is a read that failed, or one nobody needs
+        $programmes = null;
+        $sections = null;
+        $window = null;
+        if ($hasPrograms && $reader !== null) {
+            $programmes = self::attempt($this->provider->getPrograms(...));
+            $sections = self::attempt($this->provider->getSections(...));
+            $window = self::attempt($this->provider->getRegistrationWindow(...));
+        }
+
         $mine = [];
-        $role = null;
-        $subcamp = null;
-        $toast = null;
-        if ($phase !== 'before' && ($provider !== null || $showsNews)) {
-            $read = $this->participant->read();
-            $mine = $provider !== null ? ($read->participant->programmes ?? []) : [];
-            if ($provider !== null && $read->participant !== null) {
-                try {
-                    $mine = Audience::mine($provider->getPrograms(), $read->participant);
-                } catch (ProgramUnavailableException|ProgramDataException) {
-                    // the auto-enrolled programmes are left out, the registered ones stay
-                }
-            }
-            $role = $read->participant?->role;
-            $subcamp = $read->participant?->subcamp;
-            if ($read->gone) {
-                // this very page renders logged out, so it says why itself
-                $toast = $this->toasts->gone();
-            }
+        if ($hasPrograms && $reader !== null) {
+            // without the list the auto-enrolled programmes are left out, the registered ones stay
+            $mine = $programmes === null ? $reader->programmes : Audience::mine($programmes, $reader);
         }
-        $sections = [];
-        if ($provider !== null && $mine !== []) {
-            try {
-                $sections = $provider->getSections();
-            } catch (ProgramUnavailableException|ProgramDataException) {
-                // the cards lose their third line, nothing else
-            }
-        }
-        $window = new RegistrationWindow(null, null);
-        if ($provider !== null && $phase === 'before') {
-            try {
-                $window = $provider->getRegistrationWindow();
-            } catch (ProgramUnavailableException|ProgramDataException) {
-                // no window card
-            }
-        }
-        // the notifications this reader may see
+
+        // the notifications this reader may see, newest first
         $items = [];
-        if ($showsNews) {
+        if ($event->isEnabled('info')) {
             $names = [];
             foreach ($mine as $programme) {
                 $names[$programme->id] = $programme->name;
             }
-            $items = NotificationList::items($this->messages->visible($event->slug), $names, $now, $role, $subcamp);
+            $items = NotificationList::items(
+                $this->messages->visible($event->slug),
+                $names,
+                $now,
+                $reader?->role,
+                $reader?->subcamp,
+                $reader === null ? [] : Pending::holding($reader, $programmes, $sections, $window, $now),
+            );
+        }
+
+        // whether the programmes to pick are known: with a read missing nothing is said about them
+        $known = $programmes !== null && $sections !== null && $window !== null;
+        $routes = RouteContext::fromRequest($request)->getRouteParser();
+        $checklist = Checklist::build(
+            // asked after the read, which may have logged the reader out
+            paired: $this->auth->isLogged(),
+            reader: $reader,
+            blocks: $known ? Pending::blocksFor($reader, $programmes, $sections, $now) : [],
+            window: $window ?? new RegistrationWindow(null, null),
+            now: $now,
+            kissjUrl: $event->kissjUrl,
+            profileUrl: $routes->urlFor('profile'),
+            choiceUrl: $hasPrograms ? $routes->urlFor('programs-choice') : null,
+        );
+        // from the start only what is open is shown; and "everything is done" is never said
+        // while the programmes could not be read
+        if ($checklist !== null && $checklist->done && (!$before || ($hasPrograms && !$known))) {
+            $checklist = null;
         }
 
         $page = new HomePage(
             links: $event->links(),
-            // asked after the read, which may have logged the reader out
-            home: HomeModel::build($event, $items, $mine, $sections, $this->auth->isLogged(), $window, $now),
+            home: HomeModel::build($event, $items, $mine, $sections ?? [], $now),
+            checklist: $checklist,
+            latest: $before ? $items[0] ?? null : null,
             toast: $toast,
         );
 
         return $this->toasts->mark($this->twig->render($response, 'homepage.twig', TemplateContext::of($page)), $toast);
+    }
+
+    /**
+     * What $read returns, or null when the provider fails: the homepage renders whatever it says.
+     *
+     * @template T
+     * @param callable(): T $read
+     * @return T|null
+     */
+    private static function attempt(callable $read): mixed
+    {
+        try {
+            return $read();
+        } catch (ProgramUnavailableException|ProgramDataException) {
+            return null;
+        }
     }
 }

@@ -1,7 +1,12 @@
 {
     "participant": {
         "id": 1,
-        "nickname": "Testovací Miquikář"
+        "nickname": "Testovací Miquikář",
+        "status": "paid",
+        "personalCode": null,
+        "entryCode": null,
+        "group": null,
+        "deals": []
     },
     "programmes": [
         {

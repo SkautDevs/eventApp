@@ -1,0 +1,15 @@
+{
+    "1": {
+        "status": "paid", "personalCode": "ABCDEF", "entryCode": "0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77", "group": null,
+        "deals": [{"slug": "sfh", "name": "Bezpečný skauting", "isDone": false, "url": "https://deal.example/sfh#token=t1"}]
+    },
+    "2": {
+        "status": "approved", "personalCode": null, "entryCode": null, "group": null,
+        "deals": [{"slug": "sfh", "name": "Bezpečný skauting", "isDone": true, "url": null}]
+    },
+    "3": {
+        "status": "paid", "personalCode": null, "entryCode": "7d2e9c10-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+        "group": {"kind": "troop", "name": "Stopaři", "leaderName": null}, "deals": []
+    },
+    "4": {"status": "open", "personalCode": null, "entryCode": null, "group": null, "deals": []}
+}

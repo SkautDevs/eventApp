@@ -251,6 +251,16 @@ final class ProgramsTest extends AppTestCase
                 return [];
             }
 
+            public function getPendingDeals(): array
+            {
+                return [];
+            }
+
+            public function getEnrolments(): array
+            {
+                return [];
+            }
+
             public function getOccupancy(): array
             {
                 return [];
@@ -752,6 +762,16 @@ final class ProgramsTest extends AppTestCase
             }
 
             public function getSubcampGroups(): array
+            {
+                return [];
+            }
+
+            public function getPendingDeals(): array
+            {
+                return [];
+            }
+
+            public function getEnrolments(): array
             {
                 return [];
             }

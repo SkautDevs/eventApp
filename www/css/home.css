@@ -1,12 +1,11 @@
 @charset "utf-8";
-/* Domů: its cards, the next programme, the link cards and the screen's own column. */
+/* Domů: its cards, the checklist, the next programme, the link cards and the screen's own column. */
 
 /* --- the home screen's cards ------------------------------------------------ */
 
 /* Domů's cards are blocks of text with an action under them, not one-line links: the
    link-card's row turns into a column. */
 .pair-card,
-article.link-card,
 .link-card.countdown,
 .link-card.countdown:visited {
 	flex-direction: column;
@@ -16,7 +15,6 @@ article.link-card,
 }
 
 .pair-card h2,
-article.link-card h3,
 .countdown h3 {
 	margin: 0;
 	font-size: var(--fs-lg);
@@ -24,7 +22,6 @@ article.link-card h3,
 }
 
 .pair-card p,
-article.link-card p,
 .countdown p {
 	margin: 0;
 }
@@ -35,8 +32,7 @@ article.link-card p,
 }
 
 /* the card's button fills the card, not the column's gutter */
-.pair-card .btn,
-article.link-card .btn {
+.pair-card .btn {
 	width: 100%;
 	margin: 8px 0 0;
 	text-align: center;
@@ -46,20 +42,16 @@ article.link-card .btn {
 	display: none;
 }
 
-/* the two headings that open a half of the screen */
-.home-kicker,
+/* the heading that opens the screen from the start */
 .home-date {
 	margin: 8px 8px 0;
 	text-align: left;
 }
 
-.home-kicker {
-	font-size: var(--fs-md);
-}
-
-/* the install card and the notifications card, one after the other (Domů and Profil) */
-.install-card,
-.push-card {
+/* the checklist (Domů), the device card (Domů and Profil) and Profil's registration */
+.checklist,
+.device-card,
+.profile-registration {
 	margin: 16px 8px;
 	padding: 12px 14px;
 	border-radius: var(--radius-card);
@@ -69,33 +61,86 @@ article.link-card .btn {
 	text-align: left;
 }
 
-.install-card[hidden],
-.push-card[hidden] {
-	display: none;
-}
-
-.install-card h2,
-.push-card h2 {
+.checklist h2,
+.device-card h2,
+.profile-registration h2 {
 	margin: 0 0 4px;
 	font-size: var(--fs-lg);
 	color: inherit;
 }
 
-.install-card p,
-.push-card p {
+/* a step's heading under the card's own */
+.device-card h3 {
+	margin: 12px 0 4px;
+	font-size: var(--fs-md);
+	color: inherit;
+}
+
+.device-card p {
 	margin: 0 0 8px;
 }
 
-/* inside the card the buttons fill it rather than the column */
-.install-card .btn,
-.push-card .btn {
+/* inside a card the buttons fill it rather than the column */
+.device-card .btn,
+.profile-registration .btn {
 	width: 100%;
+	text-align: center;
 }
 
-.install-card .install,
-.push-card p.push-enable,
-.push-card p.push-status {
+.device-card .install,
+.device-card p.push-enable,
+.device-card p.push-status {
 	margin: 8px 0 0;
+}
+
+/* a finished step: its line, with the tick the checklist marks a done item with */
+.device-card .device-done {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 12px 0 0;
+}
+
+.device-card .device-done[hidden] {
+	display: none;
+}
+
+/* the checklist's rows: each a full touch target, a link or not, so the marks line up; the
+   last row's own slack stands in for most of the card's padding under it */
+.checklist ul {
+	margin: 0 0 -8px;
+	padding: 0;
+	list-style: none;
+}
+
+.checklist-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 44px;
+	margin: 0;
+	text-decoration: none;
+}
+
+/* the words are underlined, not the marks beside them */
+a.checklist-row .checklist-label {
+	text-decoration: underline;
+}
+
+.checklist-mark {
+	flex: 0 0 20px;
+	text-align: center;
+}
+
+.checklist-label {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.checklist-out {
+	flex: 0 0 auto;
+	font-size: var(--fs-sm);
 }
 
 /* --- the next programme (home screen) ------------------------------------ */
@@ -222,7 +267,7 @@ img.logo {
 }
 
 /* the cards and headings are blocks of the column, each in the 8px gutter */
-.screen[data-tab="homepage"] > :is(section, article, h2, div.news, a.link-card, div.link-card) {
+.screen[data-tab="homepage"] > :is(section, h2, div.news, a.link-card, div.link-card) {
 	align-self: stretch;
 	margin-inline: 8px;
 }
@@ -237,39 +282,13 @@ img.mainLogo {
 	width: auto;
 }
 
-.colophon img.logo {
-	max-height: calc(var(--app-height) * 0.11);
-	max-width: 60%;
-	/* about half a line of air between the mark and the text under it */
-	margin-bottom: 0.75em;
-}
-
 /* A phone held sideways is about 400px tall, and the home screen's proportions are
    written for a portrait column. Squeezed into one screenful the mark shrank to
    nothing, so here the screen scrolls instead and the mark keeps a readable floor.
-   The shared .screen padding still reserves the tab bar, which is what lets the
-   colophon scroll out from under it.
    The threshold is a height rather than an orientation because a short portrait
    phone has exactly the same problem. */
 @media (max-height: 520px) {
 	img.mainLogo {
 		max-height: max(96px, calc(var(--app-height) * 0.25));
 	}
-
-	.colophon img.logo {
-		max-height: calc(var(--app-height) * 0.08);
-	}
-}
-
-.colophon p {
-	margin: 4px 0;
-}
-
-/* The one line of text in the app that is a link and nothing else, so the ink being
-   faded here is --action-link rather than body copy. At 0.75 obrok27's purple came
-   out at 4.24:1 on the pale ground — the line still reads as a credit at 0.8, and
-   the worst pairing in either event is then 4.68:1. */
-.credit {
-	font-size: var(--fs-xs);
-	opacity: 0.8;
 }

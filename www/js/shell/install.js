@@ -1,8 +1,13 @@
 /**
- * The install card, on Domů and Profil. It is rendered hidden with its four paragraphs, and
- * one case decides what shows (installCase(), first match wins):
+ * The device card, on Domů and Profil (templates/_device.twig): the card itself and its first
+ * step, saving the app. www/js/push/index.js draws the second step and says what it shows
+ * (onPushState()). Everything is rendered hidden, and the card is shown in one go once both
+ * steps are known; it goes when both are finished (deviceCardState()), and when neither has
+ * anything to show on this device.
  *
- *  - an installed app: nothing, the card stays hidden;
+ * Step one is finished in an installed app, and in the tab the app was just installed from.
+ * Before that one case decides which paragraph shows (installCase(), first match wins):
+ *
  *  - a kept offer: Chrome's own (beforeinstallprompt, once the worker is in), shown only from
  *    the button, since its prompt needs a tap; it wins over every step by hand, so an offer
  *    that arrives late replaces the Android paragraph;
@@ -10,16 +15,23 @@
  *    which cannot install at all: open the page in the browser;
  *  - iOS, which has no offer: Sdílet, then Přidat na plochu;
  *  - Android without an offer: the browser's own menu;
- *  - anything else (a computer): nothing.
+ *  - anything else (a computer): nothing, and the step is left out.
  *
- * Once the kept offer has been shown, or the app is installed (appinstalled), `done` hides
- * the card until the next document.
+ * An accepted offer finishes the step and goes on to the notifications question
+ * (emitInstallAccepted()). A declined one leaves the step out until the next document.
  */
 
-import {onScreenFreshness, onScreenMorphed, onScreenShown} from '../events.js';
+import {emitInstallAccepted, onPushState, onScreenFreshness, onScreenMorphed, onScreenShown} from '../events.js';
 
 let deferredPrompt = null;
+/** the kept offer's dialog is open: the step stays as it is under it */
+let asking = false;
+/** the offer was answered: it can be shown only once */
 let done = false;
+/** installed from this very document, whose display mode stays the tab's */
+let installed = false;
+/** what step two shows: nothing is known before www/js/push/index.js has said it */
+let push = {known: false, open: false, done: false};
 
 /** Whether the page runs as the installed app: iOS's own flag, or the display mode elsewhere. */
 export function standalone(nav = navigator, media = window.matchMedia ? query => window.matchMedia(query) : null) {
@@ -65,50 +77,87 @@ export function installCase({standalone, offer, ios, android, inApp, mobile}) {
 	return 'none';
 }
 
-function drawInstall() {
+/** What is finished, and whether the whole card is: only an installed app that is subscribed has nothing left to do. */
+export function deviceCardState({standalone, subscribed}) {
+	return {hidden: standalone && subscribed, installed: standalone, subscribed};
+}
+
+const show = (root, selector, shown) => {
+	root.querySelectorAll(selector).forEach(el => {
+		el.hidden = !shown;
+	});
+};
+
+function drawDevice() {
+	const inInstalled = installed || standalone();
 	const choice = done
 		? 'none'
 		: installCase({
-				standalone: standalone(),
-				offer: deferredPrompt !== null,
+				standalone: inInstalled,
+				offer: asking || deferredPrompt !== null,
 				ios: ios(),
 				android: android(),
 				inApp: inApp(),
 				mobile: mobile(),
 			});
-	document.querySelectorAll('[data-install-card]').forEach(card => {
-		card.hidden = choice === 'none';
+	document.querySelectorAll('[data-device-card]').forEach(card => {
+		// an event without push has no second step, and a browser without push cannot take it
+		const asks = card.querySelector('[data-push-step]') !== null;
+		const state = deviceCardState({standalone: inInstalled, subscribed: !asks || !push.open});
+		const something = inInstalled || choice !== 'none' || (asks && (push.open || push.done));
+		show(card, '[data-install-step]', choice !== 'none');
+		show(card, '[data-install-done]', state.installed);
+		card.querySelectorAll('[data-install]').forEach(el => {
+			el.hidden = el.dataset.install !== choice;
+		});
+		card.hidden = state.hidden || !something || (asks && !push.known);
 	});
-	document.querySelectorAll('[data-install]').forEach(el => {
-		el.hidden = el.dataset.install !== choice;
-	});
+}
+
+async function takeOffer() {
+	const offer = deferredPrompt;
+	deferredPrompt = null;
+	asking = true;
+	let accepted = false;
+	try {
+		await offer.prompt();
+		accepted = (await offer.userChoice).outcome === 'accepted';
+	} catch (_e) {
+		// the browser would not show it: the same as declined
+	}
+	asking = false;
+	done = true;
+	installed = installed || accepted;
+	drawDevice();
+	if (accepted) {
+		emitInstallAccepted();
+	}
 }
 
 window.addEventListener('beforeinstallprompt', event => {
 	event.preventDefault();
 	deferredPrompt = event;
-	drawInstall();
+	drawDevice();
 });
 window.addEventListener('appinstalled', () => {
 	deferredPrompt = null;
-	done = true;
-	drawInstall();
+	installed = true;
+	drawDevice();
 });
 document.addEventListener('click', event => {
 	const button = event.target.closest ? event.target.closest('.install-btn') : null;
-	if (!button || deferredPrompt === null) {
-		return;
+	// a kept offer can be shown once: a second tap finds none
+	if (button && deferredPrompt !== null) {
+		takeOffer();
 	}
-	// a kept offer can be shown once, whatever the reader answers
-	const offer = deferredPrompt;
-	deferredPrompt = null;
-	done = true;
-	offer.prompt();
-	drawInstall();
 });
 
+onPushState(state => {
+	push = state;
+	drawDevice();
+});
 // a screen inserted or morphed carries the server's hidden card again
-document.addEventListener('DOMContentLoaded', drawInstall);
-onScreenShown(drawInstall);
-onScreenMorphed(drawInstall);
-onScreenFreshness(drawInstall);
+document.addEventListener('DOMContentLoaded', drawDevice);
+onScreenShown(drawDevice);
+onScreenMorphed(drawDevice);
+onScreenFreshness(drawDevice);

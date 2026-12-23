@@ -77,6 +77,59 @@ final class TouchTargetTest extends BrowserTestCase
     }
 
     /**
+     * Domů's checklist on the `blocks` event, on an ordinary phone and on the narrowest one:
+     * every link is a full target and no row widens the page.
+     */
+    public function testTheChecklistsLinksAreAtLeast44By44(): void
+    {
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::pair('blocks');
+        try {
+            foreach ([self::VIEWPORT_WIDTH, 320] as $width) {
+                self::overrideViewport($width, 700);
+                self::visit('/blocks/');
+                self::waitFor('return document.readyState === "complete";');
+                self::assertSame(2, self::script('return document.querySelectorAll(".checklist a").length;'));
+                self::assertSame([], self::script(self::SMALL, [['.checklist a']]), $width . 'px');
+                self::assertSame($width, self::script('return document.documentElement.scrollWidth;'), 'the page scrolls sideways');
+            }
+        } finally {
+            self::overrideViewport(self::VIEWPORT_WIDTH, self::VIEWPORT_HEIGHT);
+        }
+    }
+
+    /**
+     * The device card on Domů and Profil with both its buttons on show, and Profil's
+     * registration, on an ordinary phone and on the narrowest one: every button is a full
+     * target, nothing widens the page, and the entry QR is a square inside its card.
+     */
+    public function testTheDeviceCardsButtonsAreAtLeast44By44(): void
+    {
+        self::noInstallOffers();
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::pair('blocks');
+        try {
+            foreach ([self::VIEWPORT_WIDTH, 320] as $width) {
+                self::overrideViewport($width, 700);
+                foreach (['/blocks/', '/blocks/profil'] as $path) {
+                    self::visit($path);
+                    self::waitFor('return document.readyState === "complete";');
+                    self::script("const offer = new Event('beforeinstallprompt', {cancelable: true}); offer.prompt = () => Promise.resolve(); window.dispatchEvent(offer);");
+                    $where = $path . ' at ' . $width . 'px';
+                    self::assertSame(2, self::script('return Array.from(document.querySelectorAll(".device-card .btn")).filter(b => b.getClientRects().length > 0).length;'), $where);
+                    self::assertSame([], self::script(self::SMALL, [['.device-card .btn', '.profile-registration .btn', '.profile-settings .btn']]), $where);
+                    self::assertSame($width, self::script('return document.documentElement.scrollWidth;'), $where . ': the page scrolls sideways');
+                }
+                [$qrWidth, $qrHeight] = self::script('const r = document.querySelector(".entry-qr svg").getBoundingClientRect(); return [r.width, r.height];');
+                self::assertEqualsWithDelta($qrWidth, $qrHeight, 0.5);
+                self::assertGreaterThanOrEqual(240, $qrWidth, 'too small to scan at arm\'s length');
+            }
+        } finally {
+            self::overrideViewport(self::VIEWPORT_WIDTH, self::VIEWPORT_HEIGHT);
+        }
+    }
+
+    /**
      * Napiš organizátorům on obrok19: Informace's two view pills, the Zprávy view's two
      * kinds (the whole label is the target), its button, and on the admin page a message's
      * `Vyřízeno` and the `Smazat…` summary that reveals the delete. The message is sent

@@ -36,6 +36,11 @@ use Psr\Clock\ClockInterface;
  *   listing them. An entry without a code is left out, one without a name is named by its
  *   code, and one without a list of integer ids lists nobody. programs.json rows may carry
  *   `targetRoles` and `targetSubcamps`.
+ * - registrations.json maps a participant id to their registration in kissj's session shape
+ *   (`{"1": {"status": "paid", "personalCode": …, "entryCode": …, "group": …, "deals": […]}}`,
+ *   contract 6.1); a participant without a row, or with one kissj could not have sent, has no
+ *   registration. The unfinished deals are read from it, and the enrolments list its paid
+ *   participants (no file: nobody's status is known, and they list everybody).
  * - A pairing is approved on the first poll, with a fresh token each time:
  *   `stub-<participant id>-<16 hex>`. The token is all the stub needs to know who asks.
  * - Registrations made in the app and revoked tokens are kept in
@@ -124,21 +129,6 @@ final class LocalProgramProvider implements ProgramProviderInterface
         $nickname = $this->readJson('participants.json')[(string) $id] ?? null;
         $ids = $this->registrations($this->readState())[$id] ?? [];
 
-        $role = null;
-        foreach ($this->getRoles() as $group) {
-            if (in_array($id, $group->participantIds, true)) {
-                $role = $group->role;
-                break;
-            }
-        }
-        $subcamp = null;
-        foreach ($this->getSubcampGroups() as $group) {
-            if (in_array($id, $group->participantIds, true)) {
-                $subcamp = $group->subcamp;
-                break;
-            }
-        }
-
         return new Participant(
             $id,
             is_string($nickname) ? $nickname : null,
@@ -146,9 +136,36 @@ final class LocalProgramProvider implements ProgramProviderInterface
                 $this->getPrograms(),
                 static fn(Programme $program): bool => in_array($program->id, $ids, true),
             )),
-            $role,
-            $subcamp,
+            $this->roleOf($id),
+            $this->subcampOf($id),
+            $this->registrationRows()[$id] ?? null,
         );
+    }
+
+    /** The first role of roles.json listing the participant. */
+    private function roleOf(int $id): ?string
+    {
+        return array_find($this->getRoles(), static fn(RoleGroup $group): bool => in_array($id, $group->participantIds, true))?->role;
+    }
+
+    /** The first subcamp of subcamps.json listing the participant. */
+    private function subcampOf(int $id): ?string
+    {
+        return array_find($this->getSubcampGroups(), static fn(SubcampGroup $group): bool => in_array($id, $group->participantIds, true))?->subcamp;
+    }
+
+    /** @return array<int, Registration> registrations.json's usable rows, keyed by participant id, in its order */
+    private function registrationRows(): array
+    {
+        $registrations = [];
+        foreach ($this->readJson('registrations.json') as $id => $row) {
+            $registration = Registration::fromArray($row);
+            if (is_int($id) && $registration !== null) {
+                $registrations[$id] = $registration;
+            }
+        }
+
+        return $registrations;
     }
 
     public function getParticipantIdsForProgramme(int $programmeId): array
@@ -210,6 +227,56 @@ final class LocalProgramProvider implements ProgramProviderInterface
         }
 
         return $groups;
+    }
+
+    /** The deals of registrations.json in the order they first appear there, ids ascending as kissj's. */
+    public function getPendingDeals(): array
+    {
+        $names = [];
+        $pending = [];
+        foreach ($this->registrationRows() as $id => $registration) {
+            foreach ($registration->deals as $deal) {
+                $names[$deal->slug] ??= $deal->name;
+                $pending[$deal->slug] ??= [];
+                if (!$deal->done) {
+                    $pending[$deal->slug][] = $id;
+                }
+            }
+        }
+        $groups = [];
+        foreach ($pending as $slug => $ids) {
+            $ids = array_values(array_unique($ids));
+            sort($ids);
+            // a slug that looks like a number is an integer key here: still a slug
+            $groups[] = new DealGroup((string) $slug, $names[$slug], $ids);
+        }
+
+        return $groups;
+    }
+
+    /** The participants registrations.json says have paid, or everybody without that file, ids ascending as kissj's. */
+    public function getEnrolments(): array
+    {
+        $statuses = $this->readJson('registrations.json') === []
+            ? null
+            : array_map(static fn(Registration $registration): string => $registration->status, $this->registrationRows());
+        $registrations = $this->registrations($this->readState());
+        // participant 1 exists in every event, as participantId() has it
+        $registrations[1] ??= [];
+        ksort($registrations);
+        $programmes = array_column($this->getPrograms(), 'id');
+
+        $enrolments = [];
+        foreach ($registrations as $id => $programmeIds) {
+            if ($statuses !== null && ($statuses[$id] ?? null) !== 'paid') {
+                continue;
+            }
+            $held = array_values(array_unique(array_intersect($programmeIds, $programmes)));
+            sort($held);
+            $enrolments[] = new ParticipantEnrolment($id, $this->roleOf($id), $this->subcampOf($id), $held);
+        }
+
+        return $enrolments;
     }
 
     public function getOccupancy(): array

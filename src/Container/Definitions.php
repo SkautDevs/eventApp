@@ -96,8 +96,8 @@ final class Definitions
             Auth\PairingThrottle::class => \DI\autowire()->lazy()->constructorParameter('clock', \DI\get(ClockInterface::class)),
             \App\Push\SubscribeThrottle::class => \DI\autowire()->lazy()->constructorParameter('clock', \DI\get(ClockInterface::class)),
             // One connection per request, opened and migrated on first use only: PHP-DI
-            // builds a definition on the first get(), so the homepage, the map, the links
-            // and the handbook never touch the file. A request that does pays one
+            // builds a definition on the first get(), so Profil, the map and the handbook
+            // never touch the file. A request that does pays one
             // `PRAGMA user_version` read; it stays per request because the Apache path
             // has no deploy step to hook a migration into.
             \PDO::class => function (Environment $environment) use ($root): \PDO {

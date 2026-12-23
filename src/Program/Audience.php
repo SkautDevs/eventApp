@@ -84,13 +84,26 @@ final class Audience
             $all,
             static fn(Programme $programme): bool => $programme->preregistered
                 && in_array($programme->id, $ownIds, true) === false
-                && self::autoenrols($programme, $reader),
+                && self::isOfferedTo($programme, $reader),
         );
 
         return [...$mine, ...$autoenrolled];
     }
 
-    private static function autoenrols(Programme $programme, Participant $reader): bool
+    /**
+     * Whether kissj lets $reader enrol in $programme, its time, places and window aside: not an
+     * auto-enrolled one, and offered to them by kissj's strict rule. Role `ot` has no shortcut.
+     */
+    public static function canEnrol(Programme $programme, Participant $reader): bool
+    {
+        return !$programme->preregistered && self::isOfferedTo($programme, $reader);
+    }
+
+    /**
+     * kissj's rule: the reader's role is known and in `targetRoles` (an empty list is nobody),
+     * and `targetSubcamps` is empty or holds their subcamp.
+     */
+    private static function isOfferedTo(Programme $programme, Participant $reader): bool
     {
         return $reader->role !== null
             && in_array($reader->role, $programme->targetRoles, true)

@@ -11,6 +11,7 @@ use App\Inbox\Submission;
 use App\Module\Inbox\FormPage;
 use App\Module\Info\View\InfoPage;
 use App\Program\Audience;
+use App\Program\Pending;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
@@ -37,7 +38,8 @@ use Slim\Views\Twig;
  * `SessionExpiredException`), and in that programme's sheet on `/programy` for everyone. A
  * role message appears only to a paired participant whose role it is, under `Pro: <label>`,
  * and a subcamp message only to one in that subcamp, under `Pro: <name> subcamp` (a failing
- * call leaves those out too). A
+ * call leaves those out too). A reminder appears only while it is known to hold for the
+ * reader (Pending::holding()), without such a line. A
  * session kissj no longer knows logs the reader out (Profil says why), and an outage logs
  * nobody out and is not explained here, so the list simply shows what everybody sees. A
  * toast a write left (a message sent from Zprávy) is said once, on top.
@@ -71,25 +73,29 @@ final class InfoScreen
 
         // programme id => its current name, for the participant's own programmes only
         $participant = $this->participant->read()->participant;
-        $programmes = $participant->programmes ?? [];
+        // null is a read that failed, or one nobody needs; all three come from one list answer
+        $programmes = null;
+        $sections = null;
+        $window = null;
         if ($participant !== null && $event->isEnabled('programs')) {
-            try {
-                $programmes = Audience::mine($this->provider->getPrograms(), $participant);
-            } catch (ProgramUnavailableException|ProgramDataException) {
-                // the auto-enrolled programmes are left out, the registered ones stay
-            }
+            $programmes = self::attempt($this->provider->getPrograms(...));
+            $sections = self::attempt($this->provider->getSections(...));
+            $window = self::attempt($this->provider->getRegistrationWindow(...));
         }
+        // without the list the auto-enrolled programmes are left out, the registered ones stay
+        $own = $participant === null || $programmes === null ? $participant->programmes ?? [] : Audience::mine($programmes, $participant);
         $mine = [];
-        foreach ($programmes as $program) {
+        foreach ($own as $program) {
             $mine[$program->id] = $program->name;
         }
+        $pending = $participant === null ? [] : Pending::holding($participant, $programmes, $sections, $window, $now);
         // after the read, so a reader it logged out gets the login card, not the form
         $inbox = $event->isEnabled('inbox') ? $this->form->pane($this->auth->identity(), $values, $errors) : null;
 
         $page = new InfoPage(
             // optional: an event without content/emergency.php shows no contact
             emergency: $event->emergency(),
-            groups: NotificationList::groups(NotificationList::items($messages, $mine, $now, $participant?->role, $participant?->subcamp)),
+            groups: NotificationList::groups(NotificationList::items($messages, $mine, $now, $participant?->role, $participant?->subcamp, $pending)),
             links: $event->links(),
             toast: $toast,
             view: $inbox !== null ? $view : 'info',
@@ -97,5 +103,21 @@ final class InfoScreen
         );
 
         return $this->toasts->mark($this->twig->render($response, 'info.twig', TemplateContext::of($page)), $toast);
+    }
+
+    /**
+     * What $read returns, or null when the provider fails: the page stands without it.
+     *
+     * @template T
+     * @param callable(): T $read
+     * @return T|null
+     */
+    private static function attempt(callable $read): mixed
+    {
+        try {
+            return $read();
+        } catch (ProgramUnavailableException|ProgramDataException) {
+            return null;
+        }
     }
 }

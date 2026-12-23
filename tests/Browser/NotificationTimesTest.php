@@ -27,6 +27,7 @@ final class NotificationTimesTest extends BrowserTestCase
             programmeId: null,
             role: null,
             subcamp: null,
+            pending: null,
             targetLabel: 'Všem',
             title: $title,
             body: 'Zpráva z testu.',

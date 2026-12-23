@@ -8,7 +8,6 @@ use App\EventConfig;
 use App\Module\Home\HomeModel;
 use App\Module\Home\View\HomeView;
 use App\Program\Programme;
-use App\Program\RegistrationWindow;
 use App\Program\Section;
 use App\Push\Notification;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,28 +25,19 @@ final class HomeModelTest extends TestCase
         return EventConfig::load(dirname(__DIR__, 2) . '/events', 'obrok27');
     }
 
-    private static function noWindow(): RegistrationWindow
-    {
-        return new RegistrationWindow(null, null);
-    }
-
     /** @param list<array> $news @param list<array> $mine programme rows @param array<int, array> $sections section rows */
     private static function build(
         string $now,
         ?EventConfig $event = null,
-        ?RegistrationWindow $window = null,
         array $news = [],
         array $mine = [],
         array $sections = [],
-        bool $paired = false,
     ): HomeView {
         return HomeModel::build(
             $event ?? self::obrok27(),
             $news,
             array_map(static fn(array $row): Programme => Programme::fromArray($row) ?? throw new \LogicException('no programme'), $mine),
             array_map(Section::fromArray(...), $sections),
-            $paired,
-            $window ?? self::noWindow(),
             self::prague($now),
         );
     }
@@ -72,7 +62,7 @@ final class HomeModelTest extends TestCase
     public function testThePhaseIsReadInPragueWhateverZoneNowArrivesIn(): void
     {
         // 22:30 UTC on the 18th is half past midnight on the 19th in Prague
-        $model = HomeModel::build(self::obrok27(), [], [], [], false, self::noWindow(), new \DateTimeImmutable('2027-05-18 22:30:00', new \DateTimeZone('UTC')));
+        $model = HomeModel::build(self::obrok27(), [], [], [], new \DateTimeImmutable('2027-05-18 22:30:00', new \DateTimeZone('UTC')));
 
         self::assertSame('during', $model->phase);
     }
@@ -115,41 +105,6 @@ final class HomeModelTest extends TestCase
     public function testTheRangeIsTheConfigsDates(string $start, string $end, string $expected): void
     {
         self::assertSame($expected, HomeModel::range($start, $end));
-    }
-
-    public function testTheWindowCardBeforeTheWindowNamesItsStart(): void
-    {
-        $window = new RegistrationWindow(self::prague('2027-03-15 18:00:00'), self::prague('2027-04-15 20:00:00'));
-
-        self::assertSame(['state' => 'before', 'label' => '15. 3. 2027 · 18:00'], get_object_vars(self::build('2026-11-07 12:00:00', window: $window)->window));
-    }
-
-    public function testTheWindowCardWhileOpenNamesItsEnd(): void
-    {
-        $window = new RegistrationWindow(self::prague('2027-03-15 18:00:00'), self::prague('2027-04-15 20:00:00'));
-
-        self::assertSame(['state' => 'open', 'label' => 'Do 15. 4. 2027'], get_object_vars(self::build('2027-04-01 12:00:00', window: $window)->window));
-    }
-
-    public function testTheWindowLabelsAreWrittenInPrague(): void
-    {
-        // 17:00 UTC in March is 18:00 in Prague
-        $window = new RegistrationWindow(new \DateTimeImmutable('2027-03-15 17:00:00', new \DateTimeZone('UTC')), self::prague('2027-04-15 20:00:00'));
-
-        self::assertSame('15. 3. 2027 · 18:00', self::build('2026-11-07 12:00:00', window: $window)->window->label);
-    }
-
-    public function testNoWindowCardWithoutAWindowOrAfterIt(): void
-    {
-        self::assertNull(self::build('2026-11-07 12:00:00')->window);
-        $window = new RegistrationWindow(self::prague('2027-03-15 18:00:00'), self::prague('2027-04-15 20:00:00'));
-        self::assertNull(self::build('2027-04-16 12:00:00', window: $window)->window);
-    }
-
-    public function testPairedIsPassedThrough(): void
-    {
-        self::assertTrue(self::build('2026-11-07 12:00:00', paired: true)->paired);
-        self::assertFalse(self::build('2026-11-07 12:00:00')->paired);
     }
 
     public function testTheNewsAreTodaysOnly(): void
@@ -203,6 +158,12 @@ final class HomeModelTest extends TestCase
         // the instants the shell compares with the device clock stay
         self::assertSame('2027-05-21T11:00:00+02:00', $byId[1]->start);
         self::assertSame('2027-05-21T12:30:00+02:00', $byId[1]->end);
+    }
+
+    /** Before the start Domů has no "Můj program", whatever the reader holds. */
+    public function testBeforeTheStartThereIsNoNextUp(): void
+    {
+        self::assertNull(self::build('2027-05-18 12:00:00', mine: self::mine())->nextUp);
     }
 
     public function testNextUpTimesAreWrittenAsTheProgramScreenWritesThem(): void

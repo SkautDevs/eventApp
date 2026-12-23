@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Program\Audience;
 use App\Program\Block;
 use App\Program\Blocks;
 use App\Program\LocalProgramProvider;
+use App\Program\Pending;
 use App\Program\Programme;
 use PHPUnit\Framework\TestCase;
 
@@ -107,5 +109,22 @@ final class Obrok27DemoDataTest extends TestCase
         self::assertSame(1, $participant->id);
         self::assertSame($lowest, $held);
         self::assertSame(6, Blocks::missing($blocks, $held));
+        // the checklist and the reminder count by kissj's strict rule: the served programmes name
+        // their roles and the participant holds one of them, so it is the same number
+        $now = new \DateTimeImmutable('2027-04-01T12:00:00+02:00');
+        $programmes = $this->provider->getPrograms();
+        $sections = $this->provider->getSections();
+        $offered = Pending::blocksFor($participant, $programmes, $sections, $now);
+        self::assertSame(array_column($blocks, 'key'), array_column($offered, 'key'));
+        self::assertSame(6, Pending::missingBlocks($participant, $offered));
+        self::assertSame([1], Pending::participantsMissingProgrammes($this->provider->getEnrolments(), $programmes, $sections, $now));
+        self::assertCount(count($programmes), Audience::filter($programmes, $participant), 'Program shows them everything');
+    }
+
+    public function testEveryProgrammeNamesItsRolesAsKissjSendsThem(): void
+    {
+        foreach ($this->provider->getPrograms() as $programme) {
+            self::assertSame(['ist', 'pl'], $programme->targetRoles, 'programme ' . $programme->id);
+        }
     }
 }

@@ -1,4 +1,4 @@
-import {android, inApp, installCase, ios, mobile, standalone} from '/js/shell/install.js';
+import {android, deviceCardState, inApp, installCase, ios, mobile, standalone} from '/js/shell/install.js';
 import {assert, test} from './harness.js';
 
 const media = matching => query => ({matches: query === matching});
@@ -78,4 +78,11 @@ test('android and mobile', () => {
 	assert.equal(mobile({userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'}), true);
 	assert.equal(mobile({userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', platform: 'MacIntel', maxTouchPoints: 5}), true);
 	assert.equal(mobile({userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux x86_64', maxTouchPoints: 0}), false);
+});
+
+test('deviceCardState: the card goes only in an installed app that is subscribed', () => {
+	assert.deepEqual(deviceCardState({standalone: false, subscribed: false}), {hidden: false, installed: false, subscribed: false});
+	assert.deepEqual(deviceCardState({standalone: true, subscribed: false}), {hidden: false, installed: true, subscribed: false});
+	assert.deepEqual(deviceCardState({standalone: false, subscribed: true}), {hidden: false, installed: false, subscribed: true});
+	assert.deepEqual(deviceCardState({standalone: true, subscribed: true}), {hidden: true, installed: true, subscribed: true});
 });

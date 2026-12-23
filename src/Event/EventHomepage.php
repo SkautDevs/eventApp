@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Event;
 
 /**
- * An event's `homepage`: Domů's colophon, the footer logo (a path under www/) and the line
- * `footerText` followed by the link `footerLinkLabel` to `footerLinkHref`. Each is kept as
- * the config gives it, `''` included; an undeclared one is null.
+ * An event's `homepage`: Profil's `O aplikaci`, the footer logo (a path under www/) and the
+ * line `footerText` followed by the link `footerLinkLabel` to `footerLinkHref`. Each is kept
+ * as the config gives it, `''` included; an undeclared one is null.
  */
 final readonly class EventHomepage
 {

@@ -1,7 +1,48 @@
 {% extends fragment ? "_screen.twig" : "_layout.twig" %}
 
 {% set activeTab = 'homepage' %}
-{% set eventName = event.shortName ?? event.name %}
+
+{# A notification as a full card, the same markup as on Informace. #}
+{% macro news(item) %}
+	<div class="news" data-key="message-{{ item.id }}">
+		<p><strong>{{ item.title }}</strong> <small class="news-when" data-sent-at="{{ item.at }}">{{ item.when }}</small></p>
+		{% if item.programme is not null %}<p class="news-programme">{{ item.programme }}</p>{% endif %}
+		{% if item.role is not null %}<p class="news-programme">Pro: {{ item.role }}</p>{% endif %}
+		<p class="news-body">{{ item.body }}</p>
+	</div>
+{% endmacro %}
+
+{# What is still open for the reader (Home\Checklist), or null for nothing to show. An item's
+   key is its data-key, never an id: a deal's may hold characters an id must not. A deal's
+   link is the reader's own secret: it is this href and nothing else. #}
+{% macro checklist(list) %}
+	{% if list %}
+		<section class="checklist" data-key="checklist">
+			{% if list.done %}
+				<p class="checklist-row"><i class="checklist-mark fas fa-check-circle" aria-hidden="true"></i> Všechno máš hotovo.</p>
+			{% else %}
+				{% set marks = {todo: 'far fa-circle', waiting: 'far fa-clock', done: 'fas fa-check-circle'} %}
+				{% set words = {todo: 'zbývá', waiting: 'čeká se', done: 'hotovo'} %}
+				<h2>Co ještě zbývá</h2>
+				<ul>
+					{% for item in list.items %}
+						<li class="checklist-item is-{{ item.state }}" data-key="{{ item.key }}">
+							{% set body %}<i class="checklist-mark {{ marks[item.state] }}" aria-hidden="true"></i><span class="checklist-label">{{ item.label }}</span><span class="sr-only"> ({{ words[item.state] }})</span>{% endset %}
+							{% if item.href is null %}
+								<div class="checklist-row">{{ body }}</div>
+							{% elseif item.external %}
+								{# opens in a new tab, so the app stays where it was #}
+								<a class="checklist-row" href="{{ item.href }}" target="_blank" rel="noopener">{{ body }}<i class="checklist-out fas fa-external-link-alt" aria-hidden="true"></i><span class="sr-only"> (otevře se v nové záložce)</span></a>
+							{% else %}
+								<a class="checklist-row" href="{{ item.href }}">{{ body }}</a>
+							{% endif %}
+						</li>
+					{% endfor %}
+				</ul>
+			{% endif %}
+		</section>
+	{% endif %}
+{% endmacro %}
 
 {% block content %}
 	{# kissj no longer knew the reader's session while this page was rendered: logged out here, and told so #}
@@ -17,25 +58,16 @@
 		<img class="logo mainLogo" src="{{ event.assets.mainLogo }}" alt="{{ event.name }}">
 	{% endif %}
 
-	{# logged out, in every phase: the way in #}
-	{% if not home.paired %}
-		{% include '_pair_card.twig' %}
-	{% endif %}
-
 	{% if home.phase == 'before' %}
-		{% include '_install.twig' %}
-		{% include '_notifications.twig' %}
+		{{ _self.checklist(checklist) }}
 
-		<h2 class="home-kicker">Co tě čeká</h2>
-		{% if home.window and home.window.state == 'before' %}
-			<article class="link-card"><h3>Přihlašování na programy</h3><p class="card-date">{{ home.window.label }}</p></article>
-		{% elseif home.window and home.window.state == 'open' %}
-			{% if home.paired %}
-				<article class="link-card"><h3>Výběr programů</h3><p class="card-date">{{ home.window.label }}</p><a class="btn btn-primary" href="{{ url_for('programs') }}">Vybrat programy</a></article>
-			{% else %}
-				<article class="link-card"><h3>Výběr programů</h3><p class="card-date">{{ home.window.label }}</p><p>Výběr programů je otevřený. Programy si můžeš prohlédnout v sekci Program.</p></article>
-			{% endif %}
+		{% if latest %}
+			{{ _self.news(latest) }}
+			<p data-key="news-all"><a class="btn" href="{{ url_for('info') }}">Všechny notifikace</a></p>
 		{% endif %}
+
+		{% include '_device.twig' %}
+
 		{# www/js/home/countdown.js redraws the days from the device clock, and hides the card once the
 		   start has come: a copy cached the day before still counts right #}
 		{% set days = home.countdown.days %}
@@ -53,16 +85,10 @@
 		   each saying "včera …", until the network brings a fresh one. #}
 		<h2 class="home-date" data-home-date>{{ home.todayLabel }}</h2>
 		{% if 'info' in event.features %}
-			{# today's notifications as full cards, the same markup as on Informace #}
 			{% for item in home.news %}
-				<div class="news" data-key="message-{{ item.id }}">
-					<p><strong>{{ item.title }}</strong> <small class="news-when" data-sent-at="{{ item.at }}">{{ item.when }}</small></p>
-					{% if item.programme is not null %}<p class="news-programme">{{ item.programme }}</p>{% endif %}
-					{% if item.role is not null %}<p class="news-programme">Pro: {{ item.role }}</p>{% endif %}
-					<p class="news-body">{{ item.body }}</p>
-				</div>
+				{{ _self.news(item) }}
 			{% endfor %}
-			<p><a class="btn" href="{{ url_for('info') }}">Starší notifikace</a></p>
+			<p data-key="news-older"><a class="btn" href="{{ url_for('info') }}">Starší notifikace</a></p>
 		{% endif %}
 
 		{# The participant's programmes. Every one of theirs is here: the server shows the
@@ -85,22 +111,15 @@
 			</section>
 		{% endif %}
 
-		{% include '_install.twig' %}
-		{% include '_notifications.twig' %}
+		{{ _self.checklist(checklist) }}
+
+		{% include '_device.twig' %}
 	{% endif %}
 
-	{# only the urgent ones — the full list is on Informace #}
+	{# only the urgent ones — the full list is on Informace. Keyed, as the notifikace buttons
+	   above are: unkeyed, the morph would turn one of these paragraphs into another when a
+	   button comes or goes, and leave a link's target on it. #}
 	{% for link in links|filter(link => link.highlight ?? false) %}
-		<p><a class="highlight" href="{{ link.href }}"{% if link.href starts with 'http://' or link.href starts with 'https://' %} target="_blank" rel="noopener"{% endif %}>{{ link.label }} {% if link.icon %}<i class="{{ link.icon }}"></i>{% endif %}{% if link.suffix ?? false %} {{ link.suffix }}{% endif %}</a></p>
+		<p data-key="link-{{ link.href }}"><a class="highlight" href="{{ link.href }}"{% if link.href starts with 'http://' or link.href starts with 'https://' %} target="_blank" rel="noopener"{% endif %}>{{ link.label }} {% if link.icon %}<i class="{{ link.icon }}"></i>{% endif %}{% if link.suffix ?? false %} {{ link.suffix }}{% endif %}</a></p>
 	{% endfor %}
-
-	<div class="colophon">
-		{% if event.homepage.footerLogo ?? false %}
-			<p><img class="logo" src="{{ event.homepage.footerLogo }}" alt=""></p>
-		{% endif %}
-		{% if event.homepage.footerLinkHref ?? false %}
-			<p>{{ event.homepage.footerText }} <a href="{{ event.homepage.footerLinkHref }}" target="_blank" rel="noopener">{{ event.homepage.footerLinkLabel }}</a></p>
-		{% endif %}
-		<p class="credit"><a href="https://devs.skauting.cz/" target="_blank">S ❤ vybrousil Lung</a></p>
-	</div>
 {% endblock %}

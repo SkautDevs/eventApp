@@ -26,7 +26,9 @@ final class NotificationList
      * for a reader without one or not paired, who sees no role message); a message for one
      * subcamp only a reader in it (`$subcamp`, the same way; role `ot` included, which sees
      * every programme but only its own messages). A subcamp message's `Pro:` line is its
-     * `target_label`, the name it was sent under. Order is kept: MessageRepository::visible()
+     * `target_label`, the name it was sent under. A reminder (`pending`) only a reader for whom
+     * it still holds (`$pending`, Program\Pending::holding()), and it has no `Pro:` line: it
+     * says itself what is to be done. Order is kept: MessageRepository::visible()
      * is newest first.
      *
      * @param list<Message> $messages MessageRepository::visible() rows, newest first
@@ -36,10 +38,12 @@ final class NotificationList
      * keep saying "právě teď".
      * @param string|null $role the reader's kissj role code
      * @param string|null $subcamp the reader's kissj subcamp code
+     * @param list<string> $pending what the reader is known still to have to do; none for a
+     *                              reader not paired or not read
      *
      * @return list<Notification>
      */
-    public static function items(array $messages, array $mine, \DateTimeImmutable $now, ?string $role = null, ?string $subcamp = null): array
+    public static function items(array $messages, array $mine, \DateTimeImmutable $now, ?string $role = null, ?string $subcamp = null, array $pending = []): array
     {
         $items = [];
         foreach ($messages as $message) {
@@ -51,6 +55,9 @@ final class NotificationList
                 continue;
             }
             if ($message->subcamp !== null && $message->subcamp !== $subcamp) {
+                continue;
+            }
+            if ($message->pending !== null && !in_array($message->pending, $pending, true)) {
                 continue;
             }
             $sentAt = self::sentAt($message->sentAt);

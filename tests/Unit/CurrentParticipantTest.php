@@ -97,6 +97,16 @@ final class CurrentParticipantTest extends TestCase
                 throw new \LogicException('not asked');
             }
 
+            public function getPendingDeals(): array
+            {
+                throw new \LogicException('not asked');
+            }
+
+            public function getEnrolments(): array
+            {
+                throw new \LogicException('not asked');
+            }
+
             public function getOccupancy(): array
             {
                 throw new \LogicException('not asked');

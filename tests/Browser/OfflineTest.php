@@ -297,9 +297,10 @@ final class OfflineTest extends BrowserTestCase
         self::freezeServerClock('2027-04-01T12:00:00+02:00');
         self::resetStubState('obrok27');
         self::visit('/obrok27/');
+        // before any other page: one still loading when the worker claims its pages stays without it
+        $cache = self::waitForPrecache('obrok27');
         self::pair('obrok27');
         self::visit('/obrok27/programy/vyber');
-        $cache = self::waitForPrecache('obrok27');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
         self::script('document.querySelector(\'.vb-card .pl-open[data-pg-open="87"]\').click(); window.__marker = true;');
         self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="87"] form[action$="/vymenit"]\') !== null;');
@@ -313,6 +314,125 @@ final class OfflineTest extends BrowserTestCase
         self::visit('/obrok27/programy');
         self::waitFor('return document.querySelector(\'.vb-card[data-key="87"] .pl-tag\') !== null && document.querySelector(\'.vb-card[data-key="48"] .pl-tag\') === null;');
         self::resetStubState('obrok27');
+    }
+
+    /**
+     * Domů's checklist asks for picks, so every write on Program has to replace Domů's stored
+     * copy too, not Program's alone. The copy is marked before each write: a swap, then on the
+     * same sheet a withdrawal and a register.
+     */
+    public function testEveryWriteOnProgramRefetchesTheStoredHome(): void
+    {
+        self::freezeServerClock('2027-04-01T12:00:00+02:00');
+        self::resetStubState('obrok27');
+        self::visit('/obrok27/');
+        // before any other page: one still loading when the worker claims its pages stays without it
+        $cache = self::waitForPrecache('obrok27');
+        self::pair('obrok27');
+        self::visit('/obrok27/programy/vyber');
+        self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::waitForCachedPage($cache, '/obrok27/', 'data-key="deal-sfh"');
+        self::script('document.querySelector(\'.vb-card .pl-open[data-pg-open="87"]\').click();');
+        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="87"] form[action$="/vymenit"]\') !== null;');
+
+        foreach (['Zapsáno: ' => 1, 'Zápis zrušen: ' => 2, 'Zapsáno:  ' => 1] as $toast => $taps) {
+            self::waitFor('return document.querySelector(".sheet-body.is-open .sheet-footer button:not([disabled])") !== null;');
+            self::assertTrue(self::asyncScript(<<<'JS'
+                const done = arguments[arguments.length - 1];
+                caches.open(arguments[0])
+                    .then(cache => cache.put('/obrok27/', new Response('before the write', {headers: {'Content-Type': 'text/html'}})))
+                    .then(() => done(true), () => done(false));
+                JS, [$cache]));
+            for ($tap = 0; $tap < $taps; $tap++) {
+                self::tap('.sheet-body.is-open .sheet-footer button');
+            }
+            self::waitFor('const t = document.querySelector("[data-toast] strong"); return t !== null && t.textContent.indexOf(arguments[0]) === 0;', [trim($toast)], 20);
+            self::waitForCachedPage($cache, '/obrok27/', 'data-key="deal-sfh"');
+        }
+        self::resetStubState('obrok27');
+    }
+
+    /**
+     * The stored Domů follows the identity: the login's copy has the reader's own checklist,
+     * and after the logout no stored page holds their deal's link any more.
+     */
+    public function testTheStoredHomeFollowsALoginAndALogout(): void
+    {
+        self::visit('/obrok27/');
+        $cache = self::waitForPrecache('obrok27');
+        self::$browser->manage()->deleteAllCookies();
+        self::pair('obrok27');
+        self::waitForCachedPage($cache, '/obrok27/', 'https://deal.example/sfh#token=t1');
+
+        self::visit('/obrok27/profil');
+        self::waitFor('return document.readyState === "complete";');
+        self::logOut('obrok27');
+        self::waitForCachedPage($cache, '/obrok27/', 'data-key="login"');
+        self::assertSame([], self::asyncScript(<<<'JS'
+            const done = arguments[arguments.length - 1];
+            caches.keys()
+                .then(names => Promise.all(names.map(name => caches.open(name).then(cache => cache.keys().then(keys => Promise.all(keys.map(key =>
+                    cache.match(key).then(response => response.text()).then(text => (text.includes('deal.example') ? key.url : null)))))))))
+                .then(found => done(found.flat().filter(Boolean)), error => done([String(error)]));
+            JS));
+    }
+
+    /** At the gate with no signal: the stored Profil draws the registration and the same QR. */
+    public function testProfilShowsTheQrOffline(): void
+    {
+        self::visit('/obrok27/');
+        $cache = self::waitForPrecache('obrok27');
+        self::$browser->manage()->deleteAllCookies();
+        self::pair('obrok27');
+        self::visit('/obrok27/profil');
+        $drawn = self::script('return document.querySelector(".entry-qr path").getAttribute("d");');
+        self::assertNotEmpty($drawn);
+        self::waitForCachedPage($cache, '/obrok27/profil', 'class="entry-qr"');
+        self::stopServer();
+
+        self::visit('/obrok27/profil');
+
+        self::assertTrue(self::script('const s = document.querySelector(".entry-qr svg"); return s.getClientRects().length > 0 && s.querySelector("path").getAttribute("d") === arguments[0];', [$drawn]), 'the same QR, on show');
+        self::assertSame('Zaplacená', self::script('return document.querySelector(".profile-registration dd").textContent;'));
+    }
+
+    /**
+     * The QR is its owner's: no cache holds it after the logout, nor after another person's
+     * login took the browser over without one (the worker's reconcile()), when the stored
+     * Profil draws that person's. On `blocks`, whose participants 1 and 3 both have a QR.
+     */
+    public function testNoCacheKeepsAFormerReadersQr(): void
+    {
+        foreach (['logout', 'another login'] as $end) {
+            self::visit('/blocks/');
+            $cache = self::waitForPrecache('blocks');
+            self::$browser->manage()->deleteAllCookies();
+            self::pair('blocks');
+            self::visit('/blocks/profil');
+            $drawn = self::script('return document.querySelector(".entry-qr path").getAttribute("d");');
+            self::assertNotEmpty($drawn);
+            self::waitForCachedPage($cache, '/blocks/profil', $drawn);
+
+            if ($end === 'logout') {
+                self::logOut('blocks');
+                self::waitForCachedPage($cache, '/blocks/profil', 'Nejsi přihlášen');
+            } else {
+                self::editSession('blocks', static fn(array $bag): array => ['identity' => ['participantId' => 3, 'sessionToken' => 'stub-3-0000000000000000'] + $bag['identity']] + $bag);
+                self::visit('/blocks/');
+                self::waitForCachedPage($cache, '/blocks/profil', '<meta name="push-identity" content="3">');
+                self::waitForCachedPage($cache, '/blocks/profil', 'class="entry-qr"');
+            }
+
+            self::assertSame([], self::asyncScript(<<<'JS'
+                const done = arguments[arguments.length - 1];
+                const drawn = arguments[0];
+                // this event's: an earlier test may have left the browser paired in another one
+                caches.keys()
+                    .then(names => Promise.all(names.filter(name => name.startsWith('eventapp-blocks-')).map(name => caches.open(name).then(cache => cache.keys().then(keys => Promise.all(keys.map(key =>
+                        cache.match(key).then(response => (/html/.test(response.headers.get('Content-Type') || '') ? response.text() : '')).then(text => (text.includes(drawn) || text.includes('ABCDEF') ? key.url : null)))))))))
+                    .then(found => done(found.flat().filter(Boolean)), error => done([String(error)]));
+                JS, [$drawn]), $end);
+        }
     }
 
     /**
@@ -489,6 +609,17 @@ final class OfflineTest extends BrowserTestCase
         if (!$offline) {
             $devTools->execute('Network.disable');
         }
+    }
+
+    /** Both taps of the logout on the event's Profil on show, and the logged-out page after them. */
+    private static function logOut(string $slug): void
+    {
+        $button = '[data-screen="/' . $slug . '/profil"] .profile-logout button';
+        // Moje registrace pushes it under the fold, where a tap would land on the tab bar
+        self::script('document.querySelector(arguments[0]).scrollIntoView({block: "center"});', [$button]);
+        self::tap($button);
+        self::tap($button);
+        self::waitFor('const m = document.querySelector(\'meta[name="push-identity"]\'); return document.readyState === "complete" && m !== null && m.content === "";', [], 20);
     }
 
     private static function waitForCachedPage(string $cache, string $path, string $needle): void

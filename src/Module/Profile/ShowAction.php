@@ -11,16 +11,19 @@ use App\Auth\PairingState;
 use App\EventConfig;
 use App\Module\Profile\View\PairingView;
 use App\Module\Profile\View\ProfilePage;
+use App\Module\Profile\View\RegistrationView;
 use App\Program\Audience;
 use App\Program\Participant;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
+use App\Program\Registration;
 use App\Program\RoleLabel;
 use App\Toast\Toasts;
 use App\View\TemplateContext;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use Slim\Views\Twig;
 
 /**
@@ -33,7 +36,8 @@ use Slim\Views\Twig;
  * Paired, the participant is read best effort (CurrentParticipant), before the identity is
  * taken, since a session kissj no longer knows logs the reader out on that read: under the
  * name, the reader's role and subcamp (roleLine()) and, for an event with Program, what
- * Program shows them (programFilter()). A failed read shows neither.
+ * Program shows them (programFilter()), then their registration in KissJ with the entry QR
+ * (registration()). A failed read shows none of them.
  */
 final class ShowAction
 {
@@ -44,6 +48,7 @@ final class ShowAction
         private readonly ProgramProviderInterface $provider,
         private readonly EventConfig $event,
         private readonly Toasts $toasts,
+        private readonly LoggerInterface $logger,
         private readonly Twig $twig,
     ) {}
 
@@ -69,9 +74,21 @@ final class ShowAction
             },
             roleLine: $participant === null ? null : $this->roleLine($participant),
             programFilter: $participant === null || !$this->event->isEnabled('programs') ? null : self::programFilter($participant),
+            registration: $participant?->registration === null ? null : $this->registration($participant->registration),
         );
 
         return $this->toasts->mark($this->twig->render($response, 'profile.twig', TemplateContext::of($page)), $toast);
+    }
+
+    /** Logged when the QR is missing though there is an entry code: its owner stands at the gate without it. The event is all the line names. */
+    private function registration(#[\SensitiveParameter] Registration $registration): RegistrationView
+    {
+        $view = RegistrationView::of($registration, $this->event->kissjUrl);
+        if ($view->qr === null && $registration->entryCode !== null) {
+            $this->logger->warning('profile.qr-failed', ['event' => $this->event->slug]);
+        }
+
+        return $view;
     }
 
     /**

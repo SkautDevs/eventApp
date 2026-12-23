@@ -379,8 +379,9 @@ What the server does with subscriptions and sends:
 
 On kissj, the answers are cached in `var/cache/<slug>/`, one JSON file per entry
 (`list.json` — sections, programmes and the registration window — and one
-`session-<hash>.json` per device session, the participant and their registrations; the
-token is in no filename), served for `PROGRAM_CACHE_TTL` seconds and then refetched. The
+`session-<hash>.json` per device session, the participant, their registrations and, since
+contract 6.1, their entry code, personal code and deal links, all secrets; the file is
+`0600` and the token is in no filename), served for `PROGRAM_CACHE_TTL` seconds and then refetched. The
 pairing calls, the revoke and a programme's participants are never cached. A register or
 unregister that succeeds deletes that session's entry, so the page its redirect lands on
 asks kissj again (a `written-<entry>.json` marker keeps a read that was already under way

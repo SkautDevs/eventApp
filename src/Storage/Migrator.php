@@ -22,9 +22,10 @@ final class Migrator
         2 => 'step2',
         3 => 'step3',
         4 => 'step4',
+        5 => 'step5',
     ];
 
-    public const int VERSION = 4;
+    public const int VERSION = 5;
 
     public function migrate(\PDO $pdo): void
     {
@@ -132,6 +133,15 @@ final class Migrator
     private function step4(\PDO $pdo): void
     {
         $pdo->exec('ALTER TABLE messages ADD COLUMN subcamp TEXT NULL');
+    }
+
+    /**
+     * What a reminder asks its readers for (MessageRepository): `programmes` or `deal:<slug>`,
+     * NULL for every other message and for every one logged before this step.
+     */
+    private function step5(\PDO $pdo): void
+    {
+        $pdo->exec('ALTER TABLE messages ADD COLUMN pending TEXT NULL');
     }
 
     private static function messagesTable(): string

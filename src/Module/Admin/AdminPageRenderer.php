@@ -16,8 +16,11 @@ use App\Module\Admin\View\NotifyResult;
 use App\Module\Admin\View\ProgrammeGroup;
 use App\Module\Admin\View\ProgrammeOption;
 use App\Module\Admin\View\ReachRow;
+use App\Module\Admin\View\ReminderTarget;
 use App\Module\Admin\View\RoleOption;
 use App\Module\Admin\View\SubcampOption;
+use App\Program\Blocks;
+use App\Program\Pending;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\Programme;
@@ -37,7 +40,7 @@ use Slim\Views\Twig;
 /**
  * The admin page as the admin actions render it (View\AdminPage): the send form (with a
  * fresh one-time nonce), the result a send flashed, the Dosah table, the roles, the
- * subcamps and the programme picker grouped by day, the participants' messages for an
+ * subcamps, the reminders and the programme picker grouped by day, the participants' messages for an
  * event with `inbox` (View\InboxSection), and the message log fifty to a page; and the 403
  * page of a refused POST, which hands back what was typed.
  */
@@ -48,6 +51,16 @@ final class AdminPageRenderer
 
     /** The page size of the handled participants' messages, paged by `inbox`. */
     public const int INBOX_PAGE = 20;
+
+    private const string PROGRAMMES_TARGET = 'pending:programmes';
+
+    private const string PROGRAMMES_LABEL = 'Nemají vybrané programy';
+
+    /** a deal's slug follows */
+    private const string DEAL_TARGET = 'pending:deal:';
+
+    /** the deal's name follows */
+    private const string DEAL_LABEL = 'Nemají hotové: ';
 
     public const string SIGNATURE_ERROR = 'Podpis je povinný a smí mít nejvýš 40 znaků.';
 
@@ -66,6 +79,13 @@ final class AdminPageRenderer
      */
     private readonly \WeakMap $subcampReads;
 
+    /**
+     * reminders() per request, as roles(): one read of the deals and of the enrolments at most.
+     *
+     * @var \WeakMap<ServerRequestInterface, array{reminders: list<ReminderTarget>|null}>
+     */
+    private readonly \WeakMap $reminderReads;
+
     public function __construct(
         private readonly EventConfig $event,
         private readonly AdminSession $admin,
@@ -78,6 +98,7 @@ final class AdminPageRenderer
     ) {
         $this->roleReads = new \WeakMap();
         $this->subcampReads = new \WeakMap();
+        $this->reminderReads = new \WeakMap();
     }
 
     /**
@@ -99,6 +120,7 @@ final class AdminPageRenderer
         [$programmes, $unavailable] = $this->programmes();
         $roles = $this->roles($request);
         $subcamps = $this->subcampGroups($request);
+        $reminders = $this->reminders($request) ?? [];
         // the names only when there is a subcamp to name, a row or a refused target
         $names = ($subcamps ?? []) !== [] || str_starts_with($values->target ?? '', 'subcamp:') ? $this->subcampNames() : [];
 
@@ -116,9 +138,10 @@ final class AdminPageRenderer
             result: is_array($result) ? NotifyResult::fromArray($result) : null,
             errors: $errors,
             values: $values,
-            reach: $this->reach($roles, $subcamps ?? [], $names),
+            reach: $this->reach($roles, $subcamps ?? [], $names, $reminders),
             roles: self::roleOptions($roles ?? [], $values->target),
             subcamps: $this->subcampOptions($subcamps ?? [], $names, $values->target),
+            reminders: self::reminderOptions($reminders, $values->target),
             groups: self::programmeOptions($programmes, $this->clock->now()->setTimezone(Zone::prague())),
             programmesUnavailable: $unavailable,
             log: $this->messages->page($slug, $page, self::LOG_PAGE),
@@ -207,6 +230,89 @@ final class AdminPageRenderer
     }
 
     /**
+     * The reminders for Komu and the Dosah table, each with the participants it holds for: those
+     * with programmes to pick, on an event with blocks and only while its registration window is
+     * ahead or open (Pending::canStillPick()), and those with a deal unfinished, one target per
+     * deal, one that everybody has finished included. Read as roles() reads the roles: never
+     * cached across requests, once per request. The enrolments are not asked for when nobody
+     * could pick.
+     *
+     * @return list<ReminderTarget>|null null when a read failed: then none is offered
+     */
+    public function reminders(ServerRequestInterface $request): ?array
+    {
+        if (!isset($this->reminderReads[$request])) {
+            try {
+                $reminders = [...$this->programmeReminder(), ...$this->dealReminders()];
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                $reminders = null;
+            }
+            $this->reminderReads[$request] = ['reminders' => $reminders];
+        }
+
+        return $this->reminderReads[$request]['reminders'];
+    }
+
+    /**
+     * @return list<ReminderTarget> one or none
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    private function programmeReminder(): array
+    {
+        $now = $this->clock->now();
+        if (!$this->event->isEnabled('programs') || !Pending::canStillPick($this->provider->getRegistrationWindow(), $now)) {
+            return [];
+        }
+        $programmes = $this->provider->getPrograms();
+        $sections = $this->provider->getSections();
+        if (Blocks::of($programmes, $sections) === []) {
+            return [];
+        }
+
+        return [new ReminderTarget(
+            self::PROGRAMMES_TARGET,
+            self::PROGRAMMES_LABEL,
+            Pending::participantsMissingProgrammes($this->provider->getEnrolments(), $programmes, $sections, $now),
+        )];
+    }
+
+    /**
+     * @return list<ReminderTarget> in kissj's order
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    private function dealReminders(): array
+    {
+        $reminders = [];
+        foreach ($this->provider->getPendingDeals() as $deal) {
+            $reminders[] = new ReminderTarget(self::DEAL_TARGET . $deal->slug, self::DEAL_LABEL . $deal->name, $deal->participantIds);
+        }
+
+        return $reminders;
+    }
+
+    /**
+     * The reminders for Komu. A refused reminder keeps its target, as a refused role send does
+     * (roleOptions()), under its label as far as the value tells it: a deal by its slug, and
+     * what names no reminder at all as typed.
+     *
+     * @param list<ReminderTarget> $reminders
+     * @return list<ReminderTarget>
+     */
+    private static function reminderOptions(array $reminders, string $target): array
+    {
+        if (!str_starts_with($target, 'pending:') || in_array($target, array_column($reminders, 'value'), true)) {
+            return $reminders;
+        }
+        $label = match (true) {
+            $target === self::PROGRAMMES_TARGET => self::PROGRAMMES_LABEL,
+            str_starts_with($target, self::DEAL_TARGET) && $target !== self::DEAL_TARGET => self::DEAL_LABEL . substr($target, strlen(self::DEAL_TARGET)),
+            default => $target,
+        };
+
+        return [...$reminders, new ReminderTarget($target, $label, [])];
+    }
+
+    /**
      * `<name> subcamp`, as Dosah, Komu and the message log name a subcamp: the name from
      * the programme list (contract 4.3), or the code when the list does not name it or
      * cannot be read.
@@ -284,18 +390,19 @@ final class AdminPageRenderer
 
     /**
      * The Dosah table: `Všem` first, then each role in kissj's order, then each subcamp in
-     * kissj's order. A role's or a subcamp's participants are its ids and its subscribed ones
-     * those of them with a subscription; `Všem` has the sum over the roles (unknown without
-     * roles; the subcamps are not added, a participant is in a role and maybe a subcamp too),
+     * kissj's order, then each reminder. A role's, a subcamp's or a reminder's participants are its ids and its
+     * subscribed ones those of them with a subscription; `Všem` has the sum over the roles
+     * (unknown without roles; the rest is not added, it is the same participants again),
      * every participant with a subscription, and the subscriptions saved by no logged-in
      * participant.
      *
      * @param list<RoleGroup>|null $roles
      * @param list<SubcampGroup> $subcamps
      * @param array<string, string> $names
+     * @param list<ReminderTarget> $reminders
      * @return list<ReachRow>
      */
-    private function reach(?array $roles, array $subcamps, array $names): array
+    private function reach(?array $roles, array $subcamps, array $names, array $reminders): array
     {
         $slug = $this->event->slug;
         $subscribed = $this->subscriptions->subscribedParticipantIds($slug);
@@ -327,7 +434,17 @@ final class AdminPageRenderer
             );
         }
 
-        return [$everyone, ...$rows, ...$subcampRows];
+        $reminderRows = [];
+        foreach ($reminders as $reminder) {
+            $reminderRows[] = new ReachRow(
+                $reminder->label,
+                count($reminder->participantIds),
+                count(array_intersect($reminder->participantIds, $subscribed)),
+                0,
+            );
+        }
+
+        return [$everyone, ...$rows, ...$subcampRows, ...$reminderRows];
     }
 
     /** Podpis: required, at most 40 characters. */

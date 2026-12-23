@@ -1,0 +1,29 @@
+{# The device card, on Domů and Profil: saving the app and turning the notifications on, as two
+   steps. The server cannot know what this device has already done, so the card, each step and
+   each done line are rendered hidden, and the scripts draw them all in one go once they know:
+   www/js/shell/install.js the card and step one (deviceCardState(), installCase()),
+   www/js/push/index.js step two (cardState()). A finished step is its done line. Step one shows
+   the one paragraph of its case: offer (Chrome's kept offer, shown from the button, since its
+   prompt needs a tap), inApp (a social app's in-app browser on a phone), ios, android. Without
+   JavaScript the card stays hidden, and the page's notice says what does not work.
+   Step two is only for an event with push. #}
+<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden>
+	<h2>Nastav si aplikaci</h2>
+	<div class="device-step" data-install-step data-key="install-step" data-morph-keep="hidden" hidden>
+		<h3>1. Ulož si {{ event.shortName ?? event.name }} na plochu</h3>
+		<p class="install" data-install="offer" data-morph-keep="hidden" hidden><button type="button" class="btn install-btn">Uložit jako aplikaci</button></p>
+		<p class="install" data-install="inApp" data-morph-keep="hidden" hidden>Tady aplikaci uložit nejde. Otevři stránku v prohlížeči: v menu ⋮ nebo ⋯ zvol Otevřít v prohlížeči.</p>
+		<p class="install" data-install="ios" data-morph-keep="hidden" hidden>Klepni na Sdílet a pak na Přidat na plochu. Pokud tu volbu nevidíš, otevři stránku v Safari.</p>
+		<p class="install" data-install="android" data-morph-keep="hidden" hidden>V menu prohlížeče ⋮ zvol Přidat na plochu nebo Instalovat aplikaci. Pokud tu volbu nevidíš, otevři stránku v Chromu.</p>
+	</div>
+	<p class="device-done" data-install-done data-key="install-done" data-morph-keep="hidden" hidden><i class="fas fa-check-circle" aria-hidden="true"></i>Na ploše už ji máš.</p>
+	{% if 'push' in event.features %}
+		<div class="device-step" data-push-step data-key="push-step" data-morph-keep="hidden" hidden>
+			<h3>2. Zapni si notifikace</h3>
+			<p class="push-intro">Pošleme ti změny programu a důležité zprávy od organizátorů.</p>
+			<p class="push-enable"><button type="button" class="btn btn-primary" data-push-toggle>Zapnout notifikace</button></p>
+			<p class="push-status" role="status" data-morph-keep="hidden" hidden></p>
+		</div>
+		<p class="device-done" data-push-on data-key="push-done" data-morph-keep="hidden" hidden><i class="fas fa-check-circle" aria-hidden="true"></i>Notifikace máš zapnuté.</p>
+	{% endif %}
+</section>

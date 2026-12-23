@@ -159,4 +159,31 @@ final class AudienceTest extends TestCase
 
         self::assertSame([], self::ids(Audience::mine($all, self::reader(null, 'orange'))));
     }
+
+    public function testCanEnrolNeedsTheRoleAndTheSubcamp(): void
+    {
+        $everySubcamp = self::programme(roles: ['ist', 'tl']);
+        $orange = self::programme(roles: ['ist', 'tl'], subcamps: ['orange']);
+
+        self::assertTrue(Audience::canEnrol($everySubcamp, self::reader('tl', 'green')));
+        self::assertTrue(Audience::canEnrol($everySubcamp, self::reader('tl', null)));
+        self::assertTrue(Audience::canEnrol($orange, self::reader('tl', 'orange')));
+        self::assertFalse(Audience::canEnrol($orange, self::reader('tl', 'green')));
+        self::assertFalse(Audience::canEnrol($orange, self::reader('tl', null)));
+        self::assertFalse(Audience::canEnrol($orange, self::reader('guest', 'orange')));
+    }
+
+    /** kissj's rule, where shows() is lenient: a missing role, an empty list and `ot` get nothing. */
+    public function testCanEnrolIsStricterThanShows(): void
+    {
+        self::assertFalse(Audience::canEnrol(self::programme(roles: ['ist']), self::reader(null, null)));
+        self::assertFalse(Audience::canEnrol(self::programme(), self::reader('ist', null)));
+        self::assertFalse(Audience::canEnrol(self::programme(roles: ['ist']), self::reader('ot', null)));
+        self::assertTrue(Audience::canEnrol(self::programme(roles: ['ot']), self::reader('ot', null)));
+    }
+
+    public function testNobodyEnrolsInAnAutoenrolledProgramme(): void
+    {
+        self::assertFalse(Audience::canEnrol(self::programme(roles: ['ist'], preregistered: true), self::reader('ist', null)));
+    }
 }

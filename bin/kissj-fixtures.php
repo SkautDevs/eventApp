@@ -19,7 +19,8 @@
 // answer where the fixtures have one, becomes the stub's `{"<id>": {"capacity": …, "enrolled": …}}`
 // and is removed where they have none. registered.json gives the
 // fixture participant, read through the session endpoint from participant.json, the
-// programmes kissj lists for them, keyed by their participant id. participants.json
+// programmes kissj lists for them, keyed by their participant id, and registrations.json their
+// registration, keyed the same way, in the session's own shape. participants.json
 // (nicknames), roles.json (each role code with its participant ids) and subcamps.json (each
 // subcamp's code, Czech name and participant ids) are hand-written and not touched.
 // --clamp-all-day moves calendar-export "all day" entries (00:00-23:59) to the given hours
@@ -126,6 +127,7 @@ $write('programs.json', $programs);
 $write('sections.json', $sections);
 $write('places.json', $places);
 $write('registered.json', [(string) $participant->id => $registered]);
+$write('registrations.json', [(string) $participant->id => $participant->registration?->toArray()]);
 if ($window->start !== null || $window->end !== null) {
     $write('registration.json', ['start' => $window->start?->format(DATE_ATOM), 'end' => $window->end?->format(DATE_ATOM)]);
 } elseif (is_file($target . '/registration.json') && !unlink($target . '/registration.json')) {

@@ -66,7 +66,7 @@ final class ShellScriptTest extends AppTestCase
     }
 
     /**
-     * The install card is rendered hidden on Domů and Profil, its four paragraphs too:
+     * The device card is rendered hidden on Domů and Profil, step one's four paragraphs too:
      * www/js/shell/install.js unhides the card and at most one of them, by the case it
      * finds (tests/js/install.test.js, InstallTest).
      */
@@ -76,7 +76,7 @@ final class ShellScriptTest extends AppTestCase
             $html = (string) $this->request($this->createApp(), 'GET', $path)->getBody();
 
             foreach ([
-                '<section class="install-card" aria-label="Instalace" data-install-card data-key="install-card" data-morph-keep="hidden" hidden>',
+                '<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden>',
                 '<p class="install" data-install="offer" data-morph-keep="hidden" hidden><button type="button" class="btn install-btn">Uložit jako aplikaci</button></p>',
                 '<p class="install" data-install="inApp" data-morph-keep="hidden" hidden>Tady aplikaci uložit nejde. Otevři stránku v prohlížeči: v menu ⋮ nebo ⋯ zvol Otevřít v prohlížeči.</p>',
                 '<p class="install" data-install="ios" data-morph-keep="hidden" hidden>Klepni na Sdílet a pak na Přidat na plochu. Pokud tu volbu nevidíš, otevři stránku v Safari.</p>',
@@ -97,8 +97,8 @@ final class ShellScriptTest extends AppTestCase
 
         // the cases themselves are tests/js/install.test.js's, the drawing InstallTest's
         foreach ([
-            "document.querySelectorAll('[data-install-card]')",
-            "document.querySelectorAll('[data-install]')",
+            "document.querySelectorAll('[data-device-card]')",
+            "querySelectorAll('[data-install]')",
             'export function installCase(',
             '/FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\\/|LinkedInApp/',
         ] as $needle) {

@@ -47,7 +47,7 @@ final class ProgramCacheTest extends AppTestCase
     }
 
     /** obrok19's own programme, cached on 1 October at 09:15, and a kissj that no longer answers. */
-    private function appDuringAnOutage(bool $withEntry = true): App
+    private function appDuringAnOutage(bool $withEntry = true, ?ThrowingProgramProvider $down = null): App
     {
         if ($withEntry) {
             $stub = new LocalProgramProvider(dirname(__DIR__, 2) . '/events/obrok19/fixtures', $this->stubState);
@@ -61,7 +61,7 @@ final class ProgramCacheTest extends AppTestCase
                     'registration' => ['start' => null, 'end' => null],
                 ]);
         }
-        $down = new ThrowingProgramProvider(programsException: new \App\Program\ProgramUnavailableException('down'));
+        $down ??= new ThrowingProgramProvider(programsException: new \App\Program\ProgramUnavailableException('down'));
 
         return $this->createApp(overrides: [
             ProgramProviderInterface::class => fn(ContainerInterface $c): ProgramProviderInterface => new CachingProgramProvider(
@@ -86,6 +86,46 @@ final class ProgramCacheTest extends AppTestCase
         self::assertStringNotContainsString('Programy se nepodařilo načíst', $html);
         self::assertMatchesRegularExpression('/<section class="screen"[^>]*\sdata-stale="1"/', $html);
         self::assertCount(1, $this->reported, 'Sentry sees kissj failing while the reader sees nothing wrong');
+    }
+
+    /**
+     * The deploy of contract 6.1 during an outage: the reader's session entry has no
+     * `registration`, so it is not served, and kissj does not answer. Every screen still
+     * comes, the programme unpersonalised with its notice, and the reader stays logged in.
+     */
+    public function testAnEntryWithoutARegistrationInAnOutageIsNoErrorPage(): void
+    {
+        $token = 'stub-1-0000000000000000';
+        $entry = ['id' => 1, 'nickname' => 'Jana', 'programmes' => [], 'role' => 'ist', 'subcamp' => null];
+        (new FileCache($this->dir))->set(CachingProgramProvider::sessionKey($token), $entry);
+        $app = $this->appDuringAnOutage(down: new ThrowingProgramProvider(
+            programsException: new \App\Program\ProgramUnavailableException('down'),
+            identityException: new \App\Program\ProgramUnavailableException('down'),
+        ));
+        $this->loginAs($app, 1, 'Jana Nováková');
+
+        foreach (['/', '/programy', '/programy/moje', '/informace', '/profil'] as $path) {
+            $response = $this->request($app, 'GET', $path);
+            self::assertSame(200, $response->getStatusCode(), $path);
+            self::assertStringContainsString('<span class="tab-avatar" aria-hidden="true">JN</span>', (string) $response->getBody(), $path . ': still logged in');
+        }
+        $html = (string) $this->request($app, 'GET', '/programy')->getBody();
+        self::assertStringContainsString('Osobní program se nepodařilo načíst.', $html);
+        self::assertStringContainsString('Ukázková vycházka', $html);
+    }
+
+    /** The entry holds the registration's secrets: a logout deletes it even when kissj cannot be told. */
+    public function testALogoutDeletesTheSessionsEntry(): void
+    {
+        $cache = new FileCache($this->dir);
+        $key = CachingProgramProvider::sessionKey('stub-1-0000000000000000');
+        $cache->set($key, ['id' => 1]);
+        $app = $this->appDuringAnOutage();
+        $this->loginAs($app, 1, 'Jana Nováková');
+
+        self::assertSame(302, $this->request($app, 'POST', '/profil/odpojit')->getStatusCode());
+
+        self::assertNull($cache->get($key));
     }
 
     public function testTheTimestampIsTheEntrysFetchTimeInPrague(): void

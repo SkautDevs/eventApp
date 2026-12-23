@@ -11,7 +11,7 @@ namespace App\Push;
  * Prague, which the day groups are made from. `programme` is the name of the programme the
  * message is about, and `role` the label of the role or the subcamp it was sent to (the role's
  * Czech label, RoleLabel, or the subcamp message's `target_label`, `<name> subcamp`); both
- * are null for a message to everyone.
+ * are null for a message to everyone and for a reminder.
  */
 final readonly class Notification
 {

@@ -60,6 +60,16 @@ abstract class DelegatingProvider implements ProgramProviderInterface
         return $this->inner->getSubcampGroups();
     }
 
+    public function getPendingDeals(): array
+    {
+        return $this->inner->getPendingDeals();
+    }
+
+    public function getEnrolments(): array
+    {
+        return $this->inner->getEnrolments();
+    }
+
     public function getOccupancy(): array
     {
         return $this->inner->getOccupancy();

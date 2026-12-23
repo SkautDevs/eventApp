@@ -24,7 +24,7 @@ The form is the second view of the Informace screen, switched like Místa's `Map
 
 The Zprávy pane is per reader, as Profil is. `Inbox\FormPage::pane()` builds its `Inbox\View\InboxPage` (who the reader writes as, the promise, `EventConfig::emergency()` for the call buttons, the values and the errors), which the template reads as `inbox`. The identity is read from the session after the screen's participant read, so a reader that read logged out gets the login card.
 
-When the reader is logged out, the pane shows the heading `Napiš organizátorům`, the line `Napsat můžeš po přihlášení.` and Domů's login card (`_pair_card.twig`, as Program's Moje does), whose `Přihlásit se` leads to Profil, and no form. When the reader is paired, it shows, top to bottom:
+When the reader is logged out, the pane shows the heading `Napiš organizátorům`, the line `Napsat můžeš po přihlášení.` and the login card (`_pair_card.twig`, as Program's Moje does), whose `Přihlásit se` leads to Profil, and no form. When the reader is paired, it shows, top to bottom:
 
 1. the heading `Napiš organizátorům`;
 2. when the event has crisis contacts, a `section.emergency.inbox-urgent` named by its first line, `Když jde o zdraví nebo bezpečí, nepiš a zavolej:` (plain text, not a link), and the same list of contacts the Informace view shows (`templates/_emergency_contacts.twig`), each with its `Zavolat` button, a `tel:` link with the spaces stripped; the screen is precached and a `tel:` link needs no network, so it dials offline too. An event without crisis contacts (obrok19) shows neither the line nor the list, so nothing points at a contact that does not exist;

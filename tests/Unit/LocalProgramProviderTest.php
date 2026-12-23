@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Program\Deal;
+use App\Program\DealGroup;
+use App\Program\Group;
 use App\Program\Occupancy;
 use App\Program\PairingStatus;
+use App\Program\ParticipantEnrolment;
+use App\Program\Registration;
 use App\Program\RegistrationRefusedException;
 use App\Program\RoleGroup;
 use App\Program\SubcampGroup;
@@ -649,6 +654,90 @@ final class LocalProgramProviderTest extends TestCase
         // the file says nobody has 12, though participant 3 does: never below 0
         $provider->unregister(self::token(3), 12);
         self::assertEquals(new Occupancy(5, 0), $provider->getOccupancy()[12]);
+    }
+
+    /** Compared with assertTrue(), so a failure prints no code, though these are invented. */
+    public function testTheRegistrationComesFromItsFile(): void
+    {
+        $provider = $this->blocks();
+        $first = new Registration('paid', 'ABCDEF', '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77', null, [new Deal('sfh', 'Bezpečný skauting', false, 'https://deal.example/sfh#token=t1')]);
+        $third = new Registration('paid', null, '7d2e9c10-1a2b-4c3d-8e4f-5a6b7c8d9e0f', new Group('troop', 'Stopaři', null), []);
+
+        self::assertTrue($provider->getParticipant(self::token(1))->registration == $first, 'participant 1');
+        self::assertTrue($provider->getParticipant(self::token(3))->registration == $third, 'participant 3');
+        self::assertSame(['approved', 'open'], [
+            $provider->getParticipant(self::token(2))->registration?->status,
+            $provider->getParticipant(self::token(4))->registration?->status,
+        ]);
+    }
+
+    /** A row kissj could not have sent is no registration either, as the other optional files' irregular rows are left out. */
+    public function testAParticipantWithoutARowHasNoRegistration(): void
+    {
+        $this->withFixtures(
+            [
+                'registered.json' => ['1' => [], '2' => [], '3' => []],
+                'registrations.json' => [
+                    '2' => ['status' => 'open', 'personalCode' => null, 'entryCode' => null, 'group' => null, 'deals' => []],
+                    '3' => ['status' => 'paid'],
+                ],
+            ],
+            static function (LocalProgramProvider $provider): void {
+                self::assertNull($provider->getParticipant(self::token(1))->registration);
+                self::assertNotNull($provider->getParticipant(self::token(2))->registration);
+                self::assertNull($provider->getParticipant(self::token(3))->registration);
+            },
+        );
+    }
+
+    public function testNoFileIsNoRegistration(): void
+    {
+        $provider = $this->korbo();
+
+        self::assertNull($provider->getParticipant(self::pair($provider))->registration);
+        self::assertSame([], $provider->getPendingDeals());
+    }
+
+    public function testPendingDealsListWhoHasNotFinished(): void
+    {
+        self::assertEquals([new DealGroup('sfh', 'Bezpečný skauting', [1])], $this->blocks()->getPendingDeals());
+    }
+
+    /** As kissj, a deal everybody has finished is a row with nobody in it, and ids ascend. */
+    public function testADealEverybodyFinishedListsNobody(): void
+    {
+        $row = static fn(array ...$deals): array => ['status' => 'open', 'personalCode' => null, 'entryCode' => null, 'group' => null, 'deals' => $deals];
+        $deal = static fn(string $slug, bool $done): array => ['slug' => $slug, 'name' => 'Deal ' . $slug, 'isDone' => $done, 'url' => null];
+        $this->withFixtures(
+            ['registrations.json' => ['7' => $row($deal('b', false), $deal('a', true)), '2' => $row($deal('a', true), $deal('b', false))]],
+            static fn(LocalProgramProvider $provider) => self::assertEquals(
+                [new DealGroup('b', 'Deal b', [2, 7]), new DealGroup('a', 'Deal a', [])],
+                $provider->getPendingDeals(),
+            ),
+        );
+    }
+
+    public function testEnrolmentsListThePaidParticipants(): void
+    {
+        $provider = $this->blocks();
+        self::assertEquals(
+            [new ParticipantEnrolment(1, 'ist', null, [10]), new ParticipantEnrolment(3, 'tl', null, [10, 12, 21])],
+            $provider->getEnrolments(),
+        );
+
+        // the picks made in the app count
+        $provider->unregister(self::token(1), 10);
+        self::assertSame([], $this->blocks()->getEnrolments()[0]->programmeIds);
+        $provider->register(self::token(1), 12);
+        self::assertSame([12], $this->blocks()->getEnrolments()[0]->programmeIds);
+
+        // without a registrations file nobody's status is known: everybody is listed
+        self::assertEquals(
+            [new ParticipantEnrolment(1, 'ist', 'orange', []), new ParticipantEnrolment(2, 'ist', 'green', []), new ParticipantEnrolment(3, 'tl', 'orange', []), new ParticipantEnrolment(4, 'ot', null, [])],
+            array_map(static fn(ParticipantEnrolment $one): ParticipantEnrolment => new ParticipantEnrolment($one->id, $one->role, $one->subcamp, []), $this->roles()->getEnrolments()),
+        );
+        // and an event without registered.json has its participant 1, with nothing
+        self::assertEquals([new ParticipantEnrolment(1, null, null, [])], (new LocalProgramProvider($this->stateDir . '/none/fixtures', $this->stateDir))->getEnrolments());
     }
 
     public function testNoOccupancyFileIsNoOccupancy(): void

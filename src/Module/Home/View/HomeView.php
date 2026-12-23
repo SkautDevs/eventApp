@@ -9,9 +9,8 @@ use App\Push\Notification;
 /**
  * Domů's view model (HomeModel::build()). `phase` is where the event is on the Prague
  * calendar — `before`, `during` or `after`, null for an event without dates (rendered as
- * during); the countdown is there only before the start, the window card only while the
- * registration window is ahead or open, and `nextUp` only when the participant has a
- * programme to show. `news` is today's notifications.
+ * during); the countdown is there only before the start, `nextUp` only from it and when the
+ * participant has a programme to show. `news` is today's notifications.
  */
 final readonly class HomeView
 {
@@ -20,8 +19,6 @@ final readonly class HomeView
         public ?string $phase,
         public string $todayLabel,
         public ?Countdown $countdown,
-        public ?WindowCard $window,
-        public bool $paired,
         public array $news,
         public ?NextUpView $nextUp,
     ) {}

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Browser;
 
+use App\Push\MessageRepository;
+use App\Storage\Database;
+use App\Storage\Migrator;
 use Facebook\WebDriver\WebDriverKeys;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -834,6 +837,89 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return document.querySelector(arguments[0] + \' form[action$="/prihlasit"]\') !== null;', [$footer]);
         self::assertSame('Zapsat program', self::script('return document.querySelector(arguments[0] + " button").textContent;', [$footer]));
         self::assertFalse(self::script('return document.querySelector(arguments[0] + " button").hasAttribute("data-confirm");', [$footer]));
+    }
+
+    /**
+     * Domů's checklist does not go on asking for a pick already made: a register in the sheet
+     * refreshes Domů, kept in the stack, for its next show, and so does a withdrawal.
+     */
+    public function testAWriteCountsTheChecklistOnDomuAnew(): void
+    {
+        self::resetStubState('blocks');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::pinClock(self::BLOCKS_OPEN);
+        self::pair('blocks');
+        self::visit('/blocks/');
+        $counts = 'const l = document.querySelector(\'[data-screen="/blocks/"]:not([hidden]) .checklist [data-key="programmes"] .checklist-label\'); return l !== null && l.textContent === arguments[0];';
+        self::waitFor($counts, ['Zbývá ti vybrat 2 bloky']);
+        self::script('window.__marker = true;');
+
+        foreach (['Zapsáno: Šifry' => [1, 'Zbývá ti vybrat 1 blok'], 'Zápis zrušen: Šifry' => [2, 'Zbývá ti vybrat 2 bloky']] as $toast => [$taps, $label]) {
+            self::tap('.checklist [data-key="programmes"] a');
+            self::waitFor('return location.pathname === "/blocks/programy/vyber" && document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+            self::script('document.querySelector(\'.vb-card .pl-open[data-pg-open="12"]\').click();');
+            self::waitForSheet('12');
+            for ($tap = 0; $tap < $taps; $tap++) {
+                self::tap('.sheet-body.is-open .sheet-footer button');
+            }
+            self::waitForLanding($toast, '12');
+            self::waitFor('return document.querySelector(".sheet-body.is-open .sheet-footer button:not([disabled])") !== null;');
+            self::tap('.sheet.is-open .sheet-close');
+            self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+
+            self::tap('.tabbar a.tab[href="/blocks/"]');
+            self::waitFor($counts, [$label]);
+        }
+        self::assertTrue(self::script('return window.__marker === true;'), 'a new document was loaded');
+    }
+
+    /**
+     * A reminder to pick programmes is asked for no longer than it holds: the pick in the sheet
+     * that fills the last block takes it off Domů and Informace, on the screens kept in the
+     * stack and in the worker's stored copies alike, without a new document.
+     */
+    public function testTheLastPickTakesTheReminderAway(): void
+    {
+        self::writeStubRegistrations('blocks', ['1' => [10, 12]]);
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::pinClock(self::BLOCKS_OPEN);
+        $pdo = Database::open(dirname(__DIR__, 2) . '/' . self::DATABASE);
+        (new Migrator())->migrate($pdo);
+        $messages = new MessageRepository($pdo);
+        $messages->add(event: 'blocks', programmeId: null, role: null, subcamp: null, pending: 'programmes', targetLabel: 'Nemají vybrané programy', title: 'Vyber si programy', body: 'tělo', signature: 'test', sent: 1, removed: 0, unreached: null, at: new \DateTimeImmutable('2027-04-01 11:00:00'));
+
+        self::visit('/blocks/');
+        $cache = self::waitForPrecache('blocks');
+        self::pair('blocks');
+        self::visit('/blocks/informace');
+        $listed = 'return document.querySelector(\'[data-screen="\' + arguments[0] + \'"]:not([hidden])\') !== null && [...document.querySelectorAll(\'[data-screen="\' + arguments[0] + \'"] .news strong\')].some(el => el.textContent === "Vyber si programy") === arguments[1];';
+        self::waitFor($listed, ['/blocks/informace', true]);
+        self::script('window.__marker = true;');
+        self::tap('.tabbar a.tab[href="/blocks/"]');
+        self::waitFor($listed, ['/blocks/', true]);
+
+        self::tap('.checklist [data-key="programmes"] a');
+        self::waitFor('return location.pathname === "/blocks/programy/vyber" && document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::script('document.querySelector(\'.vb-card .pl-open[data-pg-open="20"]\').click();');
+        self::waitForSheet('20');
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Kánoe', '20');
+        self::waitFor('return document.querySelector(".sheet-body.is-open .sheet-footer button:not([disabled])") !== null;');
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+
+        foreach (['/blocks/', '/blocks/informace'] as $path) {
+            self::tap('.tabbar a.tab[href="' . $path . '"]');
+            self::waitFor($listed, [$path, false]);
+            self::assertTrue(self::waitForAsync(<<<'JS'
+                const done = arguments[arguments.length - 1];
+                caches.open(arguments[0])
+                    .then(cache => cache.match(arguments[1]))
+                    .then(copy => (copy ? copy.text() : ''))
+                    .then(text => done(text !== '' && !text.includes('Vyber si programy')), () => done(false));
+                JS, [$cache, $path]), $path . ': the stored copy');
+        }
+        self::assertTrue(self::script('return window.__marker === true;'), 'a new document was loaded');
     }
 
     /** The `blocks` event's Výběr for its participant 1, who holds Lezení, with Keramika's sheet open. */

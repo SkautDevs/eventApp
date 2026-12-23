@@ -31,6 +31,7 @@ final class AdminNotifyTest extends AppTestCase
         $_ENV['ADMIN_TOKEN_OBROK19'] = 'tajny-token';
         $_ENV['ADMIN_TOKEN_KORBO26'] = 'korbo-token';
         $_ENV['ADMIN_TOKEN_ROLES'] = 'roles-token';
+        $_ENV['ADMIN_TOKEN_BLOCKS'] = 'blocks-token';
         $this->sender = new SpyPushSender();
         $this->pdo = self::memoryDb();
         $this->messages = new MessageRepository($this->pdo);
@@ -38,7 +39,7 @@ final class AdminNotifyTest extends AppTestCase
 
     protected function tearDown(): void
     {
-        unset($_ENV['ADMIN_TOKEN_OBROK19'], $_ENV['ADMIN_TOKEN_OBROK27'], $_ENV['ADMIN_TOKEN_KORBO26'], $_ENV['ADMIN_TOKEN_MIQUIK26'], $_ENV['ADMIN_TOKEN_ROLES']);
+        unset($_ENV['ADMIN_TOKEN_OBROK19'], $_ENV['ADMIN_TOKEN_OBROK27'], $_ENV['ADMIN_TOKEN_KORBO26'], $_ENV['ADMIN_TOKEN_MIQUIK26'], $_ENV['ADMIN_TOKEN_ROLES'], $_ENV['ADMIN_TOKEN_BLOCKS']);
         parent::tearDown();
     }
 
@@ -338,7 +339,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testARefusedHideShowsTheExpiredLinkPageWithoutAnEcho(): void
     {
-        $id = $this->messages->add(event: 'obrok19', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'T', body: 'B', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'obrok19', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'T', body: 'B', signature: 'Lung', sent: 1, removed: 0, unreached: null);
 
         $response = $this->request($this->app(), 'POST', '/admin/notify/' . $id . '/hidden', ['csrf' => 'abc', 'hidden' => '1', 'signature' => 'Lung']);
 
@@ -491,10 +492,11 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(303, $response->getStatusCode());
         self::assertNull($this->sender->calls[0][5]);
         self::assertSame('/korbo26/informace', $this->sender->calls[0][4]);
-        self::assertCount(9, $this->sender->calls[0]);
+        self::assertCount(10, $this->sender->calls[0]);
         self::assertNull($this->sender->calls[0][6], 'a message for everyone names no programme');
         self::assertNull($this->sender->calls[0][7], 'nor a role');
         self::assertNull($this->sender->calls[0][8], 'nor a subcamp');
+        self::assertNull($this->sender->calls[0][9], 'nor a reminder');
         $logged = $this->messages->page('korbo26', 1)[0];
         self::assertSame(['Změna', 'Lung', null, 'Všem'], [$logged->title, $logged->signature, $logged->programmeId, $logged->targetLabel]);
         self::assertNull($logged->unreached);
@@ -517,10 +519,11 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(303, $response->getStatusCode());
         self::assertContains(1, $this->sender->calls[0][5]);
         self::assertSame(sprintf('/korbo26/programy#section-%d-program-%d', $programme['section']['id'], $programme['id']), $this->sender->calls[0][4]);
-        self::assertCount(9, $this->sender->calls[0]);
+        self::assertCount(10, $this->sender->calls[0]);
         self::assertSame($programme['id'], $this->sender->calls[0][6], 'the payload names the programme');
         self::assertNull($this->sender->calls[0][7], 'a programme send names no role');
         self::assertNull($this->sender->calls[0][8], 'nor a subcamp');
+        self::assertNull($this->sender->calls[0][9], 'nor a reminder');
         $logged = $this->messages->page('korbo26', 1)[0];
         self::assertSame($programme['id'], $logged->programmeId);
         self::assertSame($programme['name'], $logged->targetLabel);
@@ -672,6 +675,16 @@ final class AdminNotifyTest extends AppTestCase
                 return [];
             }
 
+            public function getPendingDeals(): array
+            {
+                return [];
+            }
+
+            public function getEnrolments(): array
+            {
+                return [];
+            }
+
             public function getOccupancy(): array
             {
                 return [];
@@ -796,7 +809,7 @@ final class AdminNotifyTest extends AppTestCase
     public function testTheLogPagesByFifty(): void
     {
         for ($i = 1; $i <= 51; $i++) {
-            $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Zpráva č. ' . $i . '.', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+            $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Zpráva č. ' . $i . '.', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         }
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
@@ -820,7 +833,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testHidingIsRecordedAndReversible(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $csrf = $this->logIn($app, 'korbo-token');
 
@@ -843,7 +856,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testHidingNeedsAPodpis(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $csrf = $this->logIn($app, 'korbo-token');
 
@@ -856,7 +869,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testHidingNeedsTheSessionAndTheEventsOwnMessage(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $csrf = $this->logIn($app, 'korbo-token');
 
@@ -864,7 +877,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame(403, $forged->getStatusCode());
         self::assertCount(1, $this->messages->visible('korbo26'));
 
-        $foreign = $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Cizí', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $foreign = $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Cizí', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $response = $this->request($app, 'POST', '/admin/notify/' . $foreign . '/hidden', ['csrf' => $csrf, 'hidden' => '1', 'signature' => 'Jana']);
         self::assertSame(404, $response->getStatusCode());
         self::assertCount(1, $this->messages->visible('obrok27'));
@@ -872,8 +885,8 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testARoleMessageInTheLogIsMarkedAsARole(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Pro IST', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
-        $this->messages->add(event: 'korbo26', programmeId: 5, role: null, subcamp: null, targetLabel: 'Volejbal', title: 'Pro volejbal', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: null, role: 'ist', subcamp: null, pending: null, targetLabel: 'IST', title: 'Pro IST', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: 5, role: null, subcamp: null, pending: null, targetLabel: 'Volejbal', title: 'Pro volejbal', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: 0);
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
 
@@ -885,7 +898,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testMarkupInTheLogIsShownAsText(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: '<b>x</b>', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: '<b>x</b>', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
 
@@ -927,7 +940,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame('push.sent', $records[0]->message);
         self::assertSame(\Monolog\Level::Info, $records[0]->level);
         // no participant id, no title, no body
-        self::assertSame(['event' => 'korbo26', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => $programme['id'], 'role' => null, 'subcamp' => null], $records[0]->context);
+        self::assertSame(['event' => 'korbo26', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => $programme['id'], 'role' => null, 'subcamp' => null, 'pending' => null], $records[0]->context);
     }
 
     public function testARoleSendIsLoggedWithItsRoleCode(): void
@@ -942,7 +955,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertCount(1, $records);
         self::assertSame('push.sent', $records[0]->message);
         // a role code, but no participant id, no title, no body
-        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => 'ist', 'subcamp' => null], $records[0]->context);
+        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => 'ist', 'subcamp' => null, 'pending' => null], $records[0]->context);
     }
 
     public function testAReusedNonceSendsNothingAndReturnsTheTypedMessage(): void
@@ -1010,7 +1023,7 @@ final class AdminNotifyTest extends AppTestCase
     {
         $pdo = AppTestCase::memoryDb();
         $throwing = new class implements \App\Push\PushSenderInterface {
-            public function sendToEvent(string $event, string $title, string $body, ?string $icon = null, ?string $url = null, ?array $participantIds = null, ?int $programme = null, ?string $role = null, ?string $subcamp = null): \App\Push\SendResult
+            public function sendToEvent(string $event, string $title, string $body, ?string $icon = null, ?string $url = null, ?array $participantIds = null, ?int $programme = null, ?string $role = null, ?string $subcamp = null, ?string $pending = null): \App\Push\SendResult
             {
                 throw new \RuntimeException('push service exploded');
             }
@@ -1123,6 +1136,16 @@ final class AdminNotifyTest extends AppTestCase
                 return [];
             }
 
+            public function getPendingDeals(): array
+            {
+                return [];
+            }
+
+            public function getEnrolments(): array
+            {
+                return [];
+            }
+
             public function getOccupancy(): array
             {
                 return [];
@@ -1181,7 +1204,7 @@ final class AdminNotifyTest extends AppTestCase
 
     public function testTheSendFormsPodpisSaysItIsNotShown(): void
     {
-        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
+        $id = $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Změna', body: 'text', signature: 'Lung', sent: 1, removed: 0, unreached: null);
         $app = $this->korbo();
         $this->logIn($app, 'korbo-token');
 
@@ -1394,7 +1417,7 @@ final class AdminNotifyTest extends AppTestCase
         $logged = $this->messages->page('roles', 1)[0];
         self::assertSame(['orange', null, null, 'Oranžový subcamp', 1], [$logged->subcamp, $logged->role, $logged->programmeId, $logged->targetLabel, $logged->unreached]);
         // a subcamp code, but no participant id, no title, no body
-        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => null, 'subcamp' => 'orange'], $log->getRecords()[0]->context);
+        self::assertSame(['event' => 'roles', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => null, 'subcamp' => 'orange', 'pending' => null], $log->getRecords()[0]->context);
         $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
         self::assertMatchesRegularExpression('#<strong>Odesláno: 2</strong>[^<]*, adresátů bez notifikací: 1</p>#', $html);
         self::assertMatchesRegularExpression('#</strong> · Subcamp: Oranžový subcamp</p>#', $html);
@@ -1504,5 +1527,369 @@ final class AdminNotifyTest extends AppTestCase
         self::assertContains(['orange subcamp', '2', '0'], self::reach($html));
         $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'subcamp:green', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
         self::assertSame('green subcamp', $this->messages->page('roles', 1)[0]->targetLabel);
+    }
+
+    // --- reminders ---
+
+    private const string PROGRAMMES_OPTION = '<option value="pending:programmes">Nemají vybrané programy</option>';
+
+    private const string DEAL_OPTION = '<option value="pending:deal:sfh">Nemají hotové: Bezpečný skauting</option>';
+
+    /**
+     * The `blocks` fixture event with its registration window open: participant 1 has blocks to
+     * pick and owes the deal `sfh`, 2 (`approved`) has it done, 3 has every block and no deal,
+     * 4 is not paid and has no deal.
+     */
+    private function blocksApp(?ProgramProviderInterface $provider = null, string $at = '2027-04-01T12:00:00+02:00', array $overrides = []): \Slim\App
+    {
+        return $this->createApp('blocks', overrides: $overrides + [
+            ProgramProviderInterface::class => $provider ?? $this->blocksProvider(),
+            ClockInterface::class => new FixedClock(new \DateTimeImmutable($at)),
+            PushSenderInterface::class => $this->sender,
+            \PDO::class => $this->pdo,
+        ], fixtureEvent: true);
+    }
+
+    /** The local source of `blocks`: `down` names the reads that fail, `calls` counts the reads; `deals` replaces the deals. */
+    private function blocksProvider(): DelegatingProvider
+    {
+        return new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+            /** @var list<string> */
+            public array $down = [];
+
+            /** @var array<string, int> */
+            public array $calls = [];
+
+            /** @var list<\App\Program\DealGroup>|null */
+            public ?array $deals = null;
+
+            private function ask(string $read): void
+            {
+                $this->calls[$read] = ($this->calls[$read] ?? 0) + 1;
+                if (in_array($read, $this->down, true)) {
+                    throw new \App\Program\ProgramUnavailableException('kissj down');
+                }
+            }
+
+            public function getPrograms(): array
+            {
+                $this->ask('programmes');
+
+                return parent::getPrograms();
+            }
+
+            public function getPendingDeals(): array
+            {
+                $this->ask('deals');
+
+                return $this->deals ?? parent::getPendingDeals();
+            }
+
+            public function getEnrolments(): array
+            {
+                $this->ask('enrolments');
+
+                return parent::getEnrolments();
+            }
+        };
+    }
+
+    public function testKomuOffersTheReminders(): void
+    {
+        $provider = $this->blocksProvider();
+        $app = $this->blocksApp($provider);
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertMatchesRegularExpression('#</optgroup>\s*<optgroup label="Připomenutí">\s*' . preg_quote(self::PROGRAMMES_OPTION, '#') . '\s*' . preg_quote(self::DEAL_OPTION, '#') . '\s*</optgroup>\s*<optgroup label="čtvrtek 20. 5.">#u', $html);
+        self::assertSame(1, $provider->calls['deals'], 'one render asks for the deals once');
+        self::assertSame(1, $provider->calls['enrolments'], 'and for the enrolments once');
+        self::assertStringNotContainsString('deal.example', $html, "a participant's own link is not the organisers'");
+
+        $again = (string) $this->request($app, 'POST', '/admin/notify', ['title' => ''] + self::SEND + ['target' => 'pending:deal:sfh', 'csrf' => $csrf])->getBody();
+        self::assertStringContainsString('<option value="pending:deal:sfh" selected>Nemají hotové: Bezpečný skauting</option>', $again);
+        self::assertSame(1, substr_count($again, ' selected>'));
+    }
+
+    /** The subcamps come before the reminders; the roles event has both, once it is lent a deal. */
+    public function testTheRemindersComeAfterTheSubcamps(): void
+    {
+        $roles = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState);
+        $app = $this->rolesApp([ProgramProviderInterface::class => new class ($roles) extends DelegatingProvider {
+            public function getPendingDeals(): array
+            {
+                return [new \App\Program\DealGroup('sfh', 'Bezpečný skauting', [3])];
+            }
+        }]);
+        $this->logIn($app, 'roles-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertMatchesRegularExpression('#<optgroup label="Subcamp">.*?</optgroup>\s*<optgroup label="Připomenutí">\s*' . preg_quote(self::DEAL_OPTION, '#') . '\s*</optgroup>#su', $html);
+        self::assertSame(['Zelený subcamp', 'Nemají hotové: Bezpečný skauting'], array_column(array_slice(self::reach($html), -2), 0));
+    }
+
+    public function testAnEventWithoutBlocksOffersNoProgrammeReminder(): void
+    {
+        $app = $this->rolesApp();
+        $this->logIn($app, 'roles-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertStringNotContainsString('Nemají vybrané programy', $html);
+        self::assertStringNotContainsString('Připomenutí', $html);
+    }
+
+    /** @return iterable<string, array{string, bool}> the clock, and whether the programmes reminder makes sense then */
+    public static function windowStates(): iterable
+    {
+        yield 'before the window' => ['2027-03-01T12:00:00+01:00', true];
+        yield 'at its start' => ['2027-03-15T18:00:00+01:00', true];
+        yield 'its last second' => ['2027-05-22T23:59:59+02:00', true];
+        yield 'at its end' => ['2027-05-23T00:00:00+02:00', false];
+    }
+
+    /** After the window nobody can pick any more: not offered, the enrolments not asked for, and a late send refused. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('windowStates')]
+    public function testTheProgrammeReminderEndsWithTheWindow(string $at, bool $offered): void
+    {
+        $provider = $this->blocksProvider();
+        $app = $this->blocksApp($provider, $at);
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+        self::assertSame($offered, str_contains($html, self::PROGRAMMES_OPTION));
+        self::assertSame($offered ? 1 : 0, $provider->calls['enrolments'] ?? 0);
+        self::assertStringContainsString(self::DEAL_OPTION, $html, 'a deal does not depend on the window');
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'pending:programmes', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+        self::assertSame($offered ? 303 : 422, $response->getStatusCode());
+        self::assertCount($offered ? 1 : 0, $this->sender->calls);
+        self::assertSame(!$offered, str_contains((string) $response->getBody(), 'Vybrané připomenutí neexistuje.'));
+    }
+
+    public function testDosahHasARowPerReminder(): void
+    {
+        $this->subscribe('blocks', 'a', 1);
+        $this->subscribe('blocks', 'b', 1);
+        $this->subscribe('blocks', 'c', 3);
+        $this->subscribe('blocks', 'd', null);
+        $app = $this->blocksApp();
+        $this->logIn($app, 'blocks-token');
+
+        $rows = self::reach((string) $this->request($app, 'GET', '/admin/notify')->getBody());
+
+        self::assertSame([
+            ['Všem', '4', '2 + 1 nepřihlášených'],
+            ['IST', '2', '1'],
+            ['Vedoucí oddílů', '1', '1'],
+            ['Hosté', '1', '0'],
+            ['Nemají vybrané programy', '1', '1'],
+            ['Nemají hotové: Bezpečný skauting', '1', '1'],
+        ], array_slice($rows, 1));
+    }
+
+    /**
+     * Through the sender's own row query: the subscriptions of participant 1 alone, not those of
+     * a participant outside the list nor one saved by nobody logged in.
+     */
+    public function testAProgrammeReminderReachesOnlyThoseWithBlocksToPick(): void
+    {
+        $this->subscribe('blocks', 'one', 1);
+        $this->subscribe('blocks', 'three', 3);
+        $this->subscribe('blocks', 'nobody', null);
+        $log = new \Monolog\Handler\TestHandler();
+        $app = $this->blocksApp(overrides: [\Psr\Log\LoggerInterface::class => new \Monolog\Logger('eventapp', [$log])]);
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'pending:programmes', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+
+        self::assertSame(303, $response->getStatusCode());
+        self::assertCount(1, $this->sender->calls);
+        $call = $this->sender->calls[0];
+        self::assertSame([1], $call[5]);
+        self::assertSame(['/blocks/informace', null, null, null, 'programmes'], [$call[4], $call[6], $call[7], $call[8], $call[9]]);
+        self::assertSame(['https://push.example/one'], array_column((new SubscriptionRepository($this->pdo))->forEvent('blocks', $call[5]), 'endpoint'));
+        $logged = $this->messages->page('blocks', 1)[0];
+        self::assertSame(['programmes', null, null, null, 'Nemají vybrané programy', 0], [$logged->pending, $logged->programmeId, $logged->role, $logged->subcamp, $logged->targetLabel, $logged->unreached]);
+        self::assertMatchesRegularExpression('#</strong> · Připomenutí: Nemají vybrané programy</p>#u', (string) $this->request($app, 'GET', '/admin/notify')->getBody());
+        // the label only: no participant id, no link, no text of the message
+        self::assertSame(['event' => 'blocks', 'sent' => 2, 'removed' => 1, 'failed' => 0, 'programme' => null, 'role' => null, 'subcamp' => null, 'pending' => 'Nemají vybrané programy'], $log->getRecords()[0]->context);
+    }
+
+    public function testADealReminderReachesOnlyThoseWhoOweIt(): void
+    {
+        $app = $this->blocksApp();
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'pending:deal:sfh', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+
+        self::assertSame(303, $response->getStatusCode());
+        self::assertSame([1], $this->sender->calls[0][5]);
+        self::assertSame('deal:sfh', $this->sender->calls[0][9]);
+        $logged = $this->messages->page('blocks', 1)[0];
+        self::assertSame(['deal:sfh', 'Nemají hotové: Bezpečný skauting', 1], [$logged->pending, $logged->targetLabel, $logged->unreached]);
+    }
+
+    /** Who has finished it between the page and the send gets nothing: the list is read at the send. */
+    public function testTheAudienceIsReadAtTheSend(): void
+    {
+        $provider = $this->blocksProvider();
+        $provider->deals = [new \App\Program\DealGroup('sfh', 'Bezpečný skauting', [1, 2])];
+        $app = $this->blocksApp($provider);
+        $csrf = $this->logIn($app, 'blocks-token');
+        $nonce = $this->nonceOnPage($app);
+        $provider->deals = [new \App\Program\DealGroup('sfh', 'Bezpečný skauting', [2])];
+
+        $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'pending:deal:sfh', 'csrf' => $csrf, 'nonce' => $nonce]);
+
+        self::assertSame([2], $this->sender->calls[0][5]);
+    }
+
+    /** A deal everybody has finished is offered as an empty role is: the send reaches nobody, never everybody. */
+    public function testAReminderNobodyIsInReachesNobody(): void
+    {
+        $this->subscribe('blocks', 'one', 1);
+        $provider = $this->blocksProvider();
+        $provider->deals = [new \App\Program\DealGroup('sfh', 'Bezpečný skauting', [])];
+        $app = $this->blocksApp($provider);
+        $csrf = $this->logIn($app, 'blocks-token');
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+        self::assertStringContainsString(self::DEAL_OPTION, $html);
+        self::assertContains(['Nemají hotové: Bezpečný skauting', '0', '0'], self::reach($html));
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'pending:deal:sfh', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+
+        self::assertSame(303, $response->getStatusCode());
+        self::assertSame([], $this->sender->calls[0][5]);
+        self::assertSame([], (new SubscriptionRepository($this->pdo))->forEvent('blocks', []));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function oddSlugs(): iterable
+    {
+        yield 'a colon and a space' => ['práce: s dětmi'];
+        yield 'a space at the end' => ['sfh '];
+        yield 'a number' => ['42'];
+        yield 'markup' => ['"><b>&amp;'];
+        yield 'the other kind of reminder' => ['programmes'];
+    }
+
+    /** KissJ may send any slug: the value a browser reads from the page is the one the send accepts. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('oddSlugs')]
+    public function testADealsSlugMayHoldAnyCharacters(string $slug): void
+    {
+        $provider = $this->blocksProvider();
+        $provider->deals = [new \App\Program\DealGroup('sfh', 'Jiný', [3]), new \App\Program\DealGroup($slug, 'Kurz', [2])];
+        $app = $this->blocksApp($provider);
+        $csrf = $this->logIn($app, 'blocks-token');
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+        $options = \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR)->querySelectorAll('optgroup[label="Připomenutí"] option');
+        $value = (string) $options->item($options->length - 1)?->getAttribute('value');
+        self::assertSame('pending:deal:' . $slug, $value);
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => $value, 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+
+        self::assertSame(303, $response->getStatusCode());
+        self::assertSame([2], $this->sender->calls[0][5]);
+        self::assertSame('deal:' . $slug, $this->messages->page('blocks', 1)[0]->pending);
+    }
+
+    /** @return iterable<string, array{string, string}> the target and the label it is offered under */
+    public static function forgedReminders(): iterable
+    {
+        yield 'nothing named' => ['pending:', 'pending:'];
+        yield 'an unknown kind' => ['pending:xyz', 'pending:xyz'];
+        yield 'an unknown deal' => ['pending:deal:nope', 'Nemají hotové: nope'];
+        yield 'a deal without a slug' => ['pending:deal:', 'pending:deal:'];
+    }
+
+    /** As a forged role: refused, still selected, and the nonce kept for the next try. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forgedReminders')]
+    public function testAForgedReminderIsRejected(string $target, string $label): void
+    {
+        $app = $this->blocksApp();
+        $csrf = $this->logIn($app, 'blocks-token');
+        $nonce = $this->nonceOnPage($app);
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => $target, 'csrf' => $csrf, 'nonce' => $nonce]);
+
+        self::assertSame(422, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('Vybrané připomenutí neexistuje.', $html);
+        self::assertStringNotContainsString('Vybraný program neexistuje.', $html);
+        self::assertStringContainsString('<option value="' . $target . '" selected>' . $label . '</option>', $html);
+        self::assertSame(1, substr_count($html, ' selected>'), 'no other option is selected');
+        self::assertSame([], $this->sender->calls);
+        self::assertSame(0, $this->messages->count('blocks'));
+        self::assertSame(303, $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => '', 'csrf' => $csrf, 'nonce' => $nonce])->getStatusCode());
+    }
+
+    /** An array is no reminder either: it reads as 'Array', which is refused as every other array target is. */
+    public function testAnArrayOfARemindersValueSendsNothing(): void
+    {
+        $app = $this->blocksApp();
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => ['pending:programmes'], 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame([], $this->sender->calls);
+        self::assertSame(0, $this->messages->count('blocks'));
+    }
+
+    /** @return iterable<string, array{string, string}> the read that fails, and the target sent */
+    public static function reminderReads(): iterable
+    {
+        yield 'the enrolments' => ['enrolments', 'pending:programmes'];
+        yield 'the programmes' => ['programmes', 'pending:programmes'];
+        yield 'the deals' => ['deals', 'pending:deal:sfh'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('reminderReads')]
+    public function testKissjFailingBetweenThePageAndTheSendSendsNothing(string $read, string $target): void
+    {
+        $provider = $this->blocksProvider();
+        $app = $this->blocksApp($provider);
+        $csrf = $this->logIn($app, 'blocks-token');
+        $nonce = $this->nonceOnPage($app);
+        $provider->down = [$read];
+        $provider->calls = [];
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => $target, 'csrf' => $csrf, 'nonce' => $nonce]);
+
+        self::assertSame(502, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringContainsString('Nepodařilo se načíst účastníky z KissJ, nic nebylo odesláno.', $html);
+        self::assertStringContainsString('value="' . $target . '" selected>', $html);
+        self::assertStringContainsString('value="Změna"', $html);
+        self::assertStringContainsString('Začínáme v 15:00</textarea>', $html);
+        self::assertLessThanOrEqual(1, $provider->calls['deals'] ?? 0, 'the page the 502 renders does not ask again');
+        self::assertLessThanOrEqual(1, $provider->calls['enrolments'] ?? 0);
+        self::assertSame([], $this->sender->calls);
+        self::assertSame(0, $this->messages->count('blocks'));
+
+        $provider->down = [];
+        self::assertSame(303, $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => $target, 'csrf' => $csrf, 'nonce' => $nonce])->getStatusCode());
+        self::assertSame([1], $this->sender->calls[0][5]);
+    }
+
+    public function testRemindersThatCannotBeReadAreNotOffered(): void
+    {
+        foreach (['enrolments', 'deals'] as $read) {
+            $provider = $this->blocksProvider();
+            $provider->down = [$read];
+            $app = $this->blocksApp($provider);
+            $this->logIn($app, 'blocks-token');
+
+            $response = $this->request($app, 'GET', '/admin/notify');
+
+            self::assertSame(200, $response->getStatusCode(), $read);
+            $html = (string) $response->getBody();
+            self::assertStringNotContainsString('Připomenutí', $html, $read);
+            self::assertStringContainsString('<optgroup label="Role">', $html, $read);
+            self::assertCount(5, self::reach($html), $read . ': the head, everyone and three roles');
+        }
     }
 }

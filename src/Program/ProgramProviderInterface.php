@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Program;
 
 /**
- * Where an event's programme comes from: kissj (its API contract 6.0) or the event's local
+ * Where an event's programme comes from: kissj (its API contract 6.1) or the event's local
  * fixture files.
  * Every method may throw ProgramUnavailableException or ProgramDataException when the
  * source fails; the personal ones throw SessionExpiredException when the device session
@@ -78,6 +78,25 @@ interface ProgramProviderInterface
      *         kissj without the subcamps endpoint, 4.1, answers 404: unavailable)
      */
     public function getSubcampGroups(): array;
+
+    /**
+     * The event's deals, each with the ids of the participants who have not finished it
+     * (contract 6.1), for a reminder to them.
+     *
+     * @return list<DealGroup> in the source's order, one also when everybody has finished it;
+     *                         empty when the event has no deals
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    public function getPendingDeals(): array;
+
+    /**
+     * Every participant who may register for programmes, i.e. every paid one, with the
+     * programmes they hold (contract 6.1), for a reminder to those who have some to pick.
+     *
+     * @return list<ParticipantEnrolment> ids ascending; one without a programme is listed too
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    public function getEnrolments(): array;
 
     /**
      * The capacity and the number of enrolments of every programme one can register for

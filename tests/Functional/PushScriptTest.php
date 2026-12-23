@@ -47,7 +47,7 @@ final class PushScriptTest extends AppTestCase
         self::assertStringNotContainsString('push/unsubscribe', $js);
         self::assertStringNotContainsString('disablePush', $js);
         // which part shows when is cardState()'s, proved in tests/js/push.test.js
-        self::assertStringContainsString("querySelectorAll('[data-push-card]')", $js);
+        self::assertStringContainsString("querySelectorAll('[data-push-step]')", $js);
         self::assertStringContainsString("querySelectorAll('[data-push-on]')", $js);
     }
 

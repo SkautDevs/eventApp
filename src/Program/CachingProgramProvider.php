@@ -15,8 +15,9 @@ use Psr\Clock\ClockInterface;
 /**
  * kissj's answers, kept on disk: the `list` entry (sections, programmes, the registration
  * window, the places and the subcamp names, from one list response) and one `session-…`
- * entry per device session (the participant, their role, their subcamp and their
- * programmes). A fresh entry is served without asking; an expired or missing one is fetched and rewritten; an expired one is served —
+ * entry per device session (the participant, their role, their subcamp, their registration
+ * and their programmes; the registration's codes and links are secrets, so FileCache's
+ * owner-only file is the one place on disk that has them). A fresh entry is served without asking; an expired or missing one is fetched and rewritten; an expired one is served —
  * however old — when kissj fails, and the failure goes to Sentry instead of the reader.
  * Only a missing entry lets kissj's trouble through to the modules' notices. An entry of
  * the wrong shape (or a file that is not JSON or has no `fetchedAt`) counts as missing, and
@@ -59,9 +60,9 @@ use Psr\Clock\ClockInterface;
  * Where the cache directory (`var/cache/`) cannot be written all three quietly do nothing,
  * and the provider behaves as it did without them.
  *
- * The pairing calls, the revoke, a programme's participants, the roles and the subcamp groups
- * are never cached (the roles and the subcamps are not asked for while kissj is known to be
- * down, see getRoles()). A
+ * The pairing calls, the revoke, a programme's participants, the roles, the subcamp groups,
+ * the unfinished deals and the enrolments are never cached (the last four are not asked for
+ * while kissj is known to be down, see getRoles()). A
  * register, unregister or swap that succeeds deletes the session's entry, the `occupancy`
  * entry and this request's memos of them, so the very next read — the redirect after the
  * write — asks kissj again. The session entry's delete first rewrites the entry's write marker (`written-<key>`, a random value,
@@ -216,20 +217,23 @@ final class CachingProgramProvider implements ProgramProviderInterface
                         'programmes' => self::rows($participant->programmes),
                         'role' => $participant->role,
                         'subcamp' => $participant->subcamp,
+                        'registration' => $participant->registration?->toArray(),
                     ];
                 },
                 // `role` came with contract 4.1: an entry without it has no role. `subcamp`
                 // came with 4.2, and an entry written before it, without the key, is a miss:
                 // read as "no subcamp" it would hide the reader's own subcamp's programmes
                 // until it expired, so the participant is read again (`"subcamp": null` is a
-                // participant without one, and a hit)
+                // participant without one, and a hit). `registration` came with 6.1 and an
+                // entry without a whole one is a miss the same way: kissj always sends it
                 static fn(mixed $data): bool => is_array($data)
                     && is_int($data['id'] ?? null)
                     && array_key_exists('nickname', $data) && ($data['nickname'] === null || is_string($data['nickname']))
                     && is_array($data['programmes'] ?? null) && array_is_list($data['programmes'])
                     && self::programmeRows($data['programmes'])
                     && (!array_key_exists('role', $data) || $data['role'] === null || is_string($data['role']))
-                    && array_key_exists('subcamp', $data) && ($data['subcamp'] === null || is_string($data['subcamp'])),
+                    && array_key_exists('subcamp', $data) && ($data['subcamp'] === null || is_string($data['subcamp']))
+                    && Registration::fromArray($data['registration'] ?? null) !== null,
             );
         } catch (SessionExpiredException $e) {
             // An answer, not an outage: a stale entry here would keep a device kissj no
@@ -248,7 +252,14 @@ final class CachingProgramProvider implements ProgramProviderInterface
             'the entry was checked as usable',
         );
 
-        return new Participant($id, $nickname, self::programmes($data['programmes']), $role, $subcamp);
+        return new Participant(
+            $id,
+            $nickname,
+            self::programmes($data['programmes']),
+            $role,
+            $subcamp,
+            Registration::fromArray($data['registration'] ?? null),
+        );
     }
 
     /**
@@ -304,9 +315,21 @@ final class CachingProgramProvider implements ProgramProviderInterface
         return $this->uncachedRead('subcamps', fn(): array => $this->inner->getSubcampGroups());
     }
 
+    /** Never cached and guarded exactly as getRoles(): a reminder goes to who has not finished the deal now. */
+    public function getPendingDeals(): array
+    {
+        return $this->uncachedRead('deals', fn(): array => $this->inner->getPendingDeals());
+    }
+
+    /** Never cached and guarded exactly as getRoles(): a reminder goes to who has programmes to pick now. */
+    public function getEnrolments(): array
+    {
+        return $this->uncachedRead('enrolments', fn(): array => $this->inner->getEnrolments());
+    }
+
     /**
-     * A read that is never cached (getRoles(), getSubcampGroups()), passed through unless
-     * kissj is known to be down.
+     * A read that is never cached (getRoles(), getSubcampGroups(), getPendingDeals(),
+     * getEnrolments()), passed through unless kissj is known to be down.
      *
      * @template T
      * @param string $what the span description, and what the outage's message says was not asked for

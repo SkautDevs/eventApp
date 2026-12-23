@@ -224,12 +224,10 @@ final class PairingTest extends AppTestCase
         self::assertStringContainsString('data-confirm="Opravdu odhlásit?"', $html);
         self::assertStringNotContainsString('data-pairing-poll', $html);
         self::assertStringNotContainsString('Nejsi přihlášen', $html);
-        // the install card, then the notifications card and its quiet line, before the mode control
-        self::assertStringContainsString('<section class="install-card" aria-label="Instalace" data-install-card data-key="install-card" data-morph-keep="hidden" hidden>', $html);
-        self::assertStringContainsString('<section class="push-card" aria-label="Notifikace" data-push-card', $html);
-        self::assertStringContainsString('<p class="push-on" data-push-on data-key="push-on" data-morph-keep="hidden" hidden>Notifikace máš zapnuté.</p>', $html);
-        self::assertGreaterThan(strpos($html, 'data-push-card'), strpos($html, 'data-push-on'));
-        self::assertLessThan(strpos($html, 'data-mode-control') ?: PHP_INT_MAX, strpos($html, 'data-push-card'));
+        // the device card, before the mode control
+        self::assertStringContainsString('data-device-card', $html);
+        self::assertStringContainsString('Notifikace máš zapnuté.', $html);
+        self::assertLessThan(strpos($html, 'data-mode-control') ?: PHP_INT_MAX, strpos($html, 'data-device-card'));
         // the identity is the Profil tab's on every screen, not Profil's only
         self::assertStringContainsString('<span class="tab-avatar" aria-hidden="true">JN</span>', $this->html($app, '/'));
     }
@@ -1257,7 +1255,7 @@ final class PairingTest extends AppTestCase
 
     // --- the reader's KissJ registration, on Profil ---
 
-    /** A paired reader on an event with `kissjUrl`: a plain link under the role lines, to a new tab. */
+    /** A paired reader whose registration is not known, on an event with `kissjUrl`: a plain link under the role lines, to a new tab. */
     public function testThePairedProfilLinksTheReadersKissjRegistration(): void
     {
         $app = $this->korbo();
@@ -1268,7 +1266,7 @@ final class PairingTest extends AppTestCase
         self::assertStringContainsString('<a class="btn profile-kissj" href="https://kissj.net/v2/event/korbo26" target="_blank" rel="noopener">Moje registrace v KissJ ↗</a>', $html);
         // inside the paired box, after its lines
         self::assertGreaterThan(strpos($html, 'class="profile-who"'), strpos($html, 'Moje registrace v KissJ'));
-        self::assertLessThan(strpos($html, 'data-install-card') ?: PHP_INT_MAX, strpos($html, 'Moje registrace v KissJ'));
+        self::assertLessThan(strpos($html, 'data-device-card') ?: PHP_INT_MAX, strpos($html, 'Moje registrace v KissJ'));
     }
 
     /** Review Focus: only `identity` shows the button, not the logged-out nor the pending Profil. */
@@ -1294,5 +1292,151 @@ final class PairingTest extends AppTestCase
         self::assertStringContainsString('Jana Nováková</h2>', $html);
         self::assertStringNotContainsString('Moje registrace v KissJ', $html);
         self::assertStringNotContainsString('profile-kissj', $html);
+    }
+
+    // --- Moje registrace and Nastavení appky ---
+
+    /** @param array<string, mixed> $overrides */
+    private function blocksProfil(?int $participantId, array $overrides = []): string
+    {
+        $app = $this->createApp('blocks', $overrides, fixtureEvent: true);
+        if ($participantId !== null) {
+            $this->loginAs($app, $participantId, 'Jana Nováková');
+        }
+        $response = $this->request($app, 'GET', '/profil');
+        self::assertSame(200, $response->getStatusCode());
+
+        return (string) $response->getBody();
+    }
+
+    /** "Moje registrace" alone. A failed assertion on it prints the section, so no test looks for an entry code in it. */
+    private static function registration(string $html): string
+    {
+        self::assertSame(1, preg_match('#<section class="profile-registration".*?</section>#s', $html, $section), 'no Moje registrace');
+
+        return $section[0];
+    }
+
+    /** @return array<string, string> the facts of the section's list, in their order */
+    private static function facts(string $section): array
+    {
+        preg_match_all('#<dt>([^<]*)</dt>\s*<dd[^>]*>([^<]*)</dd>#', $section, $rows);
+
+        return array_combine($rows[1], $rows[2]);
+    }
+
+    public function testMojeRegistraceShowsWhatKissjKnows(): void
+    {
+        $html = $this->blocksProfil(1);
+        $section = self::registration($html);
+
+        self::assertStringContainsString('<h2>Moje registrace</h2>', $section);
+        self::assertSame(['Stav' => 'Zaplacená', 'Osobní kód' => 'ABCDEF'], self::facts($section));
+        self::assertMatchesRegularExpression('#<svg [^>]*aria-label="Vstupní QR kód".*?</svg>\s*<figcaption>\s*<strong>Vstupní QR kód</strong>\s*Ukaž ho při příjezdu na akci\.#s', $section);
+        self::assertStringContainsString('<a class="btn profile-kissj" href="https://kissj.example/v2/event/blocks" target="_blank" rel="noopener">Moje registrace v KissJ ↗</a>', $section);
+        self::assertSame(1, substr_count($html, 'Moje registrace v KissJ ↗'), 'the link is there once');
+        // the name and what Program shows first, then the registration, then the settings
+        $order = array_map(static fn(string $part): int|false => strpos($html, $part), ['class="profile-who"', 'class="profile-filter"', '<h2>Moje registrace</h2>', '<h2>Nastavení appky</h2>']);
+        self::assertNotContains(false, $order);
+        $sorted = $order;
+        sort($sorted);
+        self::assertSame($sorted, $order);
+    }
+
+    public function testAGroupIsShownWithItsLabel(): void
+    {
+        $section = self::registration($this->blocksProfil(3));
+
+        self::assertSame(['Stav' => 'Zaplacená', 'Oddíl' => 'Stopaři'], self::facts($section));
+        self::assertStringContainsString('<svg', $section);
+    }
+
+    public function testAnUnpaidReaderHasNoQr(): void
+    {
+        $section = self::registration($this->blocksProfil(2));
+
+        self::assertSame(['Stav' => 'Schválená, čeká na platbu'], self::facts($section));
+        self::assertStringNotContainsString('<svg', $section);
+        self::assertStringNotContainsString('Vstupní QR kód', $section);
+    }
+
+    /** Whoever holds it enters as the participant: it is in the QR's drawing and in no text, whole or without its dashes. */
+    public function testTheEntryCodeIsNowhereButTheQr(): void
+    {
+        $rows = json_decode((string) file_get_contents(dirname(__DIR__) . '/fixtures/events/blocks/fixtures/registrations.json'), true, flags: JSON_THROW_ON_ERROR);
+        foreach ([1, 3] as $id) {
+            $html = $this->blocksProfil($id);
+            $code = $rows[$id]['entryCode'];
+
+            self::assertStringContainsString('aria-label="Vstupní QR kód"', self::registration($html));
+            // bools: a failed string assertion would print the code
+            foreach ([$code, str_replace('-', '', $code), base64_encode($code), explode('-', $code)[4]] as $form) {
+                self::assertFalse(stripos($html, $form) !== false, 'the entry code of participant ' . $id . ' is in the page');
+            }
+        }
+    }
+
+    public function testWithoutARegistrationThereIsNoSection(): void
+    {
+        $roles = $this->createApp('roles', fixtureEvent: true);
+        $this->loginAs($roles, 3, 'Jana Nováková');
+        self::assertStringNotContainsString('profile-registration', $this->html($roles, '/profil'));
+
+        self::assertStringNotContainsString('profile-registration', $this->blocksProfil(null));
+        // paired, and KissJ did not answer: no section, the link stays
+        $html = $this->blocksProfil(1, [ProgramProviderInterface::class => new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getParticipant(string $sessionToken): Participant
+            {
+                throw new \App\Program\ProgramUnavailableException('kissj is down');
+            }
+        }]);
+        self::assertStringContainsString('Jana Nováková</h2>', $html);
+        self::assertStringNotContainsString('profile-registration', $html);
+        self::assertSame(1, substr_count($html, 'Moje registrace v KissJ ↗'));
+    }
+
+    /** The registration stands without the QR, and one line in the log says so, naming only the event. */
+    public function testAQrThatCannotBeDrawnIsLeftOutAndLogged(): void
+    {
+        $log = new \Monolog\Handler\TestHandler();
+        $html = $this->blocksProfil(1, [
+            \Psr\Log\LoggerInterface::class => new \Monolog\Logger('test', [$log]),
+            ProgramProviderInterface::class => new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+                public function getParticipant(string $sessionToken): Participant
+                {
+                    return new Participant(1, 'Jana', [], registration: new \App\Program\Registration('paid', 'ABCDEF', str_repeat('x', 5000), null, []));
+                }
+            },
+        ]);
+
+        $section = self::registration($html);
+        self::assertSame(['Stav' => 'Zaplacená', 'Osobní kód' => 'ABCDEF'], self::facts($section));
+        self::assertStringNotContainsString('<svg', $section);
+        self::assertStringNotContainsString('Vstupní QR kód', $section);
+        self::assertSame([['profile.qr-failed', ['event' => 'blocks']]], array_map(static fn(\Monolog\LogRecord $record): array => [$record->message, $record->context], $log->getRecords()));
+    }
+
+    public function testNastaveniAppkyHoldsTheDeviceCardTheLogoutAndOAplikaci(): void
+    {
+        $app = $this->createApp('obrok27');
+        $loggedOut = $this->html($app, '/profil');
+        $this->loginAs($app, 1, 'Jana Nováková');
+        $paired = $this->html($app, '/profil');
+
+        foreach (['logged out' => $loggedOut, 'paired' => $paired] as $who => $html) {
+            self::assertSame(1, preg_match('#<section class="profile-settings".*#s', $html, $settings), $who);
+            self::assertStringContainsString('<h2>Nastavení appky</h2>', $settings[0], $who);
+            self::assertStringContainsString('<h2>Nastav si aplikaci</h2>', $settings[0], $who);
+            self::assertStringContainsString('<h3>O aplikaci</h3>', $settings[0], $who);
+            self::assertStringContainsString('src="events/obrok27/SKAUT_horizontalni_logo_podklad_bily.svg"', $settings[0], $who);
+            self::assertStringContainsString('Obrok 27 pořádá <a href="https://www.skaut.cz/" target="_blank" rel="noopener">Junák - český skaut</a>', $settings[0], $who);
+            self::assertStringContainsString('S ❤ vybrousil Lung', $settings[0], $who);
+            self::assertSame($who === 'paired', str_contains($settings[0], 'action="/obrok27/profil/odpojit"'), $who);
+        }
+        self::assertLessThan(strpos($paired, 'O aplikaci'), strpos($paired, 'Odhlásit se z aplikace'));
+        // an event without a footer line: the credit alone, no empty link
+        $korbo = $this->html($this->korbo(), '/profil');
+        self::assertStringContainsString('S ❤ vybrousil Lung', $korbo);
+        self::assertStringNotContainsString('<a href=""', $korbo);
     }
 }

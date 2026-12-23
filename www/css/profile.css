@@ -1,5 +1,6 @@
 @charset "utf-8";
-/* Profil: the paired reader, the pairing code and the mode control. */
+/* Profil: the paired reader, their registration with the entry QR, the pairing code, the mode
+   control and O aplikaci. */
 
 /* --- Profil ---------------------------------------------------------------- */
 
@@ -36,10 +37,62 @@
 	margin: 24px 0;
 }
 
-/* Notifikace máš zapnuté.: Profil's quiet line in place of the notifications card */
-.push-on {
-	margin: 16px 8px;
+/* --- Moje registrace (the card itself is home.css's) ------------------------ */
+
+.profile-registration dl {
+	margin: 0;
+}
+
+.profile-registration dl > div {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 12px;
+	padding: 4px 0;
+}
+
+.profile-registration dt {
+	flex: 0 0 7em;
+}
+
+.profile-registration dd {
+	flex: 1 1 8em;
+	min-width: 0;
+	margin: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.profile-registration .btn {
+	margin-top: 8px;
+}
+
+/* read out or typed off the screen, letter by letter */
+.profile-registration .profile-code {
+	letter-spacing: 0.08em;
+}
+
+/* The drawing brings its own light square and quiet zone, the same in both modes. Large, so
+   that a scanner reads it off a phone at arm's length. */
+.entry-qr {
+	margin: 12px 0;
 	text-align: center;
+}
+
+.entry-qr svg {
+	display: block;
+	width: min(100%, 260px);
+	height: auto;
+	margin: 0 auto 8px;
+}
+
+.entry-qr strong {
+	display: block;
+}
+
+/* --- Nastavení appky ------------------------------------------------------- */
+
+.profile-settings > h2 {
+	margin-top: 24px;
 }
 
 /* Světlý / Tmavý / Podle systému as one segmented bar. The radios stay real radios
@@ -104,4 +157,32 @@
    script), so without one the device's own setting decides and there is nothing to offer */
 :root:not(.js) [data-mode-control] {
 	display: none;
+}
+
+/* --- O aplikaci ------------------------------------------------------------ */
+
+.colophon img.logo {
+	max-height: calc(var(--app-height) * 0.11);
+	max-width: 60%;
+	/* about half a line of air between the mark and the text under it */
+	margin-bottom: 0.75em;
+}
+
+.colophon p {
+	margin: 4px 0;
+}
+
+/* The one line of text in the app that is a link and nothing else, so the ink being
+   faded here is --action-link rather than body copy. At 0.75 obrok27's purple came
+   out at 4.24:1 on the pale ground — the line still reads as a credit at 0.8, and
+   the worst pairing in either event is then 4.68:1. */
+.credit {
+	font-size: var(--fs-xs);
+	opacity: 0.8;
+}
+
+@media (max-height: 520px) {
+	.colophon img.logo {
+		max-height: calc(var(--app-height) * 0.08);
+	}
 }

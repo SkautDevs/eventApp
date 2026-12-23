@@ -41,7 +41,7 @@ final class ModuleBootTest extends AppTestCase
         self::assertFalse($opened);
     }
 
-    /** The screens that open no database today. Domů does once the event has started, so it is asked before the start. */
+    /** The screens that open no database today. Domů and Informace list the sent notifications, so they do. */
     #[DataProvider('quietScreens')]
     public function testAScreenThatNeedsNoDatabaseOpensNone(string $slug, string $path, bool $paired): void
     {
@@ -66,7 +66,7 @@ final class ModuleBootTest extends AppTestCase
     public static function quietScreens(): array
     {
         return [
-            ['obrok27', '/', false], ['obrok27', '/', true], ['obrok27', '/profil', false], ['obrok27', '/profil', true],
+            ['obrok27', '/profil', false], ['obrok27', '/profil', true],
             ['obrok27', '/mapa', false], ['obrok27', '/offline', false], ['obrok27', '/precache.json', false],
         ];
     }

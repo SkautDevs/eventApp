@@ -18,11 +18,23 @@ use Tests\FixedClock;
 /**
  * Domů. Which half of it a reader sees follows the event's dates, so every assertion that
  * depends on the phase runs on a fixture event whose dates never move: window-before and
- * window-open (2098, so always "before"), listed-past (2025) and korbo26 (2026, over for good).
+ * window-open (2098, so always "before"), listed-past (2025) and korbo26 (2026, over for good),
+ * or `blocks` under a clock of the test's own.
  */
 final class HomepageTest extends AppTestCase
 {
-    private const string PAIR_CARD = '<section class="link-card is-highlight pair-card" data-key="pair">';
+    /** The `blocks` event's clocks: before its registration window, while it is open, and on its first day. */
+    private const string BEFORE = '2027-03-01T12:00:00+01:00';
+
+    private const string OPEN = '2027-04-01T12:00:00+02:00';
+
+    private const string DURING = '2027-05-19T08:00:00+02:00';
+
+    private const array LOGIN = ['login', 'todo', 'Přihlas se do aplikace', '/blocks/profil'];
+
+    private const array DEAL = ['deal-sfh', 'todo', 'Bezpečný skauting', 'https://deal.example/sfh#token=t1'];
+
+    private const array PAID = ['status', 'done', 'Registrace je zaplacená', null];
 
     private function fixture(string $slug, array $overrides = []): \Slim\App
     {
@@ -71,56 +83,446 @@ final class HomepageTest extends AppTestCase
 
     // --- before the start ------------------------------------------------------
 
-    public function testBeforeTheStartTheCountdownAndTheWindowsStartShow(): void
+    public function testBeforeTheStartTheCountdownShows(): void
     {
         $html = (string) $this->request($this->fixture('window-before'), 'GET', '/')->getBody();
 
-        self::assertStringContainsString('<h2 class="home-kicker">Co tě čeká</h2>', $html);
-        self::assertStringContainsString('<article class="link-card"><h3>Přihlašování na programy</h3><p class="card-date">15. 3. 2097 · 18:00</p></article>', $html);
         self::assertMatchesRegularExpression('#<a class="link-card countdown" data-countdown data-start="2098-06-02" href="/window-before/programy"><h3>Potkáme se už za <span data-countdown-days>\d+</span> <span data-countdown-unit>(den|dny|dní)</span></h3><p class="card-date">2\.–5\. 6\. 2098</p></a>#u', $html);
         self::assertStringNotContainsString('home-date', $html);
         self::assertStringNotContainsString('Starší notifikace', $html);
         self::assertStringNotContainsString('data-next-up', $html);
-        // the window card comes before the countdown
-        self::assertLessThan(strpos($html, 'data-countdown'), strpos($html, 'Přihlašování na programy'));
     }
 
-    public function testWhileTheWindowIsOpenALoggedOutReaderIsToldWhereToLook(): void
+    public function testTheOrderBeforeTheStart(): void
     {
-        $html = (string) $this->request($this->fixture('window-open'), 'GET', '/')->getBody();
+        $messages = new MessageRepository(self::memoryDb());
+        $app = $this->blocks(self::OPEN, [MessageRepository::class => $messages]);
+        self::message($messages, 'Sraz', '2027-03-20 10:00:00');
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
 
-        self::assertStringContainsString('<h3>Výběr programů</h3><p class="card-date">Do 15. 4. 2097</p>', $html);
-        self::assertStringContainsString('<p>Výběr programů je otevřený. Programy si můžeš prohlédnout v sekci Program.</p>', $html);
-        self::assertStringNotContainsString('Vybrat programy', $html);
-        self::assertStringNotContainsString('Přihlašování na programy', $html);
+        $positions = array_map(static fn(string $part): int|false => strpos($html, $part), [
+            'logo' => 'class="logo mainLogo"',
+            'checklist' => 'class="checklist"',
+            'notifikace' => '<div class="news"',
+            'device' => 'data-device-card',
+            'countdown' => 'data-countdown',
+            'links' => 'class="highlight"',
+        ]);
+        self::assertNotContains(false, $positions);
+        $sorted = $positions;
+        asort($sorted);
+        self::assertSame(array_keys($positions), array_keys($sorted));
     }
 
-    public function testWhileTheWindowIsOpenAPairedReaderGetsTheButton(): void
+    public function testOnlyTheNewestNotifikaceIsShownBeforeTheStart(): void
     {
-        $app = $this->fixture('window-open');
-        $this->pair($app);
-        $html = (string) $this->request($app, 'GET', '/')->getBody();
+        $messages = new MessageRepository(self::memoryDb());
+        $app = $this->blocks(self::OPEN, [MessageRepository::class => $messages]);
+        self::message($messages, 'Starší zpráva', '2027-03-19 10:00:00');
+        self::message($messages, 'Novější zpráva', '2027-03-20 10:00:00');
+        // newer still, and not for this reader: one for a role, one for a programme
+        self::message($messages, 'Jen pro tl', '2027-03-21 10:00:00', role: 'tl');
+        self::message($messages, 'O Keramice', '2027-03-22 10:00:00', programmeId: 11);
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
 
-        self::assertStringContainsString('<h3>Výběr programů</h3><p class="card-date">Do 15. 4. 2097</p><a class="btn btn-primary" href="/window-open/programy">Vybrat programy</a>', $html);
-        self::assertStringNotContainsString('Výběr programů je otevřený.', $html);
-        // before the start there is no programme of the day to show
-        self::assertStringNotContainsString('data-next-up', $html);
+        self::assertSame(1, substr_count($html, '<div class="news"'));
+        self::assertMatchesRegularExpression('#<div class="news" data-key="message-\d+">\s*<p><strong>Novější zpráva</strong> <small class="news-when" data-sent-at="2027-03-20T10:00:00\+01:00">[^<]+</small></p>\s*<p class="news-body">tělo</p>\s*</div>\s*<p data-key="news-all"><a class="btn" href="/blocks/informace">Všechny notifikace</a></p>#u', $html);
+        self::assertStringNotContainsString('Starší notifikace', $html);
     }
 
-    /** The date lines are set smaller than the card's heading (17/14, as a programme row's name and meta); the other paragraphs keep their size. */
-    public function testDateLinesCarryTheDateClass(): void
+    /** Before the start a message about a programme is its readers' too, the auto-enrolled ones included. */
+    public function testTheNewestNotifikaceMayBeAboutTheReadersProgramme(): void
     {
-        $before = (string) $this->request($this->fixture('window-before'), 'GET', '/')->getBody();
-        self::assertStringContainsString('<h3>Přihlašování na programy</h3><p class="card-date">15. 3. 2097 · 18:00</p>', $before);
-        self::assertMatchesRegularExpression('#</h3><p class="card-date">2\.–5\. 6\. 2098</p></a>#u', $before);
+        $messages = new MessageRepository(self::memoryDb());
+        $app = $this->blocks(self::OPEN, [MessageRepository::class => $messages]);
+        self::message($messages, 'O Snídani', '2027-03-22 10:00:00', programmeId: 1);
 
-        $loggedOut = (string) $this->request($this->fixture('window-open'), 'GET', '/')->getBody();
-        self::assertStringContainsString('<h3>Výběr programů</h3><p class="card-date">Do 15. 4. 2097</p><p>Výběr programů je otevřený.', $loggedOut);
+        self::assertStringNotContainsString('O Snídani', $this->home($app));
+        $this->loginAs($app, 1);
+        self::assertMatchesRegularExpression('#O Snídani</strong>.*?<p class="news-programme">Snídaně</p>#s', $this->home($app));
+    }
 
-        $app = $this->fixture('window-open');
-        $this->pair($app);
-        $paired = (string) $this->request($app, 'GET', '/')->getBody();
-        self::assertStringContainsString('<h3>Výběr programů</h3><p class="card-date">Do 15. 4. 2097</p><a class="btn btn-primary"', $paired);
+    public function testWithoutANotifikaceThereIsNeitherACardNorTheLink(): void
+    {
+        $html = $this->home($this->blocks(self::OPEN));
+
+        self::assertStringNotContainsString('<div class="news"', $html);
+        self::assertStringNotContainsString('Všechny notifikace', $html);
+    }
+
+    public function testCoTeCekaAndTheColophonAreGone(): void
+    {
+        foreach ([self::BEFORE, self::OPEN, self::DURING] as $at) {
+            $html = $this->home($this->blocks($at));
+
+            self::assertStringNotContainsString('Co tě čeká', $html);
+            self::assertStringNotContainsString('colophon', $html);
+        }
+        // and on an event whose footer is filled in
+        self::assertStringNotContainsString('colophon', $this->home($this->createApp('obrok19')));
+    }
+
+    /** @return iterable<string, array{string, string}> a clock with the window open, and the day the messages were sent */
+    public static function reminderPhases(): iterable
+    {
+        // the event starts on 19 May and its registration ends on the 23rd
+        yield 'before the start, the newest one' => [self::OPEN, '2027-04-01'];
+        yield "from the start, today's" => [self::DURING, '2027-05-19'];
+    }
+
+    /** A reminder is there only while it holds: participant 1 has blocks to pick, 3 has them all. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('reminderPhases')]
+    public function testAReminderIsListedOnlyWhileItHolds(string $at, string $day): void
+    {
+        $messages = new MessageRepository(self::memoryDb());
+        foreach ([1 => true, 3 => false, 0 => false] as $participant => $shown) {
+            $_SESSION = [];
+            // the app first: it sets the process's zone to Prague, which the stamps are written in
+            $app = $this->blocks($at, [MessageRepository::class => $messages]);
+            if ($messages->count('blocks') === 0) {
+                self::message($messages, 'Pro všechny', $day . ' 06:00:00');
+                self::message($messages, 'Vyber si programy', $day . ' 07:00:00', pending: 'programmes');
+            }
+            if ($participant !== 0) {
+                $this->loginAs($app, $participant);
+            }
+            $html = $this->home($app);
+
+            self::assertSame($shown, str_contains($html, 'Vyber si programy'), 'participant ' . $participant);
+            // with the reminder gone the message before it is the newest
+            self::assertSame(!$shown || $at === self::DURING, str_contains($html, 'Pro všechny'), 'participant ' . $participant);
+            self::assertStringNotContainsString('Pro: ', $html);
+            self::assertStringNotContainsString('news-programme', $html);
+        }
+    }
+
+    /** What cannot be read is not known to hold; the deal is on the participant, who was read. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('programmeReads')]
+    public function testAFailedProgrammeReadHidesOnlyTheProgrammesReminder(string $read): void
+    {
+        $messages = new MessageRepository(self::memoryDb());
+        $app = $this->blocks(self::DURING, [MessageRepository::class => $messages, ProgramProviderInterface::class => $this->failing([$read])]);
+        self::message($messages, 'Vyber si programy', '2027-05-19 07:00:00', pending: 'programmes');
+        self::message($messages, 'Dodělej kurz', '2027-05-19 07:30:00', pending: 'deal:sfh');
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
+
+        self::assertStringNotContainsString('Vyber si programy', $html);
+        self::assertStringContainsString('Dodělej kurz', $html);
+    }
+
+    // --- the checklist -------------------------------------------------------------
+
+    /** @param array<string, mixed> $overrides */
+    private function blocks(string $at, array $overrides = []): \Slim\App
+    {
+        return $this->fixture('blocks', $overrides + [ClockInterface::class => new FixedClock(new DateTimeImmutable($at))]);
+    }
+
+    private function home(\Slim\App $app): string
+    {
+        $response = $this->request($app, 'GET', '/');
+        self::assertSame(200, $response->getStatusCode());
+
+        return (string) $response->getBody();
+    }
+
+    private static function message(MessageRepository $messages, string $title, string $at, ?string $role = null, ?int $programmeId = null, ?string $pending = null): void
+    {
+        $messages->add(event: 'blocks', programmeId: $programmeId, role: $role, subcamp: null, pending: $pending, targetLabel: 'Komu', title: $title, body: 'tělo', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new DateTimeImmutable($at));
+    }
+
+    /**
+     * The checklist's items as key, state, label and link, in the order of the page; null
+     * without a list.
+     *
+     * @return list<array{?string, string, string, ?string}>|null
+     */
+    private static function checklist(string $html): ?array
+    {
+        $document = \Dom\HTMLDocument::createFromString($html, \LIBXML_NOERROR);
+        if ($document->querySelector('.checklist ul') === null) {
+            return null;
+        }
+        self::assertSame('Co ještě zbývá', $document->querySelector('.checklist h2')?->textContent);
+        $items = [];
+        foreach ($document->querySelectorAll('.checklist li') as $item) {
+            $items[] = [
+                $item->getAttribute('data-key'),
+                str_replace('checklist-item is-', '', (string) $item->getAttribute('class')),
+                (string) $item->querySelector('.checklist-label')?->textContent,
+                $item->querySelector('a')?->getAttribute('href'),
+            ];
+        }
+
+        return $items;
+    }
+
+    public function testTheChecklistListsWhatIsOpen(): void
+    {
+        $app = $this->blocks(self::OPEN);
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
+
+        self::assertSame(
+            [self::DEAL, ['programmes', 'todo', 'Zbývá ti vybrat 2 bloky', '/blocks/programy/vyber'], self::PAID],
+            self::checklist($html),
+        );
+        // a link out of the app opens in a new tab and says so; one inside it does neither
+        self::assertMatchesRegularExpression('#<a class="checklist-row" href="https://deal\.example/sfh\#token=t1" target="_blank" rel="noopener">.*?\(otevře se v nové záložce\)</span></a>#s', $html);
+        self::assertStringContainsString('<a class="checklist-row" href="/blocks/programy/vyber">', $html);
+    }
+
+    /** An item's state is in words too, not only in its icon. */
+    public function testAnItemsStateIsSaidInWords(): void
+    {
+        $app = $this->blocks(self::BEFORE);
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
+
+        self::assertStringContainsString('<span class="checklist-label">Registrace je zaplacená</span><span class="sr-only"> (hotovo)</span>', $html);
+        self::assertStringContainsString('<span class="checklist-label">Výběr programů začne 15. 3. v 18:00</span><span class="sr-only"> (čeká se)</span>', $html);
+        self::assertStringContainsString('<span class="checklist-label">Bezpečný skauting</span><span class="sr-only"> (zbývá)</span>', $html);
+    }
+
+    public function testALoggedOutReaderIsAskedToLogIn(): void
+    {
+        foreach ([self::BEFORE, self::OPEN, self::DURING] as $at) {
+            $html = $this->home($this->blocks($at));
+
+            self::assertSame([self::LOGIN], self::checklist($html), $at);
+            // the checklist is the way in: no second card asks for the same
+            self::assertStringNotContainsString('pair-card', $html, $at);
+        }
+    }
+
+    public function testAnApprovedReaderIsAskedToPay(): void
+    {
+        $app = $this->blocks(self::OPEN);
+        $this->loginAs($app, 2);
+
+        self::assertSame(
+            [
+                ['status', 'todo', 'Zaplať registraci', 'https://kissj.example/v2/event/blocks'],
+                ['deal-sfh', 'done', 'Bezpečný skauting', null],
+            ],
+            self::checklist($this->home($app)),
+        );
+    }
+
+    public function testWithEverythingDoneItIsOneLine(): void
+    {
+        $app = $this->blocks(self::OPEN);
+        $this->loginAs($app, 3);
+        $html = $this->home($app);
+
+        self::assertStringContainsString('Všechno máš hotovo.', $html);
+        self::assertNull(self::checklist($html));
+        self::assertStringNotContainsString('Co ještě zbývá', $html);
+    }
+
+    public function testBeforeTheWindowTheProgrammesWait(): void
+    {
+        $app = $this->blocks(self::BEFORE);
+        $this->loginAs($app, 1);
+
+        self::assertSame(
+            [self::DEAL, ['programmes', 'waiting', 'Výběr programů začne 15. 3. v 18:00', null], self::PAID],
+            self::checklist($this->home($app)),
+        );
+    }
+
+    public function testFromTheStartADoneChecklistIsGone(): void
+    {
+        $app = $this->blocks(self::DURING);
+        $this->loginAs($app, 3);
+        self::assertStringNotContainsString('class="checklist', $this->home($app));
+
+        $_SESSION = [];
+        $app = $this->blocks(self::DURING);
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
+        self::assertSame(
+            [self::DEAL, ['programmes', 'todo', 'Zbývá ti vybrat 2 bloky', '/blocks/programy/vyber'], self::PAID],
+            self::checklist($html),
+        );
+        self::assertGreaterThan(strpos($html, 'data-next-up'), strpos($html, 'class="checklist"'));
+        self::assertLessThan(strpos($html, 'data-device-card'), strpos($html, 'class="checklist"'));
+    }
+
+    /**
+     * The local source of `blocks` with the named reads failing.
+     *
+     * @param list<string> $down
+     */
+    private function failing(array $down): ProgramProviderInterface
+    {
+        return new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState), $down) extends DelegatingProvider {
+            public int $participantReads = 0;
+
+            /** @param list<string> $down */
+            public function __construct(ProgramProviderInterface $inner, private readonly array $down)
+            {
+                parent::__construct($inner);
+            }
+
+            public function getParticipant(string $sessionToken): Participant
+            {
+                $this->participantReads++;
+                $this->fail('participant');
+
+                return parent::getParticipant($sessionToken);
+            }
+
+            public function getPrograms(): array
+            {
+                $this->fail('programs');
+
+                return parent::getPrograms();
+            }
+
+            public function getSections(): array
+            {
+                $this->fail('sections');
+
+                return parent::getSections();
+            }
+
+            public function getRegistrationWindow(): \App\Program\RegistrationWindow
+            {
+                $this->fail('window');
+
+                return parent::getRegistrationWindow();
+            }
+
+            private function fail(string $read): void
+            {
+                if (in_array($read, $this->down, true)) {
+                    throw new \App\Program\ProgramUnavailableException('down');
+                }
+            }
+        };
+    }
+
+    public function testAFailedParticipantReadHasNoChecklist(): void
+    {
+        foreach ([self::OPEN, self::DURING] as $at) {
+            $_SESSION = [];
+            $app = $this->blocks($at, [ProgramProviderInterface::class => $this->failing(['participant'])]);
+            $this->loginAs($app, 1, 'Jana Nováková');
+            $html = $this->home($app);
+
+            self::assertStringNotContainsString('class="checklist', $html, $at);
+            self::assertStringContainsString('tab-avatar', $html, $at . ': still logged in');
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function programmeReads(): iterable
+    {
+        yield 'the programmes' => ['programs'];
+        yield 'the sections' => ['sections'];
+        yield 'the window' => ['window'];
+    }
+
+    /**
+     * Without the programmes nothing is said about them, and a reader whose other items are
+     * done is not told that everything is.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('programmeReads')]
+    public function testAFailedProgrammeReadClaimsNothingAboutThem(string $read): void
+    {
+        $app = $this->blocks(self::OPEN, [ProgramProviderInterface::class => $this->failing([$read])]);
+        $this->loginAs($app, 1);
+        self::assertSame([self::DEAL, self::PAID], self::checklist($this->home($app)));
+
+        $_SESSION = [];
+        $app = $this->blocks(self::OPEN, [ProgramProviderInterface::class => $this->failing([$read])]);
+        $this->loginAs($app, 3);
+        $html = $this->home($app);
+        self::assertStringNotContainsString('class="checklist', $html);
+        self::assertStringNotContainsString('Všechno máš hotovo.', $html);
+    }
+
+    public function testTheParticipantIsReadOnce(): void
+    {
+        foreach ([self::OPEN, self::DURING] as $at) {
+            $_SESSION = [];
+            $provider = $this->failing([]);
+            $app = $this->blocks($at, [ProgramProviderInterface::class => $provider]);
+            $this->loginAs($app, 1);
+            $this->home($app);
+
+            self::assertSame(1, $provider->participantReads, $at);
+        }
+    }
+
+    /** Before the start too a session kissj no longer knows logs the reader out, and the page says why. */
+    public function testAnExpiredSessionBeforeTheStartAsksToLogInAgain(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getParticipant(string $sessionToken): Participant
+            {
+                throw new \App\Program\SessionExpiredException();
+            }
+        };
+        $app = $this->blocks(self::OPEN, [ProgramProviderInterface::class => $provider]);
+        $this->loginAs($app, 1);
+        $response = $this->request($app, 'GET', '/');
+
+        self::assertSame('1', $response->getHeaderLine('X-Toast'));
+        self::assertSame([self::LOGIN], self::checklist((string) $response->getBody()));
+    }
+
+    /**
+     * navigamus27 before its start: nothing is known about a paired reader, neither a
+     * registration nor a block, so nothing is said, not even that everything is done.
+     */
+    public function testAChecklistWithoutAnItemIsNotShown(): void
+    {
+        $app = $this->createApp('navigamus27', [ClockInterface::class => new FixedClock(new DateTimeImmutable(self::OPEN))]);
+        $this->loginAs($app, 1);
+        $html = $this->home($app);
+
+        self::assertStringContainsString('data-countdown', $html);
+        self::assertStringNotContainsString('Všechno máš hotovo.', $html);
+        self::assertStringNotContainsString('class="checklist', $html);
+    }
+
+    /** After the window a paid reader has no programmes item, and their paid registration is all there is: done. */
+    public function testAPaidReaderAfterTheWindowIsDone(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getRegistrationWindow(): \App\Program\RegistrationWindow
+            {
+                return new \App\Program\RegistrationWindow(new DateTimeImmutable('2027-03-01T00:00:00+01:00'), new DateTimeImmutable('2027-03-20T00:00:00+01:00'));
+            }
+        };
+        $app = $this->blocks(self::OPEN, [ProgramProviderInterface::class => $provider]);
+        $this->loginAs($app, 3);
+
+        self::assertStringContainsString('Všechno máš hotovo.', $this->home($app));
+    }
+
+    /** An event without dates renders as during it, and obrok19 asks a paired reader for nothing. */
+    public function testAnEventThatAsksForNothingHasNoChecklist(): void
+    {
+        $app = $this->createApp('obrok19');
+        $this->loginAs($app, 1);
+
+        self::assertStringNotContainsString('class="checklist', $this->home($app));
+    }
+
+    /** Without `kissjUrl` its items are lines, not links. */
+    public function testWithoutAKissjUrlTheItemHasNoLink(): void
+    {
+        $provider = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState);
+        $app = $this->fixture('window-open', [ProgramProviderInterface::class => $provider]);
+        $this->loginAs($app, 2);
+
+        self::assertSame(['status', 'todo', 'Zaplať registraci', null], self::checklist($this->home($app))[0] ?? null);
     }
 
     // --- from the start ----------------------------------------------------------
@@ -131,8 +533,8 @@ final class HomepageTest extends AppTestCase
         // the app first: it sets the process's zone to Prague, which the stamps are written
         // in, so the run does not depend on the zone PHP started in
         $app = $this->fixture('listed-past', [MessageRepository::class => $messages]);
-        $messages->add(event: 'listed-past', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Dnešní zpráva', body: 'dnes', signature: 'Lung', sent: 0, removed: 0, unreached: null);
-        $messages->add(event: 'listed-past', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'předevčírem', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
+        $messages->add(event: 'listed-past', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Dnešní zpráva', body: 'dnes', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $messages->add(event: 'listed-past', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'předevčírem', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
         $html = (string) $this->request($app, 'GET', '/')->getBody();
 
         // the server's day, and the device clock's once www/js/home/countdown.js redraws it
@@ -156,8 +558,8 @@ final class HomepageTest extends AppTestCase
         $messages = new MessageRepository(self::memoryDb());
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $ist = $this->fixture('roles', [MessageRepository::class => $messages]);
-        $messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, pending: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($ist, 1);
         $html = (string) $this->request($ist, 'GET', '/')->getBody();
@@ -184,8 +586,8 @@ final class HomepageTest extends AppTestCase
         $messages = new MessageRepository(self::memoryDb());
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $orange = $this->fixture('roles', [MessageRepository::class => $messages]);
-        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: 'orange', targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: 'orange', pending: null, targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($orange, 3);
         $html = (string) $this->request($orange, 'GET', '/')->getBody();
@@ -224,60 +626,56 @@ final class HomepageTest extends AppTestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('phases')]
-    public function testALoggedOutReaderIsAskedToLogInInEveryPhase(string $slug): void
+    public function testTheDeviceCardShowsInEveryPhase(string $slug): void
     {
-        $html = (string) $this->request($this->fixture($slug), 'GET', '/')->getBody();
-        $name = \App\EventConfig::load(dirname(__DIR__) . '/fixtures/events', $slug)->shortName ?? \App\EventConfig::load(dirname(__DIR__) . '/fixtures/events', $slug)->name;
+        $html = $this->home($this->fixture($slug));
 
-        self::assertStringContainsString(self::PAIR_CARD . '<h2>Už jsi registrovaný na ' . htmlspecialchars($name) . '?</h2><p>Přihlas se údaji ze své registrace, ať nepřijdeš o notifikace, výběr programů a upozornění v průběhu akce!</p><a class="btn btn-primary" href="/' . $slug . '/profil">Přihlásit se</a></section>', $html);
-        // under the logo
-        self::assertGreaterThan(strpos($html, 'mainLogo'), strpos($html, self::PAIR_CARD));
-    }
-
-    #[\PHPUnit\Framework\Attributes\DataProvider('phases')]
-    public function testAPairedReaderIsNotAskedToLogIn(string $slug): void
-    {
-        $app = $this->fixture($slug);
-        $this->pair($app);
-
-        self::assertStringNotContainsString('pair-card', (string) $this->request($app, 'GET', '/')->getBody());
-    }
-
-    #[\PHPUnit\Framework\Attributes\DataProvider('phases')]
-    public function testTheInstallAndNotificationsCardsShowInEveryPhase(string $slug): void
-    {
-        $html = (string) $this->request($this->fixture($slug), 'GET', '/')->getBody();
-        $config = \App\EventConfig::load(dirname(__DIR__) . '/fixtures/events', $slug);
-        $name = $config->shortName ?? $config->name;
-
-        self::assertStringContainsString('<section class="install-card" aria-label="Instalace" data-install-card data-key="install-card" data-morph-keep="hidden" hidden>', $html);
-        self::assertStringContainsString('<h2>Ulož si ' . htmlspecialchars($name) . ' na plochu</h2>', $html);
-        self::assertStringContainsString('<button type="button" class="btn install-btn">Uložit jako aplikaci</button>', $html);
-        self::assertStringNotContainsString('Aktivuj si notifikace', $html);
-        // the notifications have a card of their own, right after the install card
-        self::assertStringNotContainsString('Zapni si upozornění', $html);
-        self::assertStringContainsString('<section class="push-card" aria-label="Notifikace" data-push-card data-key="push-card" data-morph-keep="hidden" hidden>', $html);
-        self::assertStringContainsString('<h2>Notifikace</h2>', $html);
-        self::assertStringContainsString('<p class="push-intro">Pošleme ti změny programu a důležité zprávy od organizátorů.</p>', $html);
-        self::assertStringContainsString('<p class="push-enable"><button type="button" class="btn btn-primary" data-push-toggle>Zapnout notifikace</button></p>', $html);
-        self::assertStringContainsString('<p class="push-status" role="status" data-morph-keep="hidden" hidden></p>', $html);
-        self::assertGreaterThan(strpos($html, 'data-install-card'), strpos($html, 'data-push-card'));
-        self::assertSame(1, substr_count($html, 'data-push-card'));
-        self::assertStringNotContainsString('data-push-on', $html); // Profil only
-        self::assertStringNotContainsString('Povolit notifikace', $html);
+        self::assertSame(1, substr_count($html, 'data-device-card'));
         // the app bar keeps the event's mark on Domů as on every screen
         self::assertStringContainsString('<img class="appbar-logo" src="events/obrok19/Obrok19_minilogo.png" alt="">', $html);
     }
 
-    /** The card is the push feature's: an event without it renders none, on Domů or Profil. */
-    public function testAnEventWithoutPushHasNoNotificationsCard(): void
+    /** One card, rendered hidden with both steps open and both done lines hidden: the scripts draw it. */
+    public function testTheDeviceCardHasTwoSteps(): void
+    {
+        $html = $this->home($this->blocks(self::OPEN));
+
+        self::assertSame(1, preg_match('#<section class="device-card".*?</section>#s', $html, $found));
+        $card = $found[0];
+        self::assertStringStartsWith('<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden>', $card);
+        $parts = [
+            '<h2>Nastav si aplikaci</h2>',
+            '<div class="device-step" data-install-step data-key="install-step" data-morph-keep="hidden" hidden>',
+            // the event's short name
+            '<h3>1. Ulož si Bloky na plochu</h3>',
+            '<button type="button" class="btn install-btn">Uložit jako aplikaci</button>',
+            '<p class="device-done" data-install-done data-key="install-done" data-morph-keep="hidden" hidden><i class="fas fa-check-circle" aria-hidden="true"></i>Na ploše už ji máš.</p>',
+            '<div class="device-step" data-push-step data-key="push-step" data-morph-keep="hidden" hidden>',
+            '<h3>2. Zapni si notifikace</h3>',
+            '<p class="push-intro">Pošleme ti změny programu a důležité zprávy od organizátorů.</p>',
+            '<p class="push-enable"><button type="button" class="btn btn-primary" data-push-toggle>Zapnout notifikace</button></p>',
+            '<p class="push-status" role="status" data-morph-keep="hidden" hidden></p>',
+            '<p class="device-done" data-push-on data-key="push-done" data-morph-keep="hidden" hidden><i class="fas fa-check-circle" aria-hidden="true"></i>Notifikace máš zapnuté.</p>',
+        ];
+        $at = 0;
+        foreach ($parts as $part) {
+            $found = strpos($card, $part, $at);
+            self::assertIsInt($found, 'missing or out of order: ' . $part);
+            $at = $found;
+        }
+    }
+
+    /** Step two is the push feature's: an event without it has the card with step one alone, on Domů and Profil. */
+    public function testAnEventWithoutPushHasNoSecondStep(): void
     {
         $app = $this->fixture('programs');
         foreach (['/', '/profil'] as $path) {
             $html = (string) $this->request($app, 'GET', $path)->getBody();
 
-            self::assertStringNotContainsString('data-push-card', $html, $path);
-            self::assertStringNotContainsString('data-push-toggle', $html, $path);
+            self::assertStringContainsString('data-install-step', $html, $path);
+            foreach (['data-push-step', 'data-push-toggle', 'data-push-on', 'Zapni si notifikace'] as $part) {
+                self::assertStringNotContainsString($part, $html, $path);
+            }
         }
     }
 
@@ -332,8 +730,8 @@ final class HomepageTest extends AppTestCase
         self::assertMatchesRegularExpression('#data-key="45".*?<p class="next-lead" data-next-lead>11:00 · Nástěnka</p>.*?<p class="next-section">Kulturní</p>#s', $html);
         // 31 has no location: no attribute, so the shell leaves the place out
         self::assertMatchesRegularExpression('#data-key="31" data-start="[^"]+" data-end="[^"]+" data-time="14:00" data-until="do 15:00" data-deep-link>#', $html);
-        // after today's notifications, before the install card
-        self::assertLessThan(strpos($html, 'data-install-card'), strpos($html, 'data-next-up'));
+        // after today's notifications, before the device card
+        self::assertLessThan(strpos($html, 'data-device-card'), strpos($html, 'data-next-up'));
         self::assertGreaterThan(strpos($html, 'home-date'), strpos($html, 'data-next-up'));
     }
 
@@ -355,7 +753,7 @@ final class HomepageTest extends AppTestCase
     public function testAMessageToAnAutoenrolledProgrammeShowsOnHomeAndInfo(): void
     {
         $messages = new MessageRepository(self::memoryDb());
-        $messages->add(event: 'korbo26', programmeId: 900, role: null, subcamp: null, targetLabel: 'Program', title: 'Sraz před nástupem', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $messages->add(event: 'korbo26', programmeId: 900, role: null, subcamp: null, pending: null, targetLabel: 'Program', title: 'Sraz před nástupem', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $app = $this->createApp('korbo26', [
             MessageRepository::class => $messages,
             ProgramProviderInterface::class => $this->autoenrolledProvider(),
@@ -439,7 +837,7 @@ final class HomepageTest extends AppTestCase
         self::assertStringNotContainsString('data-next-up', $html);
         self::assertStringNotContainsString('tab-avatar', $html);
         // the page renders logged out, and says why in a toast (Task 13 left it to Task 14)
-        self::assertStringContainsString(self::PAIR_CARD, $html);
+        self::assertSame([['login', 'todo', 'Přihlas se do aplikace', '/korbo26/profil']], self::checklist($html));
         self::assertStringContainsString('<p><strong>Odhlášeno</strong><span>Propojení s KissJ už neplatí, přihlas se znovu.</span></p>', $html);
         // the loader's warm-up (a fragment) reads Profil first; the reader's own visit still sees the line
         $fragment = (string) $this->request($app, 'GET', '/profil', headers: ['X-Screen' => '1'])->getBody();
@@ -495,22 +893,5 @@ final class HomepageTest extends AppTestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertStringNotContainsString('data-next-up', $html);
         self::assertStringContainsString('<span class="tab-avatar" aria-hidden="true">JN</span>', $html);
-    }
-
-    /** Before the start the window is the only provider read; its outage only drops the card. */
-    public function testAWindowOutageLeavesTheCardOut(): void
-    {
-        $provider = new class (new \App\Program\LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/window-before/fixtures', $this->stubState)) extends DelegatingProvider {
-            public function getRegistrationWindow(): \App\Program\RegistrationWindow
-            {
-                throw new \App\Program\ProgramUnavailableException('down');
-            }
-        };
-        $response = $this->request($this->fixture('window-before', [\App\Program\ProgramProviderInterface::class => $provider]), 'GET', '/');
-        $html = (string) $response->getBody();
-
-        self::assertSame(200, $response->getStatusCode());
-        self::assertStringNotContainsString('Přihlašování na programy', $html);
-        self::assertStringContainsString('data-countdown', $html);
     }
 }

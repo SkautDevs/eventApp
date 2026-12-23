@@ -7,7 +7,7 @@ namespace Tests\Browser;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * The notifications card on Domů and Profil, end to end in Chrome. The browser's push
+ * The device card's second step on Domů and Profil, end to end in Chrome. The browser's push
  * machinery and the two push routes are replaced inside the page: headless Chrome cannot
  * get a real subscription, and a real welcome would leave the machine.
  */
@@ -18,8 +18,8 @@ final class PushToggleTest extends BrowserTestCase
     private const string TOAST = 'Notifikace zapnuté, jupí!';
     private const string WELCOME = 'Právě ti přišla uvítací notifikace.';
 
-    /** The visible screen's notifications card. */
-    private const string CARD = 'document.querySelector(".screen:not([hidden]) [data-push-card]")';
+    /** The visible screen's second step, while it is open. */
+    private const string CARD = 'document.querySelector(".screen:not([hidden]) [data-push-step]")';
 
     /** The visible screen's notifications button: the one a tap reaches. */
     private const string BUTTON = '.screen:not([hidden]) [data-push-toggle]';
@@ -102,23 +102,23 @@ final class PushToggleTest extends BrowserTestCase
     }
 
     /**
-     * What the visible screen shows: the card, its button, its status line (null: hidden)
-     * and Profil's quiet line (null: not on this screen).
+     * What the visible screen shows: the open step, its button, its status line (null: hidden)
+     * and the done line. Each only when the card around it shows.
      *
-     * @return array{card: bool, button: bool, status: ?string, on: ?bool}
+     * @return array{card: bool, button: bool, status: ?string, on: bool}
      */
     private static function card(): array
     {
         $state = self::script(<<<'JS'
             const screen = document.querySelector('.screen:not([hidden])');
-            const card = screen.querySelector('[data-push-card]');
+            const card = screen.querySelector('[data-push-step]');
             const status = card.querySelector('.push-status');
-            const on = screen.querySelector('[data-push-on]');
+            const around = !screen.querySelector('[data-device-card]').hidden;
             return {
-                card: !card.hidden,
+                card: around && !card.hidden,
                 button: !card.querySelector('.push-enable').hidden,
                 status: status.hidden ? null : status.textContent,
-                on: on ? !on.hidden : null,
+                on: around && !screen.querySelector('[data-push-on]').hidden,
             };
             JS);
 
@@ -147,8 +147,8 @@ final class PushToggleTest extends BrowserTestCase
     }
 
     /**
-     * A real tap on the visible screen's button. The card sits under the install card, low
-     * on a phone's screen, so it is first brought to the middle, clear of the tab bar.
+     * A real tap on the visible screen's button. The step sits low on a
+     * phone's screen, so it is first brought to the middle, clear of the tab bar.
      */
     private static function tapButton(): void
     {
@@ -172,7 +172,7 @@ final class PushToggleTest extends BrowserTestCase
 
         self::script("delete window.PushManager; document.querySelector('.screen:not([hidden])').dispatchEvent(new CustomEvent('screen:shown', {bubbles: true}));");
 
-        self::assertSame(['card' => false, 'button' => false, 'status' => null, 'on' => null], self::card());
+        self::assertSame(['card' => false, 'button' => false, 'status' => null, 'on' => false], self::card());
     }
 
     public function testOnIosTheCardSaysToSaveTheAppFirst(): void
@@ -183,7 +183,7 @@ final class PushToggleTest extends BrowserTestCase
         self::script("Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', configurable: true}); delete window.PushManager; document.querySelector('.screen:not([hidden])').dispatchEvent(new CustomEvent('screen:shown', {bubbles: true}));");
 
         self::waitForStatus('Na iPhonu zapneš notifikace, až si aplikaci přidáš na plochu.');
-        self::assertSame(['card' => true, 'button' => false, 'status' => 'Na iPhonu zapneš notifikace, až si aplikaci přidáš na plochu.', 'on' => null], self::card());
+        self::assertSame(['card' => true, 'button' => false, 'status' => 'Na iPhonu zapneš notifikace, až si aplikaci přidáš na plochu.', 'on' => false], self::card());
     }
 
     public function testTheCardShowsOnceTheBrowserSaysItIsNotSubscribed(): void
@@ -197,15 +197,15 @@ final class PushToggleTest extends BrowserTestCase
         self::assertFalse(self::card()['card']);
         self::script('window.__releaseSub();');
         self::waitFor('return !' . self::CARD . '.hidden;');
-        self::assertSame(['card' => true, 'button' => true, 'status' => null, 'on' => null], self::card());
+        self::assertSame(['card' => true, 'button' => true, 'status' => null, 'on' => false], self::card());
         self::assertSame(self::ENABLE, self::script('return document.querySelector(arguments[0]).textContent;', [self::BUTTON]));
     }
 
     /**
-     * Review Focus 1: from the start-up on, a subscribed reader's card is never unhidden,
-     * not even for a frame, while the subscribed branch does run (Profil's line shows).
+     * Review Focus 1: from the start-up on, a subscribed reader's open step is never unhidden,
+     * not even for a frame, while the subscribed branch does run (the done line shows).
      */
-    public function testASubscribedReaderNeverSeesTheCard(): void
+    public function testASubscribedReaderNeverSeesTheOpenStep(): void
     {
         self::visit('/korbo26/profil');
         self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => true]], subscribed: true, holdSubscription: true);
@@ -213,7 +213,7 @@ final class PushToggleTest extends BrowserTestCase
         // Each record's new value is the next record's old one, the last's the attribute now:
         // a record whose new value is "no hidden" is one moment the card was on show.
         self::script(<<<'JS'
-            const card = document.querySelector('.screen:not([hidden]) [data-push-card]');
+            const card = document.querySelector('.screen:not([hidden]) [data-push-step]');
             window.__shown = 0;
             new MutationObserver(records => {
                 const hidden = records.filter(record => record.attributeName === 'hidden');
@@ -236,7 +236,7 @@ final class PushToggleTest extends BrowserTestCase
         self::assertSame(['card' => false, 'button' => false, 'status' => null, 'on' => true], self::card());
     }
 
-    /** There is no off switch: subscribing hides the card for good and says so in a toast. */
+    /** There is no off switch: subscribing finishes the step for good and says so in a toast. */
     public function testSubscribingShowsTheToastAndHidesTheCard(): void
     {
         self::visit('/korbo26/');
@@ -264,7 +264,7 @@ final class PushToggleTest extends BrowserTestCase
         self::assertFalse(self::card()['card']);
     }
 
-    public function testOnProfilASubscribedReaderSeesTheQuietLine(): void
+    public function testASubscribedReaderSeesTheDoneLine(): void
     {
         self::visit('/korbo26/profil');
         self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => false]], subscribed: true);
@@ -276,7 +276,7 @@ final class PushToggleTest extends BrowserTestCase
         self::assertSame(['card' => false, 'button' => false, 'status' => null, 'on' => true], self::card());
     }
 
-    public function testSubscribingOnProfilShowsTheQuietLine(): void
+    public function testSubscribingOnProfilShowsTheDoneLine(): void
     {
         self::visit('/korbo26/profil');
         self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => true]]);
@@ -296,7 +296,7 @@ final class PushToggleTest extends BrowserTestCase
         self::tapButton();
 
         self::waitForStatus('Notifikace se nepodařilo zapnout. Zkontroluj připojení a zkus to znovu.');
-        self::assertSame(['card' => true, 'button' => true, 'status' => 'Notifikace se nepodařilo zapnout. Zkontroluj připojení a zkus to znovu.', 'on' => null], self::card());
+        self::assertSame(['card' => true, 'button' => true, 'status' => 'Notifikace se nepodařilo zapnout. Zkontroluj připojení a zkus to znovu.', 'on' => false], self::card());
         self::assertSame(1, self::script('return window.__calls.unsubscribe;'));
     }
 
@@ -309,7 +309,7 @@ final class PushToggleTest extends BrowserTestCase
         self::tapButton();
 
         self::waitForStatus('Teď si notifikace zapíná moc lidí najednou, zkus to za chvíli.');
-        self::assertSame(['card' => true, 'button' => true, 'status' => 'Teď si notifikace zapíná moc lidí najednou, zkus to za chvíli.', 'on' => null], self::card());
+        self::assertSame(['card' => true, 'button' => true, 'status' => 'Teď si notifikace zapíná moc lidí najednou, zkus to za chvíli.', 'on' => false], self::card());
         self::assertSame(0, self::script('return window.__calls.unsubscribe;'));
         self::assertTrue(self::script('return window.__sub !== null;'));
     }
@@ -322,7 +322,7 @@ final class PushToggleTest extends BrowserTestCase
         self::tapButton();
 
         self::waitForStatus('Prohlížeč poslal neplatné údaje, zkus notifikace zapnout znovu.');
-        self::assertSame(['card' => true, 'button' => true, 'status' => 'Prohlížeč poslal neplatné údaje, zkus notifikace zapnout znovu.', 'on' => null], self::card());
+        self::assertSame(['card' => true, 'button' => true, 'status' => 'Prohlížeč poslal neplatné údaje, zkus notifikace zapnout znovu.', 'on' => false], self::card());
         self::assertSame(1, self::script('return window.__calls.unsubscribe;'));
     }
 
@@ -335,7 +335,7 @@ final class PushToggleTest extends BrowserTestCase
         self::waitForToast();
 
         self::script(<<<'JS'
-            const card = document.querySelector('.screen:not([hidden]) [data-push-card]');
+            const card = document.querySelector('.screen:not([hidden]) [data-push-step]');
             card.hidden = false;
             card.closest('[data-screen]').dispatchEvent(new CustomEvent('screen:morphed', {bubbles: true}));
             JS);
@@ -369,7 +369,7 @@ final class PushToggleTest extends BrowserTestCase
         self::restart();
 
         self::waitForStatus('Notifikace jsou vypnuté.');
-        self::assertSame(['card' => true, 'button' => true, 'status' => 'Notifikace jsou vypnuté.', 'on' => null], self::card());
+        self::assertSame(['card' => true, 'button' => true, 'status' => 'Notifikace jsou vypnuté.', 'on' => false], self::card());
         self::assertSame(1, self::script('return window.__calls.unsubscribe;'));
         self::assertNull(self::script("return localStorage.getItem('pushIdentity:/korbo26/');"));
     }
@@ -385,7 +385,7 @@ final class PushToggleTest extends BrowserTestCase
             self::restart();
 
             // the re-sync answered; the detection after it found the subscription kept, so
-            // Profil's quiet line shows (the card is hidden right after restart() either way)
+            // the done line shows (the open step is hidden right after restart() either way)
             self::waitFor('return window.__calls.posts.length === 1 && !document.querySelector(".screen:not([hidden]) [data-push-on]").hidden;');
             self::assertSame(['subscribe'], self::script('return window.__calls.posts;'), json_encode($answer) ?: '');
             self::assertSame(0, self::script('return window.__calls.unsubscribe;'), json_encode($answer) ?: '');

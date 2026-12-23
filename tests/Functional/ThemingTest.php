@@ -1109,7 +1109,7 @@ final class ThemingTest extends AppTestCase
 
     /**
      * The look is the browser's, not the participant's: a logged-out Profil carries the
-     * control too, under the install card as on the paired one.
+     * control too, under the device card as on the paired one.
      */
     public function testALoggedOutProfileHasTheModeControlToo(): void
     {
@@ -1117,7 +1117,7 @@ final class ThemingTest extends AppTestCase
 
         self::assertStringContainsString('Nejsi přihlášen', $html);
         self::assertMatchesRegularExpression('#<fieldset class="mode-control" data-mode-control>\s*<legend>Vzhled</legend>#u', $html);
-        self::assertGreaterThan(strpos($html, 'data-install-card'), strpos($html, 'data-mode-control'));
+        self::assertGreaterThan(strpos($html, 'data-device-card'), strpos($html, 'data-mode-control'));
     }
 
     /**

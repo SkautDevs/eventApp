@@ -16,7 +16,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 2,
@@ -35,7 +39,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 3,
@@ -54,7 +62,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 4,
@@ -72,7 +84,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 5,
@@ -102,6 +118,10 @@
                 "thumbUrl": "/events/obrok27/demo/louka-2-thumb.webp",
                 "alt": ""
             }
+        ],
+        "targetRoles": [
+            "ist",
+            "pl"
         ]
     },
     {
@@ -120,7 +140,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 7,
@@ -138,7 +162,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 8,
@@ -156,7 +184,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 9,
@@ -174,7 +206,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 10,
@@ -204,6 +240,10 @@
                 "thumbUrl": "/events/obrok27/demo/stan-1-thumb.webp",
                 "alt": ""
             }
+        ],
+        "targetRoles": [
+            "ist",
+            "pl"
         ]
     },
     {
@@ -229,6 +269,10 @@
                 "thumbUrl": "/events/obrok27/demo/plaza-1-thumb.webp",
                 "alt": ""
             }
+        ],
+        "targetRoles": [
+            "ist",
+            "pl"
         ]
     },
     {
@@ -247,7 +291,11 @@
         "location": "Les 1/2",
         "perex": null,
         "tools": null,
-        "placeId": 10
+        "placeId": 10,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 13,
@@ -265,7 +313,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 14,
@@ -300,6 +352,10 @@
                 "thumbUrl": "/events/obrok27/demo/louka-2-thumb.webp",
                 "alt": ""
             }
+        ],
+        "targetRoles": [
+            "ist",
+            "pl"
         ]
     },
     {
@@ -318,7 +374,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 16,
@@ -336,7 +396,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 17,
@@ -361,6 +425,10 @@
                 "thumbUrl": "/events/obrok27/demo/stan-1-thumb.webp",
                 "alt": ""
             }
+        ],
+        "targetRoles": [
+            "ist",
+            "pl"
         ]
     },
     {
@@ -379,7 +447,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 19,
@@ -397,7 +469,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 20,
@@ -415,7 +491,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 21,
@@ -433,7 +513,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 22,
@@ -451,7 +535,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 23,
@@ -469,7 +557,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 24,
@@ -487,7 +579,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 25,
@@ -512,6 +608,10 @@
                 "thumbUrl": "/events/obrok27/demo/sapito-2-thumb.webp",
                 "alt": ""
             }
+        ],
+        "targetRoles": [
+            "ist",
+            "pl"
         ]
     },
     {
@@ -530,7 +630,11 @@
         "location": "Dopro kreativní stan",
         "perex": null,
         "tools": null,
-        "placeId": 5
+        "placeId": 5,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 27,
@@ -548,7 +652,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 28,
@@ -567,7 +675,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 29,
@@ -586,7 +698,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 30,
@@ -605,7 +721,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 31,
@@ -624,7 +744,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 32,
@@ -642,7 +766,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 33,
@@ -660,7 +788,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 34,
@@ -678,7 +810,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 35,
@@ -696,7 +832,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 36,
@@ -714,7 +854,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 37,
@@ -732,7 +876,11 @@
         "location": "Stage",
         "perex": null,
         "tools": null,
-        "placeId": 17
+        "placeId": 17,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 38,
@@ -750,7 +898,11 @@
         "location": "Stage",
         "perex": null,
         "tools": null,
-        "placeId": 17
+        "placeId": 17,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 39,
@@ -768,7 +920,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 40,
@@ -786,7 +942,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 41,
@@ -804,7 +964,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 42,
@@ -822,7 +986,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 43,
@@ -840,7 +1008,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 44,
@@ -858,7 +1030,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 45,
@@ -876,7 +1052,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 46,
@@ -894,7 +1074,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 47,
@@ -912,7 +1096,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 48,
@@ -930,7 +1118,11 @@
         "location": "Červená louka",
         "perex": null,
         "tools": null,
-        "placeId": 20
+        "placeId": 20,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 49,
@@ -948,7 +1140,11 @@
         "location": "Červená louka",
         "perex": null,
         "tools": null,
-        "placeId": 20
+        "placeId": 20,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 50,
@@ -966,7 +1162,11 @@
         "location": "Červená louka",
         "perex": null,
         "tools": null,
-        "placeId": 20
+        "placeId": 20,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 51,
@@ -984,7 +1184,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 52,
@@ -1002,7 +1206,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 53,
@@ -1020,7 +1228,11 @@
         "location": "Les",
         "perex": null,
         "tools": null,
-        "placeId": 9
+        "placeId": 9,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 54,
@@ -1038,7 +1250,11 @@
         "location": "Les",
         "perex": null,
         "tools": null,
-        "placeId": 9
+        "placeId": 9,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 55,
@@ -1056,7 +1272,11 @@
         "location": "Les",
         "perex": null,
         "tools": null,
-        "placeId": 9
+        "placeId": 9,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 56,
@@ -1074,7 +1294,11 @@
         "location": "Les",
         "perex": null,
         "tools": null,
-        "placeId": 9
+        "placeId": 9,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 57,
@@ -1092,7 +1316,11 @@
         "location": "Chillzóna",
         "perex": null,
         "tools": null,
-        "placeId": 2
+        "placeId": 2,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 58,
@@ -1110,7 +1338,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 59,
@@ -1128,7 +1360,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 60,
@@ -1146,7 +1382,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 61,
@@ -1164,7 +1404,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 62,
@@ -1182,7 +1426,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 63,
@@ -1200,7 +1448,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 64,
@@ -1218,7 +1470,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 65,
@@ -1236,7 +1492,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 66,
@@ -1254,7 +1514,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 67,
@@ -1272,7 +1536,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 68,
@@ -1290,7 +1558,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 69,
@@ -1308,7 +1580,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 70,
@@ -1326,7 +1602,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 71,
@@ -1344,7 +1624,11 @@
         "location": "FoodCourt stan",
         "perex": null,
         "tools": null,
-        "placeId": 6
+        "placeId": 6,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 72,
@@ -1362,7 +1646,11 @@
         "location": "FoodCourt stan",
         "perex": null,
         "tools": null,
-        "placeId": 6
+        "placeId": 6,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 73,
@@ -1380,7 +1668,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 74,
@@ -1398,7 +1690,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 75,
@@ -1416,7 +1712,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 76,
@@ -1434,7 +1734,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 77,
@@ -1452,7 +1756,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 78,
@@ -1470,7 +1778,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 79,
@@ -1488,7 +1800,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 80,
@@ -1506,7 +1822,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 81,
@@ -1524,7 +1844,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 82,
@@ -1542,7 +1866,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 83,
@@ -1560,7 +1888,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 84,
@@ -1578,7 +1910,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 85,
@@ -1596,7 +1932,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 86,
@@ -1614,7 +1954,11 @@
         "location": "Dopro kreativní stan",
         "perex": null,
         "tools": null,
-        "placeId": 5
+        "placeId": 5,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 87,
@@ -1632,7 +1976,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 88,
@@ -1650,7 +1998,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 89,
@@ -1668,7 +2020,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 90,
@@ -1686,7 +2042,11 @@
         "location": "Náměstí",
         "perex": null,
         "tools": null,
-        "placeId": 14
+        "placeId": 14,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 91,
@@ -1705,7 +2065,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 92,
@@ -1724,7 +2088,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 93,
@@ -1743,7 +2111,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 94,
@@ -1762,7 +2134,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 95,
@@ -1780,7 +2156,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 96,
@@ -1798,7 +2178,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 97,
@@ -1816,7 +2200,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 98,
@@ -1834,7 +2222,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 99,
@@ -1852,7 +2244,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 100,
@@ -1870,7 +2266,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 101,
@@ -1888,7 +2288,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 102,
@@ -1906,7 +2310,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 103,
@@ -1924,7 +2332,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 104,
@@ -1942,7 +2354,11 @@
         "location": "Stage",
         "perex": null,
         "tools": null,
-        "placeId": 17
+        "placeId": 17,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 105,
@@ -1960,7 +2376,11 @@
         "location": "Stage",
         "perex": null,
         "tools": null,
-        "placeId": 17
+        "placeId": 17,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 106,
@@ -1978,7 +2398,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 107,
@@ -1996,7 +2420,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 108,
@@ -2014,7 +2442,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 109,
@@ -2032,7 +2464,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 110,
@@ -2050,7 +2486,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 111,
@@ -2068,7 +2508,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 112,
@@ -2086,7 +2530,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 113,
@@ -2104,7 +2552,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 114,
@@ -2122,7 +2574,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 115,
@@ -2140,7 +2596,11 @@
         "location": "Červená louka",
         "perex": null,
         "tools": null,
-        "placeId": 20
+        "placeId": 20,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 116,
@@ -2158,7 +2618,11 @@
         "location": "Červená louka",
         "perex": null,
         "tools": null,
-        "placeId": 20
+        "placeId": 20,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 117,
@@ -2176,7 +2640,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 118,
@@ -2194,7 +2662,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 119,
@@ -2212,7 +2684,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 120,
@@ -2230,7 +2706,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 121,
@@ -2248,7 +2728,11 @@
         "location": "Les",
         "perex": null,
         "tools": null,
-        "placeId": 9
+        "placeId": 9,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 122,
@@ -2266,7 +2750,11 @@
         "location": "Chillzóna",
         "perex": null,
         "tools": null,
-        "placeId": 2
+        "placeId": 2,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 123,
@@ -2284,7 +2772,11 @@
         "location": "Chillzóna",
         "perex": null,
         "tools": null,
-        "placeId": 2
+        "placeId": 2,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 124,
@@ -2302,7 +2794,11 @@
         "location": "Chillzóna",
         "perex": null,
         "tools": null,
-        "placeId": 2
+        "placeId": 2,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 125,
@@ -2320,7 +2816,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 126,
@@ -2338,7 +2838,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 127,
@@ -2356,7 +2860,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 128,
@@ -2374,7 +2882,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 129,
@@ -2392,7 +2904,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 130,
@@ -2410,7 +2926,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 131,
@@ -2428,7 +2948,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 132,
@@ -2446,7 +2970,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 133,
@@ -2464,7 +2992,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 134,
@@ -2482,7 +3014,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 135,
@@ -2500,7 +3036,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 136,
@@ -2518,7 +3058,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 137,
@@ -2536,7 +3080,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 138,
@@ -2554,7 +3102,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 139,
@@ -2572,7 +3124,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 140,
@@ -2590,7 +3146,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 141,
@@ -2608,7 +3168,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 142,
@@ -2626,7 +3190,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 143,
@@ -2644,7 +3212,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 144,
@@ -2662,7 +3234,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 145,
@@ -2680,7 +3256,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 146,
@@ -2698,7 +3278,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 147,
@@ -2716,7 +3300,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 148,
@@ -2734,7 +3322,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 149,
@@ -2752,7 +3344,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 150,
@@ -2771,7 +3367,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 151,
@@ -2790,7 +3390,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 152,
@@ -2809,7 +3413,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 153,
@@ -2828,7 +3436,11 @@
         "perex": null,
         "tools": null,
         "preregistered": true,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 154,
@@ -2846,7 +3458,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 155,
@@ -2864,7 +3480,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 156,
@@ -2882,7 +3502,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 157,
@@ -2900,7 +3524,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 158,
@@ -2918,7 +3546,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 159,
@@ -2936,7 +3568,11 @@
         "location": "Louka u stage",
         "perex": null,
         "tools": null,
-        "placeId": 11
+        "placeId": 11,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 160,
@@ -2954,7 +3590,11 @@
         "location": "Stage",
         "perex": null,
         "tools": null,
-        "placeId": 17
+        "placeId": 17,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 161,
@@ -2972,7 +3612,11 @@
         "location": "Stage",
         "perex": null,
         "tools": null,
-        "placeId": 17
+        "placeId": 17,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 162,
@@ -2990,7 +3634,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 163,
@@ -3008,7 +3656,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 164,
@@ -3026,7 +3678,11 @@
         "location": "Zelená louka",
         "perex": null,
         "tools": null,
-        "placeId": 19
+        "placeId": 19,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 165,
@@ -3044,7 +3700,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 166,
@@ -3062,7 +3722,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 167,
@@ -3080,7 +3744,11 @@
         "location": "Žlutá louka",
         "perex": null,
         "tools": null,
-        "placeId": 22
+        "placeId": 22,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 168,
@@ -3098,7 +3766,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 169,
@@ -3116,7 +3788,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 170,
@@ -3134,7 +3810,11 @@
         "location": "Modrá louka",
         "perex": null,
         "tools": null,
-        "placeId": 13
+        "placeId": 13,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 171,
@@ -3152,7 +3832,11 @@
         "location": "Červená louka",
         "perex": null,
         "tools": null,
-        "placeId": 20
+        "placeId": 20,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 172,
@@ -3170,7 +3854,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 173,
@@ -3188,7 +3876,11 @@
         "location": "Plaza",
         "perex": null,
         "tools": null,
-        "placeId": 15
+        "placeId": 15,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 174,
@@ -3206,7 +3898,11 @@
         "location": "Les",
         "perex": null,
         "tools": null,
-        "placeId": 9
+        "placeId": 9,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 175,
@@ -3224,7 +3920,11 @@
         "location": "Chillzóna",
         "perex": null,
         "tools": null,
-        "placeId": 2
+        "placeId": 2,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 176,
@@ -3242,7 +3942,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 177,
@@ -3260,7 +3964,11 @@
         "location": "Iluzivní brány",
         "perex": null,
         "tools": null,
-        "placeId": 7
+        "placeId": 7,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 178,
@@ -3278,7 +3986,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 179,
@@ -3296,7 +4008,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 180,
@@ -3314,7 +4030,11 @@
         "location": "Velké šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 18
+        "placeId": 18,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 181,
@@ -3332,7 +4052,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 182,
@@ -3350,7 +4074,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 183,
@@ -3368,7 +4096,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 184,
@@ -3386,7 +4118,11 @@
         "location": "Malé šapitó",
         "perex": null,
         "tools": null,
-        "placeId": 12
+        "placeId": 12,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 185,
@@ -3404,7 +4140,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 186,
@@ -3422,7 +4162,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 187,
@@ -3440,7 +4184,11 @@
         "location": "Programový stan",
         "perex": null,
         "tools": null,
-        "placeId": 16
+        "placeId": 16,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 188,
@@ -3458,7 +4206,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 189,
@@ -3476,7 +4228,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 190,
@@ -3494,7 +4250,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 191,
@@ -3512,7 +4272,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 192,
@@ -3530,7 +4294,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 193,
@@ -3548,7 +4316,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 194,
@@ -3566,7 +4338,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 195,
@@ -3584,7 +4360,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 196,
@@ -3602,7 +4382,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 197,
@@ -3620,7 +4404,11 @@
         "location": "Dopro - aktivity celou dobu",
         "perex": null,
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 198,
@@ -3638,7 +4426,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 199,
@@ -3656,7 +4448,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 200,
@@ -3674,7 +4470,11 @@
         "location": "Dopro hudební stan",
         "perex": null,
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 201,
@@ -3692,7 +4492,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 202,
@@ -3710,7 +4514,11 @@
         "location": "Kostel",
         "perex": null,
         "tools": null,
-        "placeId": 8
+        "placeId": 8,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 203,
@@ -3728,7 +4536,11 @@
         "location": "Náměstí",
         "perex": null,
         "tools": null,
-        "placeId": 14
+        "placeId": 14,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     },
     {
         "id": 204,
@@ -3746,6 +4558,10 @@
         "location": "Škola",
         "perex": null,
         "tools": null,
-        "placeId": 21
+        "placeId": 21,
+        "targetRoles": [
+            "ist",
+            "pl"
+        ]
     }
 ]

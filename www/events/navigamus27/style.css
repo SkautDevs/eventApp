@@ -50,8 +50,9 @@ h2,
 
 /* the manual's 1.5 for running text; never the timeline grid, whose geometry is frozen */
 .link-card p,
-.install-card p,
-.push-card p,
+.device-card p,
+.profile-registration dl,
+.entry-qr figcaption,
 div.news p,
 .notice,
 .empty,
@@ -202,13 +203,14 @@ div.news p,
 	padding-block: calc(8px + var(--n27-bar-wave)) calc(8px + var(--n27-bar-wave));
 }
 
-/* --- wavy cards (Domů and Informace) ----------------------------------------------------------
+/* --- wavy cards (Domů, Informace and Profil) --------------------------------------------------
    The card is masked into the wave at its top and bottom, as kissj's .card is, and like kissj's
    it has no border: its fill against the ground is what sets it apart. */
 
 .link-card, .link-card:visited,
-.install-card,
-.push-card,
+.checklist,
+.device-card,
+.profile-registration,
 div.news {
 	border: none;
 	border-radius: 0;
@@ -224,8 +226,9 @@ div.news {
 
 /* the wave takes up to 9px of each end, so the content moves in by that much */
 .link-card, .link-card:visited,
-.install-card,
-.push-card {
+.checklist,
+.device-card,
+.profile-registration {
 	padding-block: calc(var(--n27-wave) + 8px);
 }
 

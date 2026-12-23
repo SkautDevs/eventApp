@@ -1,0 +1,16 @@
+{
+    "1": {
+        "status": "paid",
+        "personalCode": "ABCDEF",
+        "entryCode": "0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77",
+        "group": null,
+        "deals": [
+            {
+                "slug": "sfh",
+                "name": "Bezpečný skauting",
+                "isDone": false,
+                "url": "https://deal.example/sfh#token=t1"
+            }
+        ]
+    }
+}

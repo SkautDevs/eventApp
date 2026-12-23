@@ -93,16 +93,18 @@ final class WebPushSender implements PushSenderInterface
         ?int $programme = null,
         ?string $role = null,
         ?string $subcamp = null,
+        ?string $pending = null,
     ): SendResult {
         $rows = $this->repository()->forEvent($event, $participantIds);
 
         $result = Tracer::span(
             'push.send',
             'event ' . $event,
-            function () use ($event, $rows, $title, $body, $icon, $url, $participantIds, $programme, $role, $subcamp): array {
+            function () use ($event, $rows, $title, $body, $icon, $url, $participantIds, $programme, $role, $subcamp, $pending): array {
                 $target = match (true) {
                     $role !== null => 'role',
                     $subcamp !== null => 'subcamp',
+                    $pending !== null => 'pending',
                     $participantIds === null => 'event',
                     default => 'programme',
                 };

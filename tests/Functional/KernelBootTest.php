@@ -87,9 +87,10 @@ final class KernelBootTest extends AppTestCase
             },
         ]);
 
-        $this->request($app, 'GET', '/');
+        // Profil shows no notifikace; Domů and Informace do, and read them
+        $this->request($app, 'GET', '/profil');
 
-        self::assertFalse($opened, 'the homepage must not open the push database');
+        self::assertFalse($opened, 'Profil must not open the push database');
         self::assertInstanceOf(\App\Push\WebPushSender::class, $app->getContainer()->get(PushSenderInterface::class));
     }
 

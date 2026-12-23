@@ -541,7 +541,7 @@ abstract class BrowserTestCase extends PantherTestCase
     /**
      * Stops Chrome's own install offer on every document loaded after this call: headless
      * Chrome fires a trusted beforeinstallprompt at a moment of its own choosing, which would
-     * change the install card's case under a test. Only a test's synthetic offers (untrusted)
+     * change the device card's first step under a test. Only a test's synthetic offers (untrusted)
      * reach www/js/shell/install.js. Removed again after the test, with the clocks.
      */
     protected static function noInstallOffers(): void

@@ -107,14 +107,14 @@ final class NoJsShellTest extends NoJsTestCase
         }
     }
 
-    /** What only a script can drive is not offered: the install card, the mode control, the network banner. */
+    /** What only a script can drive is not offered: the device card, the mode control, the network banner. */
     public function testScriptOnlyPartsAreHidden(): void
     {
         foreach (self::EVENTS as $slug) {
             foreach (['/' . $slug . '/', '/' . $slug . '/profil'] as $path) {
                 self::visit($path);
 
-                self::assertFalse(self::displayed('[data-install-card]'), $path . ': the install card');
+                self::assertFalse(self::displayed('[data-device-card]'), $path . ': the device card');
                 self::assertFalse(self::displayed('[data-netstate]'), $path . ': the network banner');
             }
             // on the page that carries it: obrok27 has a dark set, obrok19 none
@@ -134,18 +134,63 @@ final class NoJsShellTest extends NoJsTestCase
     }
 
     /**
-     * The notifications card needs a script: it is rendered, only hidden, on Domů and on
-     * Profil, and so is Profil's quiet line.
+     * The device card without a script: neither step can be taken here, so there is no card with
+     * dead buttons on Domů or Profil, logged out or paired, and the notice says why. The rest of
+     * `Nastavení appky` is there; paired, so are the registration and the entry QR, which need no script.
      */
-    public function testTheNotificationsCardIsHiddenWithoutAScript(): void
+    public function testTheDeviceCardReadsWithoutScript(): void
     {
-        foreach (['/korbo26/', '/korbo26/profil'] as $path) {
-            self::visit($path);
+        self::visit('/blocks/');
+        self::$browser->manage()->deleteAllCookies();
+        foreach (['logged out', 'paired'] as $who) {
+            if ($who === 'paired') {
+                self::pairWithoutScript('blocks');
+            }
+            foreach (['/blocks/', '/blocks/profil'] as $path) {
+                self::visit($path);
 
-            self::assertFalse(self::displayed('[data-push-card]'), $path . ': the notifications card');
-            self::assertStringContainsString('data-push-toggle', self::$browser->getPageSource(), $path . ': rendered, only hidden');
+                self::assertTrue(self::present('[data-device-card] [data-push-toggle]'), $path . ': rendered, only hidden');
+                foreach (['[data-device-card]', '.install-btn', '[data-push-toggle]', '[data-install-done]', '[data-push-on]'] as $part) {
+                    self::assertFalse(self::displayed($part), $who . ' on ' . $path . ': ' . $part);
+                }
+                self::assertSame(self::NOTICE, self::text('.noscript'), $path);
+            }
+            self::assertSame('Nastavení appky', self::text('.profile-settings > h2'), $who);
+            self::assertSame('O aplikaci', self::text('.colophon h3'), $who);
+            self::assertSame($who === 'paired', self::present('.profile-logout button'), $who);
+            self::assertSame($who === 'paired', self::present('.entry-qr svg'), $who);
         }
-        self::assertFalse(self::displayed('[data-push-on]'), 'Profil: the quiet line');
+        self::assertTrue(self::displayed('.entry-qr svg'));
+        self::assertSame('Moje registrace', self::text('.profile-registration h2'));
+        // the next test starts logged out
+        self::$browser->manage()->deleteAllCookies();
+    }
+
+    /**
+     * Domů's checklist is links and lines alone: on the `blocks` event the login leads to
+     * Profil and, once paired, the blocks to pick lead to Výběr and the deal to the reader's
+     * own address, in a new tab.
+     */
+    public function testTheChecklistsLinksWorkWithoutScript(): void
+    {
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::visit('/blocks/');
+        self::assertSame('Přihlas se do aplikace', self::text('.checklist [data-key="login"] .checklist-label'));
+        self::follow('.checklist [data-key="login"] a');
+        self::assertSame('/blocks/profil', self::path());
+
+        self::pairWithoutScript('blocks');
+        self::visit('/blocks/');
+        self::assertSame('Co ještě zbývá', self::text('.checklist h2'));
+        self::assertSame('https://deal.example/sfh#token=t1', self::attribute('.checklist [data-key="deal-sfh"] a', 'href'));
+        self::assertSame('_blank', self::attribute('.checklist [data-key="deal-sfh"] a', 'target'));
+        self::assertFalse(self::present('.checklist [data-key="status"] a'), 'a done item is no link');
+        self::assertSame('Zbývá ti vybrat 2 bloky', self::text('.checklist [data-key="programmes"] .checklist-label'));
+
+        self::follow('.checklist [data-key="programmes"] a');
+
+        self::assertSame('/blocks/programy/vyber', self::path());
+        self::assertTrue(self::displayed('#pg-view-choice'));
     }
 
     /**

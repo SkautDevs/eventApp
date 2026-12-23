@@ -8,8 +8,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * The install card's cases (www/js/shell/install.js): one paragraph per platform, the card
- * hidden where nothing applies. Headless Chrome offers the install at a moment of its own
+ * The device card (www/js/shell/install.js) and its first step: one paragraph per platform,
+ * the step left out where nothing applies, its done line in an installed app, the card gone
+ * once both steps are finished, and an accepted offer that goes on to the notifications.
+ * Step two alone is PushToggleTest's. Headless Chrome offers the install at a moment of its own
  * choosing, so noInstallOffers() stops its trusted offer and only the synthetic offers below
  * reach the page. Each step runs in one synchronous script.
  */
@@ -18,7 +20,8 @@ final class InstallTest extends BrowserTestCase
 {
     /**
      * Pretends a user agent (null: keep the page's) and an installed app, redraws the visible
-     * screen and says whether its card shows, and which paragraphs.
+     * screen and says whether its first step shows, and which paragraphs, whether its done
+     * line does, and whether the card around them is displayed.
      */
     private const string DRAWN = <<<'JS'
         const [ua, installed] = arguments;
@@ -26,15 +29,26 @@ final class InstallTest extends BrowserTestCase
         if (installed) { Object.defineProperty(navigator, 'standalone', {get: () => true, configurable: true}); }
         const screen = document.querySelector('.screen:not([hidden])');
         screen.dispatchEvent(new CustomEvent('screen:shown', {bubbles: true}));
-        const card = screen.querySelector('[data-install-card]');
-        return {card: !card.hidden, shown: Array.from(card.querySelectorAll('[data-install]')).filter(p => !p.hidden).map(p => p.dataset.install)};
+        const card = screen.querySelector('[data-device-card]');
+        const on = selector => !card.querySelector(selector).hidden;
+        return [!card.hidden, on('[data-install-step]'), on('[data-install-done]'), Array.from(card.querySelectorAll('[data-install]')).filter(p => !p.hidden).map(p => p.dataset.install)];
         JS;
 
-    /** A synthetic offer whose prompt counts its showings; says whether the page kept it (default prevented). */
+    /** What DRAWN answers for a browser tab with nothing to install: the card is there for step two. */
+    private const array NO_STEP = [true, false, false, []];
+
+    /**
+     * A synthetic offer whose prompt counts its showings and whose dialog window.answerOffer()
+     * closes with the given outcome; says whether the page kept it (default prevented).
+     */
     private const string OFFER = <<<'JS'
+        const [outcome] = arguments;
         window.prompted = 0;
         const offer = new Event('beforeinstallprompt', {cancelable: true});
+        let answer;
+        offer.userChoice = new Promise(resolve => { answer = resolve; });
         offer.prompt = () => { window.prompted++; return Promise.resolve(); };
+        window.answerOffer = () => answer({outcome, platform: 'web'});
         window.dispatchEvent(offer);
         return offer.defaultPrevented;
         JS;
@@ -49,7 +63,7 @@ final class InstallTest extends BrowserTestCase
         self::noInstallOffers();
     }
 
-    /** @return array<string, array{string, string|null}> UA => the paragraph shown (null: the card is hidden) */
+    /** @return array<string, array{string, string|null}> UA => the paragraph shown (null: the step is left out) */
     public static function platforms(): array
     {
         return [
@@ -65,7 +79,7 @@ final class InstallTest extends BrowserTestCase
     #[DataProvider('platforms')]
     public function testEachPlatformGetsItsParagraph(string $ua, ?string $paragraph): void
     {
-        $expected = $paragraph === null ? ['card' => false, 'shown' => []] : ['card' => true, 'shown' => [$paragraph]];
+        $expected = $paragraph === null ? self::NO_STEP : [true, true, false, [$paragraph]];
         foreach (['/korbo26/', '/korbo26/profil'] as $path) {
             self::visit($path);
             self::waitFor('return document.readyState === "complete";');
@@ -74,24 +88,31 @@ final class InstallTest extends BrowserTestCase
         }
     }
 
-    public function testAnOfferShowsTheButtonAndThePromptHidesTheCard(): void
+    public function testAnOfferShowsTheButtonAndADeclinedOneLeavesTheStepOut(): void
     {
         self::visit('/korbo26/profil');
         self::waitFor('return document.readyState === "complete";');
 
-        self::assertSame(['card' => false, 'shown' => []], self::script(self::DRAWN, [self::DESKTOP, false]));
+        self::assertSame(self::NO_STEP, self::script(self::DRAWN, [self::DESKTOP, false]));
         // the offer is kept, not shown at once
-        self::assertTrue(self::script(self::OFFER));
-        self::assertSame(['card' => true, 'shown' => ['offer']], self::script(self::DRAWN, [null, false]));
+        self::assertTrue(self::script(self::OFFER, ['dismissed']));
+        self::assertSame([true, true, false, ['offer']], self::script(self::DRAWN, [null, false]));
         self::assertSame(0, self::script('return window.prompted;'));
 
-        // the tap shows the kept offer once, and the card goes
-        $tapped = self::script(<<<'JS'
+        // the tap shows the kept offer once, and the step stays under its dialog
+        self::script(<<<'JS'
             document.querySelector('.screen:not([hidden]) .install-btn').click();
             document.querySelector('.screen:not([hidden]) .install-btn').click();
-            return {card: !document.querySelector('.screen:not([hidden]) [data-install-card]').hidden, prompted: window.prompted};
             JS);
-        self::assertSame(['card' => false, 'prompted' => 1], $tapped);
+        self::assertSame([true, true, false, ['offer']], self::script(self::DRAWN, [null, false]));
+        self::assertSame(1, self::script('return window.prompted;'));
+
+        // declined: nothing is installed and nothing more is asked
+        self::fakePermission('granted');
+        self::script('window.answerOffer();');
+        self::waitFor('return document.querySelector(".screen:not([hidden]) [data-install-step]").hidden;');
+        self::assertSame(self::NO_STEP, self::script(self::DRAWN, [null, false]));
+        self::assertSame(0, self::script('return window.__asked;'));
 
         $manifest = self::asyncScript(<<<'JS'
             const done = arguments[arguments.length - 1];
@@ -105,31 +126,126 @@ final class InstallTest extends BrowserTestCase
         self::visit('/korbo26/');
         self::waitFor('return document.readyState === "complete";');
 
-        self::assertSame(['card' => true, 'shown' => ['android']], self::script(self::DRAWN, [self::ANDROID_FIREFOX, false]));
-        self::assertTrue(self::script(self::OFFER));
-        self::assertSame(['card' => true, 'shown' => ['offer']], self::script(self::DRAWN, [null, false]));
+        self::assertSame([true, true, false, ['android']], self::script(self::DRAWN, [self::ANDROID_FIREFOX, false]));
+        self::assertTrue(self::script(self::OFFER, ['dismissed']));
+        self::assertSame([true, true, false, ['offer']], self::script(self::DRAWN, [null, false]));
     }
 
-    public function testAppInstalledHidesTheCard(): void
+    /** The browser's own menu installed it: the step is finished in this very tab, and nothing is asked without a tap. */
+    public function testAppInstalledFinishesTheStep(): void
     {
         self::visit('/korbo26/');
         self::waitFor('return document.readyState === "complete";');
+        self::fakePermission('granted');
 
-        self::assertTrue(self::script(self::OFFER));
-        self::assertSame(['card' => true, 'shown' => ['offer']], self::script(self::DRAWN, [null, false]));
+        self::assertTrue(self::script(self::OFFER, ['dismissed']));
+        self::assertSame([true, true, false, ['offer']], self::script(self::DRAWN, [null, false]));
         self::script("window.dispatchEvent(new Event('appinstalled'));");
-        self::assertSame(['card' => false, 'shown' => []], self::script(self::DRAWN, [null, false]));
+        self::assertSame([true, false, true, []], self::script(self::DRAWN, [null, false]));
+        self::assertSame(0, self::script('return window.__asked;'));
     }
 
-    /** An installed app needs no install, whatever the platform and even with an offer kept. */
-    public function testAnInstalledAppHidesTheCardOnBothScreens(): void
+    /** `Na ploše už ji máš.` in an installed app, whatever the platform and even with an offer kept; `Notifikace máš zapnuté.` once subscribed. */
+    public function testAFinishedStepShowsItsLine(): void
     {
         foreach (['/korbo26/', '/korbo26/profil'] as $path) {
             self::visit($path);
             self::waitFor('return document.readyState === "complete";');
 
-            self::assertTrue(self::script(self::OFFER), $path);
-            self::assertSame(['card' => false, 'shown' => []], self::script(self::DRAWN, [self::IPHONE_SAFARI, true]), $path);
+            self::assertTrue(self::script(self::OFFER, ['dismissed']), $path);
+            self::assertSame([true, false, true, []], self::script(self::DRAWN, [self::DESKTOP, true]), $path);
+            self::assertSame(['Na ploše už ji máš.'], self::shownLines(), $path);
+            self::assertTrue(self::script('return !document.querySelector(".screen:not([hidden]) [data-push-step]").hidden;'), $path . ': step two is still open');
         }
+
+        // a browser tab, subscribed: step one is open and the other one a line
+        self::visit('/korbo26/profil');
+        self::subscribed();
+        self::waitFor('return !document.querySelector(".screen:not([hidden]) [data-push-on]").hidden;');
+        self::assertSame([true, true, false, ['android']], self::script(self::DRAWN, [self::ANDROID_FIREFOX, false]));
+        self::assertSame(['Notifikace máš zapnuté.'], self::shownLines());
+        self::assertTrue(self::script('return document.querySelector(".screen:not([hidden]) [data-push-step]").hidden;'));
+    }
+
+    /** Both steps finished: no card on either screen, and it is not shown for a moment while the browser is being asked. */
+    public function testAnInstalledSubscribedAppHasNoCard(): void
+    {
+        foreach (['/korbo26/', '/korbo26/profil'] as $path) {
+            self::visit($path);
+            self::waitFor('return document.readyState === "complete";');
+            self::script(self::DRAWN, [null, true]);
+            self::subscribed(<<<'JS'
+                window.__shown = 0;
+                const card = document.querySelector('.screen:not([hidden]) [data-device-card]');
+                card.hidden = true;
+                new MutationObserver(() => { if (!card.hidden) { window.__shown++; } }).observe(card, {attributes: true, attributeFilter: ['hidden']});
+                JS);
+            self::waitFor('return !document.querySelector(".screen:not([hidden]) [data-push-on]").hidden;');
+
+            self::assertFalse(self::script(self::DRAWN, [null, true])[0], $path);
+            self::assertSame(0, self::script('return window.__shown;'), $path);
+
+            // nor does a refresh bring it back
+            self::script(<<<'JS'
+                const section = document.querySelector('.screen:not([hidden])');
+                section.dispatchEvent(new CustomEvent('screen:morphed', {bubbles: true}));
+                JS);
+            self::assertFalse(self::script(self::DRAWN, [null, true])[0], $path . ' after a morph');
+        }
+    }
+
+    /** An accepted offer is the first half of one tap: the step is done and the subscribe flow starts, without a second tap. */
+    public function testATakenInstallOfferGoesOnToTheNotifications(): void
+    {
+        self::visit('/korbo26/');
+        self::waitFor('return document.readyState === "complete";');
+        // the reader closes the question: nothing is forbidden, so no line says so
+        self::fakePermission('default');
+        self::assertTrue(self::script(self::OFFER, ['accepted']));
+        self::script(self::DRAWN, [self::DESKTOP, false]);
+
+        self::script('document.querySelector(".screen:not([hidden]) .install-btn").click();');
+        self::assertSame(0, self::script('return window.__asked;'), 'not before the install is answered');
+        self::script('window.answerOffer();');
+
+        self::waitFor('return window.__asked === 1;');
+        self::waitFor('return !document.querySelector(".screen:not([hidden]) [data-push-toggle]").disabled;');
+        self::assertSame([true, false, true, []], self::script(self::DRAWN, [null, false]));
+        self::assertTrue(self::script('const s = document.querySelector(".screen:not([hidden]) [data-push-step]"); return !s.hidden && !s.querySelector(".push-enable").hidden && s.querySelector(".push-status").hidden;'), 'step two stays with its button');
+
+        // refused for good: the step says how to allow it again
+        self::fakePermission('denied');
+        self::script('document.dispatchEvent(new CustomEvent("install:accepted"));');
+        self::waitFor('const s = document.querySelector(".screen:not([hidden]) .push-status"); return !s.hidden && s.textContent.startsWith("Notifikace máš v prohlížeči zakázané.");');
+    }
+
+    /** The question answers $permission and counts how often it was asked (window.__asked). */
+    private static function fakePermission(string $permission): void
+    {
+        self::script('window.__asked = 0; const [p] = arguments; Notification.requestPermission = () => { window.__asked++; return Promise.resolve(p); };', [$permission]);
+    }
+
+    /** Restarts www/js/push/ in a browser that holds a subscription; $before runs right before the restart. */
+    private static function subscribed(string $before = ''): void
+    {
+        self::waitFor('return document.readyState === "complete";');
+        self::asyncScript(<<<'JS'
+            const done = arguments[arguments.length - 1];
+            Object.defineProperty(Notification, 'permission', {get: () => 'granted', configurable: true});
+            PushManager.prototype.getSubscription = () => Promise.resolve({endpoint: 'https://push.example/1'});
+            localStorage.setItem('pushIdentity:/korbo26/', document.querySelector('meta[name="push-identity"]').content);
+            navigator.serviceWorker.ready.then(() => {
+            JS . $before . <<<'JS'
+
+                document.dispatchEvent(new Event('DOMContentLoaded'));
+                done(true);
+            });
+            JS);
+    }
+
+    /** @return list<string> the done lines on show on the visible screen */
+    private static function shownLines(): array
+    {
+        return self::script('return Array.from(document.querySelectorAll(".screen:not([hidden]) .device-done")).filter(p => p.getClientRects().length > 0).map(p => p.textContent);');
     }
 }

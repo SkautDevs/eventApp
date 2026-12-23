@@ -6,7 +6,10 @@ namespace Tests\Unit;
 
 use App\Cache\FileCache;
 use App\Program\CachingProgramProvider;
+use App\Program\Deal;
+use App\Program\DealGroup;
 use App\Program\Freshness;
+use App\Program\Group;
 use App\Program\KissjTransferException;
 use App\Program\Occupancy;
 use App\Program\Pairing;
@@ -14,9 +17,11 @@ use App\Program\Place;
 use App\Program\PairingPoll;
 use App\Program\PairingStatus;
 use App\Program\Participant;
+use App\Program\ParticipantEnrolment;
 use App\Program\ProgramDataException;
 use App\Program\Programme;
 use App\Program\ProgramProviderInterface;
+use App\Program\Registration;
 use App\Program\RegistrationRefusedException;
 use App\Program\RegistrationWindow;
 use App\Program\RoleGroup;
@@ -48,6 +53,9 @@ final class CachingProgramProviderTest extends TestCase
     ]];
 
     private const array REGISTRATION = ['start' => '2027-03-15T18:00:00+01:00', 'end' => '2027-05-19T00:00:00+02:00'];
+
+    /** the empty registration FakeProgramProvider answers with, as the decorator stores it */
+    private const array REGISTRATION_ROW = ['status' => 'open', 'personalCode' => null, 'entryCode' => null, 'group' => null, 'deals' => []];
 
     /** the device session token; the cache must never write it anywhere */
     private const string TOKEN = 'stub-1-0123456789abcdef';
@@ -119,12 +127,12 @@ final class CachingProgramProviderTest extends TestCase
 
     /** A session entry as the decorator writes it. */
     /**
-     * A session entry as a release since contract 4.2 writes it, but without `role`: the
-     * `subcamp` key it must have to be a hit, with no subcamp.
+     * A session entry as a release since contract 6.1 writes it, but without `role`: the
+     * `subcamp` and `registration` keys it must have to be a hit, with no subcamp.
      */
     private static function sessionEntry(array $programmes): array
     {
-        return ['id' => 1, 'nickname' => 'Jana', 'programmes' => $programmes, 'subcamp' => null];
+        return ['id' => 1, 'nickname' => 'Jana', 'programmes' => $programmes, 'subcamp' => null, 'registration' => self::REGISTRATION_ROW];
     }
 
     /** @return list<array> the programmes of the participant behind TOKEN, through $provider, as rows */
@@ -501,7 +509,7 @@ final class CachingProgramProviderTest extends TestCase
     public function testAnEntryWithoutASubcampKeyIsAMiss(): void
     {
         $key = CachingProgramProvider::sessionKey(self::TOKEN);
-        $this->seed($key, ['id' => 1, 'nickname' => 'Jana', 'programmes' => self::OLD_PROGRAMMES, 'role' => 'tl'], 10);
+        $this->seed($key, ['id' => 1, 'nickname' => 'Jana', 'programmes' => self::OLD_PROGRAMMES, 'role' => 'tl', 'registration' => self::REGISTRATION_ROW], 10);
         $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
         $inner->role = 'tl';
         $inner->subcamp = 'orange';
@@ -517,7 +525,7 @@ final class CachingProgramProviderTest extends TestCase
     /** `"subcamp": null` is a participant without a subcamp: a fresh entry with it is a hit. */
     public function testAnEntryWithANullSubcampIsAHit(): void
     {
-        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 1, 'nickname' => 'Jana', 'programmes' => self::OLD_PROGRAMMES, 'role' => 'tl', 'subcamp' => null], 10);
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 1, 'nickname' => 'Jana', 'programmes' => self::OLD_PROGRAMMES, 'role' => 'tl', 'subcamp' => null, 'registration' => self::REGISTRATION_ROW], 10);
         $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
         $inner->subcamp = 'orange';
 
@@ -546,6 +554,145 @@ final class CachingProgramProviderTest extends TestCase
 
         self::assertSame('tl', $this->provider($inner)->getParticipant(self::TOKEN)->role);
         self::assertSame(1, $inner->identityCalls);
+    }
+
+    /** A paid registration with everything in it; the codes are invented. */
+    private static function registration(): Registration
+    {
+        return new Registration(
+            'paid',
+            'QWERTZ',
+            '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77',
+            new Group('troop', 'Stopaři', 'Petr Novák - Bobr'),
+            [new Deal('sfh', 'Bezpečný skauting', false, 'https://deal.example/sfh#token=t1')],
+        );
+    }
+
+    /** Compared with assertTrue(), so a failure prints no code. */
+    public function testTheRegistrationIsCachedWithTheSession(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->registration = self::registration();
+
+        self::assertTrue($this->provider($inner)->getParticipant(self::TOKEN)->registration == self::registration(), 'as fetched');
+        self::assertTrue($this->provider($inner)->getParticipant(self::TOKEN)->registration == self::registration(), 'as stored');
+
+        self::assertSame(1, $inner->identityCalls);
+    }
+
+    /** The entry holds the entry code and a deal's link: its owner alone reads the file, and no name says anything. */
+    public function testTheSessionEntryIsReadableByItsOwnerAlone(): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->registration = self::registration();
+        $this->provider($inner)->getParticipant(self::TOKEN);
+
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        self::assertSame(0o600, fileperms($this->dir . '/' . $key . '.json') & 0o777);
+        foreach (glob($this->dir . '/*') ?: [] as $file) {
+            self::assertStringStartsWith($key . '.', basename($file));
+        }
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> what replaces the entry's `registration`; nothing: as the previous release wrote it */
+    public static function entriesWithoutARegistration(): iterable
+    {
+        yield 'no key' => [[]];
+        yield 'null' => [['registration' => null]];
+        yield 'an unknown status' => [['registration' => ['status' => 'x'] + self::REGISTRATION_ROW]];
+        yield 'no deals' => [['registration' => array_diff_key(self::REGISTRATION_ROW, ['deals' => 0])]];
+    }
+
+    /** @param array<string, mixed> $registration */
+    #[DataProvider('entriesWithoutARegistration')]
+    public function testASessionEntryWithoutARegistrationIsReadAgain(array $registration): void
+    {
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        $old = $registration + array_diff_key(self::sessionEntry(self::OLD_PROGRAMMES), ['registration' => 0]);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+
+        $this->seed($key, $old, 10);
+        self::assertSame(self::PROGRAMMES, self::mine($this->provider($inner)), 'a fresh one is a miss');
+        self::assertSame(1, $inner->identityCalls);
+        self::assertSame(self::REGISTRATION_ROW, $this->cache()->get($key)->data['registration'], 'rewritten with the key');
+
+        // and in an outage it is not served stale: the failure passes to the caller
+        $this->seed($key, $old, 301);
+        $inner->identityFailure = self::down();
+        try {
+            $this->provider($inner)->getParticipant(self::TOKEN);
+            self::fail('an entry without a registration was served stale');
+        } catch (ProgramUnavailableException $e) {
+            self::assertSame($inner->identityFailure, $e);
+        }
+        self::assertSame([], $this->reported, 'nothing was hidden');
+    }
+
+    /**
+     * The reminders' two reads: the call, the fake's count of them, its answer, and what the
+     * outage's message calls it.
+     *
+     * @return iterable<string, array{\Closure(ProgramProviderInterface): array<object>, \Closure(FakeProgramProvider): int, list<object>, string}>
+     */
+    public static function reminderReads(): iterable
+    {
+        yield 'deals' => [
+            static fn(ProgramProviderInterface $p): array => $p->getPendingDeals(),
+            static fn(FakeProgramProvider $p): int => $p->pendingDealsCalls,
+            [new DealGroup('sfh', 'Bezpečný skauting', [1])],
+            'deals',
+        ];
+        yield 'enrolments' => [
+            static fn(ProgramProviderInterface $p): array => $p->getEnrolments(),
+            static fn(FakeProgramProvider $p): int => $p->enrolmentsCalls,
+            [new ParticipantEnrolment(1, 'ist', null, [5])],
+            'enrolments',
+        ];
+    }
+
+    /** @param list<object> $answer */
+    #[DataProvider('reminderReads')]
+    public function testPendingDealsAndEnrolmentsAreNeverCached(\Closure $read, \Closure $calls, array $answer, string $what): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $provider = $this->provider($inner);
+
+        self::assertEquals($answer, $read($provider));
+        self::assertEquals($answer, $read($provider));
+
+        self::assertSame(2, $calls($inner), $what);
+        self::assertSame([], glob($this->dir . '/*') ?: []);
+    }
+
+    /**
+     * Guarded as the roles are: not asked while kissj is known to be down, and a failure of
+     * its own opens no breaker.
+     *
+     * @param list<object> $answer
+     */
+    #[DataProvider('reminderReads')]
+    public function testPendingDealsAndEnrolmentsAreGuardedAsTheRolesAre(\Closure $read, \Closure $calls, array $answer, string $what): void
+    {
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->reminderFailure = self::down();
+        $provider = $this->provider($inner);
+        try {
+            $read($provider);
+            self::fail('the failure passes through');
+        } catch (ProgramUnavailableException $e) {
+            self::assertSame($inner->reminderFailure, $e);
+        }
+        self::assertNull($this->cache()->get(CachingProgramProvider::DOWN_KEY), 'no breaker');
+
+        $inner->reminderFailure = null;
+        $this->seed(CachingProgramProvider::DOWN_KEY, null, CachingProgramProvider::BREAKER_SECONDS - 1);
+        try {
+            $read($provider);
+            self::fail('an open breaker answers with an outage');
+        } catch (ProgramUnavailableException $e) {
+            self::assertSame(sprintf('kissj is marked down: the %s were not asked for', $what), $e->getMessage());
+        }
+        self::assertSame(1, $calls($inner), 'kissj is not asked');
     }
 
     /** A pairing is a conversation with kissj, never an entry: every call reaches it. */
@@ -597,12 +744,12 @@ final class CachingProgramProviderTest extends TestCase
         // the entry and the lock that serialises fetching it: both named by the hash
         self::assertSame([$expected . '.json', $expected . '.lock'], array_map('basename', glob($this->dir . '/*') ?: []));
         self::assertStringNotContainsString(self::TOKEN, (string) file_get_contents($this->dir . '/' . $expected . '.json'));
-        self::assertSame(['id' => 1, 'nickname' => 'Jana', 'programmes' => self::PROGRAMMES, 'role' => null, 'subcamp' => null], $this->cache()->get($expected)->data);
+        self::assertSame(['id' => 1, 'nickname' => 'Jana', 'programmes' => self::PROGRAMMES, 'role' => null, 'subcamp' => null, 'registration' => self::REGISTRATION_ROW], $this->cache()->get($expected)->data);
     }
 
     public function testAFreshSessionEntryIsServedWithoutAsking(): void
     {
-        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 4711, 'nickname' => null, 'programmes' => self::OLD_PROGRAMMES, 'role' => null, 'subcamp' => null], 299);
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), ['id' => 4711, 'nickname' => null, 'programmes' => self::OLD_PROGRAMMES, 'role' => null, 'subcamp' => null, 'registration' => self::REGISTRATION_ROW], 299);
         $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
 
         $participant = $this->provider($inner)->getParticipant(self::TOKEN);
@@ -1738,6 +1885,16 @@ final class FakeProgramProvider implements ProgramProviderInterface
     /** the subcamp getParticipant() answers with */
     public ?string $subcamp = null;
 
+    /** the registration getParticipant() answers with; null: an empty one */
+    public ?Registration $registration = null;
+
+    public int $pendingDealsCalls = 0;
+
+    public int $enrolmentsCalls = 0;
+
+    /** thrown by getPendingDeals() and getEnrolments() */
+    public ?\Throwable $reminderFailure = null;
+
     /** @var array<string, string> what getSubcampNames() answers */
     public array $subcampNames = [];
 
@@ -1838,7 +1995,7 @@ final class FakeProgramProvider implements ProgramProviderInterface
         if ($this->identityFailure !== null) {
             throw $this->identityFailure;
         }
-        $answer = new Participant(1, 'Jana', array_values(array_filter(array_map(Programme::fromArray(...), $this->mine))), $this->role, $this->subcamp);
+        $answer = new Participant(1, 'Jana', array_values(array_filter(array_map(Programme::fromArray(...), $this->mine))), $this->role, $this->subcamp, $this->registration ?? new Registration('open', null, null, null, []));
         if ($this->duringIdentity !== null) {
             ($this->duringIdentity)();
         }
@@ -1880,6 +2037,26 @@ final class FakeProgramProvider implements ProgramProviderInterface
         }
 
         return $this->subcampGroups;
+    }
+
+    public function getPendingDeals(): array
+    {
+        $this->pendingDealsCalls++;
+        if ($this->reminderFailure !== null) {
+            throw $this->reminderFailure;
+        }
+
+        return [new DealGroup('sfh', 'Bezpečný skauting', [1])];
+    }
+
+    public function getEnrolments(): array
+    {
+        $this->enrolmentsCalls++;
+        if ($this->reminderFailure !== null) {
+            throw $this->reminderFailure;
+        }
+
+        return [new ParticipantEnrolment(1, 'ist', null, [5])];
     }
 
     public function getOccupancy(): array

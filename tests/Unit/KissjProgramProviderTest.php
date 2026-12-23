@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Program\Deal;
+use App\Program\DealGroup;
+use App\Program\Group;
 use App\Program\KissjProgramProvider;
 use App\Program\KissjTransferException;
 use App\Program\Occupancy;
 use App\Program\PairingStatus;
+use App\Program\ParticipantEnrolment;
 use App\Program\ProgramDataException;
+use App\Program\Registration;
 use App\Program\RegistrationRefusedException;
 use App\Program\RoleGroup;
 use App\Program\Section;
@@ -43,6 +48,13 @@ final class KissjProgramProviderTest extends TestCase
     private const string TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
     private const string SESSION_HEADER = 'X-Kissj-Device-Session';
+
+    private const string ENTRY_CODE = '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77';
+
+    private const string DEAL_URL = 'https://deal.example/sfh#token=t1&api=x';
+
+    /** contract 6.1's five keys of a participant with nothing in them */
+    private const array NO_REGISTRATION = ['status' => 'open', 'personalCode' => null, 'entryCode' => null, 'group' => null, 'deals' => []];
 
     /** @var list<array{request: RequestInterface}> */
     private array $history = [];
@@ -101,9 +113,21 @@ final class KissjProgramProviderTest extends TestCase
         ];
     }
 
+    /** A session answer; the 6.1 keys the test does not give are those of an empty registration. */
     private static function session(array $participant = ['id' => 4711, 'nickname' => 'Jana'], array $programmes = []): Response
     {
-        return self::json(['participant' => $participant, 'programmes' => $programmes]);
+        return self::json(['participant' => $participant + self::NO_REGISTRATION, 'programmes' => $programmes]);
+    }
+
+    /** The contract document's session participant, with invented codes. */
+    private static function registered(): array
+    {
+        return [
+            'id' => 4711, 'nickname' => 'Jana', 'role' => 'tp', 'subcamp' => 'orange', 'status' => 'paid',
+            'personalCode' => 'QWERTZ', 'entryCode' => self::ENTRY_CODE,
+            'group' => ['kind' => 'troop', 'name' => 'Stopaři', 'leaderName' => 'Petr Novák - Bobr'],
+            'deals' => [['slug' => 'sfh', 'name' => 'Bezpečný skauting', 'isDone' => false, 'url' => self::DEAL_URL]],
+        ];
     }
 
     private function lastRequest(): RequestInterface
@@ -477,8 +501,8 @@ final class KissjProgramProviderTest extends TestCase
             'no participant' => ['programmes' => []],
             'participant not an object' => ['participant' => 4711, 'programmes' => []],
             'a nickname that is a number' => ['participant' => ['id' => 4711, 'nickname' => 7], 'programmes' => []],
-            'no programmes key' => ['participant' => ['id' => 4711]],
-            'programmes not a list' => ['participant' => ['id' => 4711], 'programmes' => 7],
+            'no programmes key' => ['participant' => ['id' => 4711] + self::NO_REGISTRATION],
+            'programmes not a list' => ['participant' => ['id' => 4711] + self::NO_REGISTRATION, 'programmes' => 7],
             'bare list' => [self::programme()],
         ];
 
@@ -810,6 +834,270 @@ final class KissjProgramProviderTest extends TestCase
             $this->answering(self::session(['id' => 7, 'subcamp' => 98765]))->getParticipant(self::TOKEN);
             self::fail('a subcamp that is a number was accepted');
         } catch (ProgramDataException $e) {
+            self::assertStringNotContainsString('98765', $e->getMessage());
+        }
+    }
+
+    /**
+     * The registration tests compare with assertTrue() and get closures from their data
+     * providers: a failure must not print a code, though the ones here are invented.
+     */
+    public function testTheParticipantCarriesItsRegistration(): void
+    {
+        $registration = $this->answering(self::session(self::registered()))->getParticipant(self::TOKEN)->registration;
+
+        self::assertNotNull($registration);
+        self::assertSame('paid', $registration->status);
+        self::assertTrue($registration->personalCode === 'QWERTZ', 'the personal code');
+        self::assertTrue($registration->entryCode === self::ENTRY_CODE, 'the entry code');
+        self::assertEquals(new Group('troop', 'Stopaři', 'Petr Novák - Bobr'), $registration->group);
+        self::assertCount(1, $registration->deals);
+        self::assertFalse($registration->deals[0]->done);
+        self::assertTrue($registration->deals[0] == new Deal('sfh', 'Bezpečný skauting', false, self::DEAL_URL), 'the deal');
+    }
+
+    public function testAnEmptyRegistrationIsARegistration(): void
+    {
+        foreach (['open', 'closed', 'approved', 'paid'] as $status) {
+            self::assertEquals(
+                new Registration($status, null, null, null, []),
+                $this->answering(self::session(['id' => 7, 'status' => $status]))->getParticipant(self::TOKEN)->registration,
+            );
+        }
+        $done = ['slug' => 'sfh', 'name' => 'Bezpečný skauting', 'isDone' => true, 'url' => null];
+        self::assertEquals(
+            [new Deal('sfh', 'Bezpečný skauting', true, null)],
+            $this->answering(self::session(['id' => 7, 'deals' => [$done]]))->getParticipant(self::TOKEN)->registration?->deals,
+        );
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function blankNames(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'plain blanks' => ["  \t"];
+        yield 'a non-breaking space' => ["\u{a0}"];
+        yield 'an ideographic space' => ["\u{3000}"];
+    }
+
+    /**
+     * A leader types the name, and kissj's trim() keeps the Unicode spaces: such a group is
+     * none, and the reader keeps everything else instead of losing the whole read.
+     */
+    #[DataProvider('blankNames')]
+    public function testAGroupWithABlankNameIsNoGroup(string $name): void
+    {
+        $record = ['group' => ['kind' => 'troop', 'name' => $name, 'leaderName' => 'Petr Novák']] + self::registered();
+        $registration = $this->answering(self::session($record))->getParticipant(self::TOKEN)->registration;
+
+        self::assertNotNull($registration);
+        self::assertNull($registration->group);
+        self::assertSame('paid', $registration->status);
+        self::assertTrue($registration->entryCode === self::ENTRY_CODE, 'the entry code');
+        self::assertCount(1, $registration->deals);
+        // and the cache entry's row reads back the same
+        self::assertNull($registration->toArray()['group']);
+        self::assertTrue(Registration::fromArray($registration->toArray()) == $registration, 'the round trip');
+    }
+
+    /** What a person types may be blank anywhere in the three reads without failing one. */
+    #[DataProvider('blankNames')]
+    public function testNoOtherTypedValueFailsAReadForBeingBlank(string $blank): void
+    {
+        $participant = $this->answering(self::session(
+            ['id' => 7, 'nickname' => $blank, 'subcamp' => $blank, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => $blank]],
+            [self::programme(['name' => $blank, 'description' => $blank, 'place' => $blank])],
+        ))->getParticipant(self::TOKEN);
+        self::assertNull($participant->registration?->group?->leaderName);
+        self::assertCount(1, $participant->programmes);
+
+        self::assertCount(1, $this->answering(self::json(['participants' => [
+            ['id' => 7, 'role' => 'tl', 'subcamp' => $blank, 'programmeIds' => []],
+        ]]))->getEnrolments());
+    }
+
+    /** kissj sends null for a leader without a name; a blank one names nobody either. */
+    public function testALeaderWithoutANameIsNull(): void
+    {
+        foreach ([null, '', '  ', "\t\n", "\u{a0}"] as $name) {
+            $group = $this->answering(self::session(['id' => 7, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => $name]]))
+                ->getParticipant(self::TOKEN)->registration?->group;
+            self::assertEquals(new Group('patrol', 'Vlci', null), $group);
+        }
+    }
+
+    /** @return iterable<string, array{\Closure(array<string, mixed>): array<string, mixed>, string}> what breaks registered(), and the key the message names */
+    public static function malformedRegistrations(): iterable
+    {
+        foreach (['status', 'personalCode', 'entryCode', 'group', 'deals'] as $key) {
+            yield 'no ' . $key => [static fn(array $p): array => array_diff_key($p, [$key => true]), $key];
+        }
+        $with = static fn(string $key, mixed $value): \Closure => static fn(array $p): array => [$key => $value] + $p;
+        $group = static fn(array $change): \Closure => static fn(array $p): array => ['group' => $change + $p['group']] + $p;
+        $deal = static fn(array $change): \Closure => static fn(array $p): array => ['deals' => [$change + $p['deals'][0]]] + $p;
+        $without = static fn(string $key): \Closure => static fn(array $p): array => ['deals' => [array_diff_key($p['deals'][0], [$key => true])]] + $p;
+
+        yield 'a cancelled status' => [$with('status', 'sentinelvalue'), 'status'];
+        yield 'a null status' => [$with('status', null), 'status'];
+        yield 'an empty personalCode' => [$with('personalCode', ''), 'personalCode'];
+        yield 'a personalCode that is a number' => [$with('personalCode', 98765), 'personalCode'];
+        yield 'an empty entryCode' => [$with('entryCode', ''), 'entryCode'];
+        yield 'an entryCode that is a list' => [$with('entryCode', [self::ENTRY_CODE]), 'entryCode'];
+        yield 'a group that is a string' => [$with('group', 'sentinelvalue'), 'group'];
+        yield 'a group without a name' => [static fn(array $p): array => ['group' => ['kind' => 'troop', 'leaderName' => null]] + $p, 'name'];
+        yield 'a group with a null name' => [$group(['name' => null]), 'name'];
+        yield 'a group with a name that is a number' => [$group(['name' => 98765]), 'name'];
+        yield 'a group of another kind with a blank name' => [$group(['kind' => 'sentinelvalue', 'name' => ' ']), 'kind'];
+        yield 'a group with a blank name and no usable leaderName' => [$group(['name' => ' ', 'leaderName' => 98765]), 'leaderName'];
+        yield 'a group of another kind' => [$group(['kind' => 'sentinelvalue']), 'kind'];
+        yield 'a group without a leaderName' => [static fn(array $p): array => ['group' => ['kind' => 'troop', 'name' => 'Stopaři']] + $p, 'leaderName'];
+        yield 'a leaderName that is a number' => [$group(['leaderName' => 98765]), 'leaderName'];
+        yield 'deals null' => [$with('deals', null), 'deals'];
+        yield 'deals an object' => [static fn(array $p): array => ['deals' => $p['deals'][0]] + $p, 'deals'];
+        yield 'a deal that is a string' => [$with('deals', ['sentinelvalue']), 'deal'];
+        yield 'a deal without a slug' => [$without('slug'), 'slug'];
+        yield 'a deal with an empty slug' => [$deal(['slug' => '']), 'slug'];
+        yield 'a deal without a name' => [$without('name'), 'name'];
+        yield 'an isDone that is a number' => [$deal(['isDone' => 1]), 'isDone'];
+        yield 'a deal without isDone' => [$without('isDone'), 'isDone'];
+        yield 'a deal without a url' => [$without('url'), 'url'];
+        yield 'an empty url' => [$deal(['url' => '']), 'url'];
+        yield 'a javascript url' => [$deal(['url' => 'javascript:sentinelvalue']), 'url'];
+        yield 'a relative url' => [$deal(['url' => '/sentinelvalue']), 'url'];
+        yield 'a url with a space' => [$deal(['url' => 'https://deal.example/ sentinelvalue']), 'url'];
+        yield 'a url that is a number' => [$deal(['url' => 98765]), 'url'];
+    }
+
+    /** The message of the data error registered() broken by $break ends in; fails without one. */
+    private function registrationError(\Closure $break): ProgramDataException
+    {
+        try {
+            $this->answering(self::json(['participant' => $break(self::registered()), 'programmes' => []]))->getParticipant(self::TOKEN);
+        } catch (ProgramDataException $e) {
+            return $e;
+        }
+        self::fail('no provider error');
+    }
+
+    #[DataProvider('malformedRegistrations')]
+    public function testARegistrationKeyOfTheWrongShapeIsADataError(\Closure $break, string $key): void
+    {
+        $message = $this->registrationError($break)->getMessage();
+
+        self::assertMatchesRegularExpression('/\b' . $key . '\b/', $message);
+        self::assertStringEndsWith('for the session endpoint', $message);
+        self::assertStringNotContainsString('sentinelvalue', $message);
+        self::assertStringNotContainsString('98765', $message);
+    }
+
+    /** Sentry sends messages unscrubbed: whatever key is wrong, the secrets beside it stay out. */
+    #[DataProvider('malformedRegistrations')]
+    public function testNoExceptionMessageCarriesTheEntryCode(\Closure $break, string $key): void
+    {
+        $e = $this->registrationError($break);
+
+        self::assertNull($e->getPrevious());
+        foreach (['entry code' => self::ENTRY_CODE, 'deal link' => self::DEAL_URL, 'deal token' => 'token=t1', 'personal code' => 'QWERTZ', 'session token' => self::TOKEN] as $what => $secret) {
+            self::assertFalse(str_contains($e->getMessage(), $secret), 'the message on ' . $key . ' carries the ' . $what);
+        }
+        self::assertSame([], $this->log->getRecords(), 'nothing is logged');
+    }
+
+    public function testPendingDealsAreReadFromTheirEndpoint(): void
+    {
+        $deals = $this->answering(self::json(['deals' => [
+            ['slug' => 'sfh', 'name' => 'Bezpečný skauting', 'participantIds' => [3, 9, 9, 41]],
+            ['slug' => 'form', 'name' => 'Dotazník', 'participantIds' => []],
+        ]]))->getPendingDeals();
+
+        $request = $this->lastRequest();
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/v3/participant/deals', $request->getUri()->getPath());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertFalse($request->hasHeader(self::SESSION_HEADER));
+        self::assertEquals([new DealGroup('sfh', 'Bezpečný skauting', [3, 9, 41]), new DealGroup('form', 'Dotazník', [])], $deals);
+        self::assertSame([3, 9, 41], $deals[0]->participantIds, 'duplicates dropped, a list again');
+        self::assertSame([], $this->answering(self::json(['deals' => []]))->getPendingDeals());
+    }
+
+    /** @return iterable<string, array{array<mixed>}> */
+    public static function malformedPendingDeals(): iterable
+    {
+        $row = ['slug' => 'sentinelvalue', 'name' => 'sentinelvalue', 'participantIds' => [98765]];
+        yield 'no deals key' => [['groups' => [$row]]];
+        yield 'deals an object' => [['deals' => ['a' => $row]]];
+        yield 'a row that is not an object' => [['deals' => ['sentinelvalue']]];
+        yield 'a row without a slug' => [['deals' => [array_diff_key($row, ['slug' => 0])]]];
+        yield 'an empty slug' => [['deals' => [['slug' => ''] + $row]]];
+        yield 'a row without a name' => [['deals' => [array_diff_key($row, ['name' => 0])]]];
+        yield 'a name that is a number' => [['deals' => [['name' => 98765] + $row]]];
+        yield 'participantIds missing' => [['deals' => [array_diff_key($row, ['participantIds' => 0])]]];
+        yield 'participantIds not a list' => [['deals' => [['participantIds' => ['a' => 98765]] + $row]]];
+        yield 'an id that is a string' => [['deals' => [['participantIds' => ['98765']] + $row]]];
+        yield 'a deal listed twice' => [['deals' => [$row, $row]]];
+    }
+
+    /** @param array<mixed> $body */
+    #[DataProvider('malformedPendingDeals')]
+    public function testMalformedPendingDealsAreADataError(array $body): void
+    {
+        try {
+            $this->answering(self::json($body))->getPendingDeals();
+            self::fail('no provider error');
+        } catch (ProgramDataException $e) {
+            self::assertStringContainsString('the deals endpoint', $e->getMessage());
+            self::assertStringNotContainsString('sentinelvalue', $e->getMessage());
+            self::assertStringNotContainsString('98765', $e->getMessage());
+        }
+    }
+
+    public function testEnrolmentsAreReadFromTheirEndpoint(): void
+    {
+        $enrolments = $this->answering(self::json(['participants' => [
+            ['id' => 4711, 'role' => 'tp', 'subcamp' => 'orange', 'programmeIds' => [12, 40, 40, 41]],
+            ['id' => 4712, 'role' => null, 'subcamp' => null, 'programmeIds' => []],
+        ]]))->getEnrolments();
+
+        $request = $this->lastRequest();
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/v3/programme/enrolments', $request->getUri()->getPath());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertFalse($request->hasHeader(self::SESSION_HEADER));
+        self::assertEquals([new ParticipantEnrolment(4711, 'tp', 'orange', [12, 40, 41]), new ParticipantEnrolment(4712, null, null, [])], $enrolments);
+        self::assertSame([12, 40, 41], $enrolments[0]->programmeIds, 'duplicates dropped, a list again');
+        self::assertSame([], $this->answering(self::json(['participants' => []]))->getEnrolments());
+    }
+
+    /** @return iterable<string, array{array<mixed>}> */
+    public static function malformedEnrolments(): iterable
+    {
+        $row = ['id' => 98765, 'role' => 'sentinelvalue', 'subcamp' => 'sentinelvalue', 'programmeIds' => [98765]];
+        yield 'no participants key' => [['enrolments' => [$row]]];
+        yield 'participants an object' => [['participants' => ['a' => $row]]];
+        yield 'a row that is not an object' => [['participants' => ['sentinelvalue']]];
+        yield 'a row without an id' => [['participants' => [array_diff_key($row, ['id' => 0])]]];
+        yield 'an id that is a string' => [['participants' => [['id' => '98765'] + $row]]];
+        yield 'an id of zero' => [['participants' => [['id' => 0] + $row]]];
+        yield 'no role key' => [['participants' => [array_diff_key($row, ['role' => 0])]]];
+        yield 'a role that is a number' => [['participants' => [['role' => 98765] + $row]]];
+        yield 'no subcamp key' => [['participants' => [array_diff_key($row, ['subcamp' => 0])]]];
+        yield 'a subcamp that is a number' => [['participants' => [['subcamp' => 98765] + $row]]];
+        yield 'programmeIds missing' => [['participants' => [array_diff_key($row, ['programmeIds' => 0])]]];
+        yield 'programmeIds not a list' => [['participants' => [['programmeIds' => ['a' => 98765]] + $row]]];
+        yield 'a programme id that is a string' => [['participants' => [['programmeIds' => ['98765']] + $row]]];
+        yield 'a participant listed twice' => [['participants' => [$row, $row]]];
+    }
+
+    /** @param array<mixed> $body */
+    #[DataProvider('malformedEnrolments')]
+    public function testMalformedEnrolmentsAreADataError(array $body): void
+    {
+        try {
+            $this->answering(self::json($body))->getEnrolments();
+            self::fail('no provider error');
+        } catch (ProgramDataException $e) {
+            self::assertStringContainsString('the enrolments endpoint', $e->getMessage());
+            self::assertStringNotContainsString('sentinelvalue', $e->getMessage());
             self::assertStringNotContainsString('98765', $e->getMessage());
         }
     }

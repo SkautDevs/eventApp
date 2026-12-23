@@ -8,11 +8,9 @@ use App\EventConfig;
 use App\Module\Home\View\Countdown;
 use App\Module\Home\View\HomeView;
 use App\Module\Home\View\NextUpView;
-use App\Module\Home\View\WindowCard;
 use App\Module\Programs\NextUp;
 use App\Module\Programs\Times;
 use App\Program\Programme;
-use App\Program\RegistrationWindow;
 use App\Program\Section;
 use App\Push\Notification;
 use App\Push\NotificationList;
@@ -20,9 +18,8 @@ use App\Time\Zone;
 
 /**
  * Domů's view model. The server decides which half of the screen a reader sees from the
- * event's dates: before the start a countdown and what is coming (the registration
- * window), from the start today's date, today's notifications and the participant's next
- * programmes. Every date here is read on the Prague calendar; the device clock redraws
+ * event's dates: before the start a countdown, from the start today's date, today's
+ * notifications and the participant's next programmes. Every date here is read on the Prague calendar; the device clock redraws
  * the countdown and the next programmes in www/js/home/.
  */
 final class HomeModel
@@ -49,8 +46,6 @@ final class HomeModel
         array $news,
         array $mine,
         array $sections,
-        bool $paired,
-        RegistrationWindow $window,
         \DateTimeImmutable $now,
     ): HomeView {
         $phase = self::phase($event, $now);
@@ -65,10 +60,8 @@ final class HomeModel
                     range: self::range($event->dates->start, $event->dates->end),
                 )
                 : null,
-            window: self::window($window, $now),
-            paired: $paired,
             news: NotificationList::today($news, $now),
-            nextUp: self::nextUp($mine, $sections, $now),
+            nextUp: $phase === 'before' ? null : self::nextUp($mine, $sections, $now),
         );
     }
 
@@ -157,22 +150,6 @@ final class HomeModel
         $then = new \DateTimeImmutable($date, $utc);
 
         return intdiv($then->getTimestamp() - $today->getTimestamp(), 86400);
-    }
-
-    private static function window(RegistrationWindow $window, \DateTimeImmutable $now): ?WindowCard
-    {
-        $start = $window->start;
-        $end = $window->end;
-        // a window with either end missing is 'none', which shows no card
-        if ($start === null || $end === null) {
-            return null;
-        }
-
-        return match ($window->state($now)) {
-            'before' => new WindowCard('before', self::prague($start)->format('j. n. Y · H:i')),
-            'open' => new WindowCard('open', 'Do ' . self::prague($end)->format('j. n. Y')),
-            default => null,
-        };
     }
 
     /**

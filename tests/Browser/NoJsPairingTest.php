@@ -107,8 +107,8 @@ final class NoJsPairingTest extends NoJsTestCase
     }
 
     /**
-     * A paired reader's way into their own KissJ registration: a plain link under the role
-     * lines, to the event's kissjUrl in a new tab. Not followed: it leaves the site.
+     * A paired reader's way into their own KissJ registration: a plain link at the end of
+     * Moje registrace, to the event's kissjUrl in a new tab. Not followed: it leaves the site.
      */
     public function testProfilLinksTheReadersKissjRegistration(): void
     {
@@ -116,7 +116,7 @@ final class NoJsPairingTest extends NoJsTestCase
         self::pairWithoutScript('obrok27');
         self::follow('.tabbar a[href="/obrok27/profil"]');
 
-        self::assertTrue(self::displayed('.login-box a.profile-kissj'), 'the KissJ registration link is shown');
+        self::assertTrue(self::displayed('.profile-registration a.profile-kissj'), 'the KissJ registration link is shown');
         self::assertSame('Moje registrace v KissJ ↗', self::text('.profile-kissj'));
         self::assertSame('https://kissj.net/v2/event/obrok27', self::attribute('.profile-kissj', 'href'));
         self::assertSame('_blank', self::attribute('.profile-kissj', 'target'));

@@ -9,6 +9,8 @@ use App\Program\LocalProgramProvider;
 use App\Push\MessageRepository;
 use App\Toast\Toasts;
 use LogicException;
+use Psr\Clock\ClockInterface;
+use Tests\FixedClock;
 
 /** Informace: the crisis contact, every notification under day headings, and the quick links. */
 final class InfoModuleTest extends AppTestCase
@@ -107,8 +109,8 @@ final class InfoModuleTest extends AppTestCase
     {
         // first: the app sets the process's zone to Prague, which the stamps are written in
         $app = $this->app();
-        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
-        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Novější zpráva', body: "řádek\nřádek", signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
+        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Novější zpráva', body: "řádek\nřádek", signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $html = (string) $this->request($app, 'GET', '/informace')->getBody();
 
@@ -130,9 +132,9 @@ final class InfoModuleTest extends AppTestCase
 
     public function testHiddenMessagesAreNotShownAndMarkupIsText(): void
     {
-        $hidden = $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Překlep', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $hidden = $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Překlep', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $this->messages->setHidden('obrok27', $hidden, true, 'Lung');
-        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: '<b>tučně</b>', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: '<b>tučně</b>', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
 
@@ -142,8 +144,8 @@ final class InfoModuleTest extends AppTestCase
 
     public function testAProgrammeMessageIsOnlyForItsRegisteredParticipants(): void
     {
-        $this->messages->add(event: 'obrok27', programmeId: $this->registeredId('obrok27'), role: null, subcamp: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'obrok27', programmeId: 999999, role: null, subcamp: null, targetLabel: 'Cizí', title: 'Cizí program', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'obrok27', programmeId: $this->registeredId('obrok27'), role: null, subcamp: null, pending: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'obrok27', programmeId: 999999, role: null, subcamp: null, pending: null, targetLabel: 'Cizí', title: 'Cizí program', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $app = $this->app();
 
         self::assertStringNotContainsString('Jen pro přihlášené', (string) $this->request($app, 'GET', '/informace')->getBody());
@@ -162,8 +164,8 @@ final class InfoModuleTest extends AppTestCase
     {
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $ist = $this->createApp('roles', [MessageRepository::class => $this->messages], fixtureEvent: true);
-        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, pending: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($ist, 1);
         $html = (string) $this->request($ist, 'GET', '/informace')->getBody();
@@ -193,8 +195,8 @@ final class InfoModuleTest extends AppTestCase
     {
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $orange = $this->createApp('roles', [MessageRepository::class => $this->messages], fixtureEvent: true);
-        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: 'orange', targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: 'orange', pending: null, targetLabel: 'Oranžový subcamp', title: 'Jen oranžoví', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($orange, 1);
         $html = (string) $this->request($orange, 'GET', '/informace')->getBody();
@@ -215,10 +217,117 @@ final class InfoModuleTest extends AppTestCase
         }
     }
 
+    private const string WINDOW_OPEN = '2027-04-01T12:00:00+02:00';
+
+    /**
+     * The `blocks` fixture event with one reminder of each kind, one for a deal nobody has, and
+     * a message for everyone, as $participant reads Informace; the titles in the page's order.
+     *
+     * @return list<string>
+     */
+    private function reminderTitles(?int $participant, string $at = self::WINDOW_OPEN, ?ProgramProviderInterface $provider = null): array
+    {
+        $_SESSION = [];
+        // the app first: it sets the process's zone to Prague, which the stamps are written in
+        $app = $this->createApp('blocks', [
+            MessageRepository::class => $this->messages,
+            ClockInterface::class => new FixedClock(new \DateTimeImmutable($at)),
+        ] + ($provider === null ? [] : [ProgramProviderInterface::class => $provider]), fixtureEvent: true);
+        if ($this->messages->count('blocks') === 0) {
+            foreach (['Pro všechny' => null, 'Vyber si programy' => 'programmes', 'Dodělej kurz' => 'deal:sfh', 'Neznámý kurz' => 'deal:nope'] as $title => $pending) {
+                $this->messages->add(event: 'blocks', programmeId: null, role: null, subcamp: null, pending: $pending, targetLabel: 'Komu', title: $title, body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+            }
+        }
+        if ($participant !== null) {
+            $this->loginAs($app, $participant);
+        }
+        $response = $this->request($app, 'GET', '/informace');
+        self::assertSame(200, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertStringNotContainsString('Pro: ', $html);
+        self::assertStringNotContainsString('news-programme', $html);
+        preg_match_all('#<div class="news"[^>]*>\s*<p><strong>([^<]+)</strong>#u', $html, $m);
+
+        return $m[1];
+    }
+
+    /** Participant 1 has blocks to pick and owes the deal, 2 has not paid and has it done, 3 has every block. */
+    public function testAReminderIsListedOnlyWhileItHolds(): void
+    {
+        self::assertSame(['Dodělej kurz', 'Vyber si programy', 'Pro všechny'], $this->reminderTitles(1));
+        self::assertSame(['Pro všechny'], $this->reminderTitles(2));
+        self::assertSame(['Pro všechny'], $this->reminderTitles(3));
+        self::assertSame(['Pro všechny'], $this->reminderTitles(null));
+    }
+
+    /**
+     * In the fixture every block has started before the window ends, so here it ends earlier,
+     * with blocks still ahead: the reminder sent while it was open is no longer listed after it.
+     */
+    public function testTheProgrammesReminderEndsWithTheWindow(): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+            public function getRegistrationWindow(): \App\Program\RegistrationWindow
+            {
+                return new \App\Program\RegistrationWindow(new \DateTimeImmutable('2027-03-15T18:00:00+01:00'), new \DateTimeImmutable('2027-05-01T00:00:00+02:00'));
+            }
+        };
+
+        self::assertSame(['Dodělej kurz', 'Vyber si programy', 'Pro všechny'], $this->reminderTitles(1, '2027-03-01T12:00:00+01:00', $provider));
+        self::assertSame(['Dodělej kurz', 'Vyber si programy', 'Pro všechny'], $this->reminderTitles(1, '2027-04-30T23:59:59+02:00', $provider));
+        self::assertSame(['Dodělej kurz', 'Pro všechny'], $this->reminderTitles(1, '2027-05-01T00:00:00+02:00', $provider));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function listReads(): iterable
+    {
+        yield 'the programmes' => ['getPrograms'];
+        yield 'the sections' => ['getSections'];
+        yield 'the window' => ['getRegistrationWindow'];
+    }
+
+    /** A reminder that cannot be known to hold is not listed; the deal's hangs on the participant alone. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('listReads')]
+    public function testAFailedReadHidesOnlyTheProgrammesReminder(string $read): void
+    {
+        $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState), $read) extends DelegatingProvider {
+            public function __construct(ProgramProviderInterface $inner, private readonly string $read)
+            {
+                parent::__construct($inner);
+            }
+
+            public function getPrograms(): array
+            {
+                return $this->read === __FUNCTION__ ? throw new \App\Program\ProgramUnavailableException('down') : parent::getPrograms();
+            }
+
+            public function getSections(): array
+            {
+                return $this->read === __FUNCTION__ ? throw new \App\Program\ProgramDataException('nonsense') : parent::getSections();
+            }
+
+            public function getRegistrationWindow(): \App\Program\RegistrationWindow
+            {
+                return $this->read === __FUNCTION__ ? throw new \App\Program\ProgramUnavailableException('down') : parent::getRegistrationWindow();
+            }
+        };
+
+        self::assertSame(['Dodělej kurz', 'Pro všechny'], $this->reminderTitles(1, provider: $provider));
+    }
+
+    /** With the participant not read nothing is known to hold. */
+    public function testRemindersAreLeftOutWhenTheParticipantReadFails(): void
+    {
+        $provider = $this->failingAfterPairing('blocks', fixtureEvent: true);
+        $provider->failure = new \App\Program\ProgramUnavailableException('kissj is down');
+
+        self::assertSame(['Pro všechny'], $this->reminderTitles(1, provider: $provider));
+    }
+
     /** kissj's 401 on the participant read: logged out, the message is everybody's view again, and Profil says why. */
     public function testAnExpiredSessionLogsOutAndProfilSaysWhy(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, subcamp: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, subcamp: null, pending: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $provider = $this->failingAfterPairing('korbo26');
         $app = $this->app('korbo26', [ProgramProviderInterface::class => $provider]);
         $this->pair($app);
@@ -233,8 +342,8 @@ final class InfoModuleTest extends AppTestCase
     /** An outage logs nobody out: the programme messages are simply left out. */
     public function testAnOutageKeepsTheReaderLoggedIn(): void
     {
-        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, subcamp: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'korbo26', programmeId: $this->registeredId('korbo26'), role: null, subcamp: null, pending: null, targetLabel: 'Program', title: 'Jen pro přihlášené', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'korbo26', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $provider = $this->failingAfterPairing('korbo26');
         $app = $this->app('korbo26', [ProgramProviderInterface::class => $provider]);
         $this->pair($app);
@@ -267,8 +376,8 @@ final class InfoModuleTest extends AppTestCase
         $provider = $this->failingAfterPairing('roles', fixtureEvent: true);
         // the app first: it sets the process's zone to Prague, which the stamps are written in
         $app = $this->createApp('roles', [MessageRepository::class => $this->messages, ProgramProviderInterface::class => $provider], fixtureEvent: true);
-        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
-        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+        $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, pending: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $this->loginAs($app, 1);
         self::assertStringContainsString('Jen IST', (string) $this->request($app, 'GET', '/informace')->getBody(), 'participant 1 holds ist');
 
@@ -467,7 +576,7 @@ final class InfoModuleTest extends AppTestCase
             }
         };
         $app = $this->createApp('emergency', [MessageRepository::class => $this->messages, ProgramProviderInterface::class => $provider], fixtureEvent: true);
-        $this->messages->add(event: 'emergency', programmeId: 5, role: null, subcamp: null, targetLabel: 'Program', title: 'Speed dating posunut', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
+        $this->messages->add(event: 'emergency', programmeId: 5, role: null, subcamp: null, pending: null, targetLabel: 'Program', title: 'Speed dating posunut', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $this->loginAs($app, 1);
 
         $response = $this->request($app, 'GET', '/informace');

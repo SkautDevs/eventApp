@@ -59,9 +59,9 @@ final class NotificationListTest extends TestCase
         ];
     }
 
-    private static function message(int $id, string $sentAt, ?int $programmeId, string $targetLabel, string $title, string $body, ?string $role = null, ?string $subcamp = null): Message
+    private static function message(int $id, string $sentAt, ?int $programmeId, string $targetLabel, string $title, string $body, ?string $role = null, ?string $subcamp = null, ?string $pending = null): Message
     {
-        return new Message($id, 'korbo26', $sentAt, $programmeId, $role, $subcamp, $targetLabel, $title, $body, 'Lung', null, null, null, null, false, null, null);
+        return new Message($id, 'korbo26', $sentAt, $programmeId, $role, $subcamp, $pending, $targetLabel, $title, $body, 'Lung', null, null, null, null, false, null, null);
     }
 
     /** @return list<Message> one message for everyone, one for `ist`, one for `tl`, newest first */
@@ -140,6 +140,35 @@ final class NotificationListTest extends TestCase
         self::assertSame('Oranžový subcamp', $items[0]->role);
         self::assertNull($items[0]->programme);
         self::assertNull($items[1]->role);
+    }
+
+    /** @return list<Message> one message for everyone and two reminders, newest first */
+    private static function reminders(): array
+    {
+        return [
+            self::message(3, '2027-05-21 09:00:00', null, 'Nemají hotové: Bezpečný skauting', 'Dodělej to', 'c', pending: 'deal:sfh'),
+            self::message(2, '2027-05-21 08:00:00', null, 'Nemají vybrané programy', 'Vyber si', 'b', pending: 'programmes'),
+            self::message(1, '2027-05-21 07:00:00', null, 'Všem', 'Pro všechny', 'a'),
+        ];
+    }
+
+    public function testAReminderIsKeptOnlyWhileItHolds(): void
+    {
+        $now = self::prague('2027-05-21 10:00:00');
+
+        self::assertSame([2, 1], array_column(NotificationList::items(self::reminders(), [], $now, pending: ['programmes']), 'id'));
+        self::assertSame([3, 1], array_column(NotificationList::items(self::reminders(), [], $now, pending: ['deal:sfh']), 'id'));
+        self::assertSame([1], array_column(NotificationList::items(self::reminders(), [], $now, pending: []), 'id'));
+        self::assertSame([1], array_column(NotificationList::items(self::reminders(), [], $now, role: 'ist', subcamp: 'orange'), 'id'), 'nothing said to be open is nothing open');
+    }
+
+    public function testAReminderHasNoProLine(): void
+    {
+        $items = NotificationList::items(self::reminders(), [], self::prague('2027-05-21 10:00:00'), pending: ['programmes', 'deal:sfh']);
+
+        self::assertSame([3, 2, 1], array_column($items, 'id'));
+        self::assertSame([null, null, null], array_column($items, 'role'));
+        self::assertSame([null, null, null], array_column($items, 'programme'));
     }
 
     public function testAProgrammeMessageIsUnaffectedByTheReadersRole(): void
