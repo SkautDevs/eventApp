@@ -106,8 +106,8 @@ abstract class NoJsTestCase extends BrowserTestCase
     }
 
     /**
-     * Pairs the browser without a script, as such a reader does: Profil, `Přihlásit kódem
-     * z KissJ` (or `Začít znovu` over a pairing an earlier test left pending, as pair()
+     * Pairs the browser without a script, as such a reader does: Profil, `Přihlásit kódem`
+     * (or `Začít znovu` over a pairing an earlier test left pending, as pair()
      * does), then `Zkontrolovat přihlášení` until the check lands on Program (the approval's
      * landing); the local source approves at once. A browser already paired is left as it
      * is, on Profil. A caller that needs Profil afterwards visits it.

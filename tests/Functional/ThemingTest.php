@@ -112,6 +112,26 @@ final class ThemingTest extends AppTestCase
         self::assertDoesNotMatchRegularExpression('/#[0-9a-fA-F]{3,6}\b|rgba?\(|\b(?:white|black)\b(?!-)/i', $css);
     }
 
+    /**
+     * An iPhone's saved app and Safari have separate storage, so the way over KissJ would log
+     * in the wrong one: saved, the app offers only the number, in the main button's look.
+     */
+    public function testTheSavedAppOffersOnlyTheNumber(): void
+    {
+        $css = (string) preg_replace('!/\*.*?\*/!s', '', (string) file_get_contents(dirname(__DIR__, 2) . '/www/css/profile.css'));
+
+        self::assertSame(1, preg_match_all('/@media \(display-mode: standalone\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/', $css, $blocks));
+        self::assertSame(1, substr_count($css, 'display-mode'));
+        self::assertStringContainsString('display: none;', self::declarationsFor($blocks[1][0], '.profile-login-kissj'));
+
+        $code = self::declarationsFor($blocks[1][0], '.profile-login-code');
+        self::assertSame(1, preg_match('/\.btn-primary,\s*\.btn-primary:visited\s*\{([^}]*)\}/', CoreStylesheet::read(), $main));
+        foreach (['background-color', 'color'] as $property) {
+            self::assertSame(1, preg_match('/(?<![-a-z])' . $property . ': var\(--[a-z-]+\);/', $main[1], $role), $property);
+            self::assertStringContainsString($role[0], $code);
+        }
+    }
+
     public function testPageBackgroundComesFromPalette(): void
     {
         $css = CoreStylesheet::read();

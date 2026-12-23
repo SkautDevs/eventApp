@@ -41,10 +41,13 @@
 				<p class="notice">{{ outcome }}</p>
 			{% endif %}
 			<p>Obsah můžeš jen prohlížet. Pro výběr programů a další akce je třeba být registrovaným účastníkem této akce a přihlásit se:</p>
+			{# KissJ logs this browser in and comes back in the same tab; an app saved to the home
+			   screen shows only the number (profile.css) #}
+			{% if event.kissjUrl %}<a class="btn btn-primary profile-login-kissj" href="{{ event.kissjUrl }}#devicePairing" data-key="login-kissj">Přihlásit přes KissJ ↗</a>{% endif %}
 			{# a sheet's login link brings ?program=<id>: the approval returns to that sheet #}
 			<form method="post" action="{{ url_for('pairing-start') }}" class="stacked-form" data-write>
 				{% if returnProgram %}<input type="hidden" name="program" value="{{ returnProgram }}">{% endif %}
-				<button type="submit" class="btn btn-primary">Přihlásit kódem z KissJ</button>
+				<button type="submit" class="btn{% if not event.kissjUrl %} btn-primary{% endif %} profile-login-code">Přihlásit kódem</button>
 			</form>
 		{% endif %}
 	</div>

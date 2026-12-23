@@ -173,7 +173,7 @@ abstract class BrowserTestCase extends PantherTestCase
     }
 
     /**
-     * Pairs the browser as a reader does: Profil, "Přihlásit kódem z KissJ", and the page's
+     * Pairs the browser as a reader does: Profil, "Přihlásit kódem", and the page's
      * own poll, which the local source approves at once and which then lands on Program
      * (the poll's `next`), paired; it ends on that landing. A browser already paired (the
      * session outlives a test) is left as it is, on Profil. A caller that needs Profil

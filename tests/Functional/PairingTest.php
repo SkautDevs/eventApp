@@ -100,8 +100,51 @@ final class PairingTest extends AppTestCase
 
         self::assertStringContainsString('<h2>Nejsi přihlášen</h2>', $html);
         self::assertStringContainsString('Obsah můžeš jen prohlížet. Pro výběr programů a další akce je třeba být registrovaným účastníkem této akce a přihlásit se:', $html);
-        self::assertMatchesRegularExpression('#<form method="post" action="/korbo26/profil/propojit"[^>]*>\s*<button type="submit" class="btn btn-primary">Přihlásit kódem z KissJ</button>#u', $html);
+        self::assertMatchesRegularExpression('#<form method="post" action="/korbo26/profil/propojit"[^>]*>\s*<button type="submit" class="btn profile-login-code">Přihlásit kódem</button>#u', $html);
         self::assertStringContainsString('<title>Profil · ', $html);
+    }
+
+    /** KissJ first, in the same tab; the number is the second, plain button. An outcome line changes neither. */
+    public function testALoggedOutProfilLeadsWithKissj(): void
+    {
+        $app = $this->korbo();
+        $plain = $this->html($app, '/profil');
+        $this->request($app, 'GET', '/prihlaseni?kod=broken');
+        $withOutcome = $this->html($app, '/profil?program=7');
+        self::assertStringContainsString('Přihlašovací odkaz už neplatí.', $withOutcome);
+
+        foreach (['plain' => $plain, 'with an outcome line' => $withOutcome] as $state => $html) {
+            self::assertSame(1, preg_match_all('#<a class="btn btn-primary profile-login-kissj"([^>]*)>Přihlásit přes KissJ ↗</a>#u', $html, $links), $state);
+            self::assertStringContainsString(' href="https://kissj.net/v2/event/korbo26#devicePairing"', $links[1][0], $state);
+            self::assertStringContainsString(' data-key="', $links[1][0], $state);
+            self::assertStringNotContainsString('target', $links[1][0], $state);
+            self::assertLessThan(strpos($html, 'action="/korbo26/profil/propojit"'), strpos($html, 'profile-login-kissj'), $state);
+            self::assertStringContainsString('<button type="submit" class="btn profile-login-code">Přihlásit kódem</button>', $html, $state);
+        }
+    }
+
+    public function testWithoutAKissjAddressOnlyTheNumberIsOffered(): void
+    {
+        $html = $this->html($this->createApp('roles', fixtureEvent: true), '/profil');
+
+        self::assertStringContainsString('Nejsi přihlášen', $html);
+        self::assertStringNotContainsString('profile-login-kissj', $html);
+        self::assertStringNotContainsString('Přihlásit přes KissJ', $html);
+        self::assertStringContainsString('<button type="submit" class="btn btn-primary profile-login-code">Přihlásit kódem</button>', $html);
+    }
+
+    public function testTheLoginLinkIsOnlyOnTheLoggedOutProfil(): void
+    {
+        $app = $this->korbo();
+        $this->request($app, 'POST', '/profil/propojit');
+        $pending = $this->html($app, '/profil');
+        self::assertStringContainsString('data-pairing-poll', $pending);
+        self::assertStringNotContainsString('profile-login-', $pending);
+
+        $this->poll($app);
+        $paired = $this->html($app, '/profil');
+        self::assertStringContainsString('class="profile-who"', $paired);
+        self::assertStringNotContainsString('profile-login-', $paired);
     }
 
     /** shell/write.js sends the start and the logout with `X-Write: 1`: the answer is the address to land on. */
@@ -204,7 +247,7 @@ final class PairingTest extends AppTestCase
         $html = $this->html($app, '/profil');
         self::assertStringContainsString('Propojení se teď nedaří, zkus to prosím později.', $html);
         self::assertStringNotContainsString('data-pairing-poll', $html);
-        self::assertStringContainsString('Přihlásit kódem z KissJ', $html);
+        self::assertStringContainsString('Přihlásit kódem</button>', $html);
     }
 
     // --- the poll ---
@@ -665,7 +708,7 @@ final class PairingTest extends AppTestCase
         $app = $this->korbo();
 
         self::assertMatchesRegularExpression(
-            '#<form method="post" action="/korbo26/profil/propojit" class="stacked-form" data-write>\s*<input type="hidden" name="program" value="7">\s*<button type="submit" class="btn btn-primary">Přihlásit kódem z KissJ</button>#u',
+            '#<form method="post" action="/korbo26/profil/propojit" class="stacked-form" data-write>\s*<input type="hidden" name="program" value="7">\s*<button type="submit" class="btn profile-login-code">Přihlásit kódem</button>#u',
             $this->html($app, '/profil?program=7'),
         );
         self::assertStringNotContainsString('name="program"', $this->html($app, '/profil?program=abc'));

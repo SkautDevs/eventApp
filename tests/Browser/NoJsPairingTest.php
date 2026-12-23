@@ -48,6 +48,24 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertSame('JN', self::text('.tab-avatar'));
     }
 
+    /** The logged-out Profil's two ways: a plain link to KissJ, not followed since it leaves the site, and the number. */
+    public function testTheLoggedOutProfilOffersKissjAndTheNumber(): void
+    {
+        self::visit('/' . self::SLUG . '/profil');
+
+        self::assertTrue(self::displayed('a.profile-login-kissj'), 'the way over KissJ is shown');
+        self::assertSame('Přihlásit přes KissJ ↗', self::text('a.profile-login-kissj'));
+        self::assertSame('https://kissj.net/v2/event/' . self::SLUG . '#devicePairing', self::attribute('a.profile-login-kissj', 'href'));
+        self::assertSame('', (string) self::attribute('a.profile-login-kissj', 'target'), 'in the same tab');
+        self::assertSame('Přihlásit kódem', self::text('.profile-login-code'));
+
+        self::follow('.profile-login-code');
+
+        self::assertSame('/' . self::SLUG . '/profil', self::path());
+        self::assertTrue(self::displayed('[data-pairing-poll]'), 'the number is shown');
+        self::assertFalse(self::present('.profile-login-kissj'), 'the way over KissJ is only on the logged-out Profil');
+    }
+
     public function testAReaderWithoutProgrammesLandsOnSeznam(): void
     {
         self::writeStubRegistrations(self::SLUG, ['1' => []]);

@@ -76,7 +76,7 @@ final class RegistrationWriter
     ];
 
     /** The sheet's line, the toast's second line and the 403 page's message for a reader who is not paired. */
-    public const string NOT_PAIRED = 'Pro zápis na programy se přihlas kódem z KissJ';
+    public const string NOT_PAIRED = 'Pro zápis na programy se přihlas';
 
     public function __construct(
         private readonly ProgramProviderInterface $provider,

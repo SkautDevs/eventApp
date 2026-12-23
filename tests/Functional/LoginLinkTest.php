@@ -163,6 +163,122 @@ final class LoginLinkTest extends AppTestCase
         self::assertStringContainsString(self::EXPIRED_LINE, $this->profil($app));
     }
 
+    // --- the address of whoever is logged in here already ---
+
+    public function testALoggedInPhoneOpensStraightAway(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app, 3);
+        $session = $_SESSION;
+
+        $response = $this->request($app, 'GET', '/prihlaseni?kod=' . self::TOKEN . '&ucastnik=3');
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/blocks/programy', $response->getHeaderLine('Location'));
+        self::assertPrivate($response);
+        self::assertSame(3, $this->participantId($app));
+        self::assertTrue($session === $_SESSION, 'the session is as it was');
+    }
+
+    public function testTheSkipAsksTheSourceNothing(): void
+    {
+        $untouched = $this->createMock(ProgramProviderInterface::class);
+        $untouched->expects(self::never())->method(self::anything());
+        $app = $this->blocks($untouched);
+        $this->loginAs($app, 1);
+
+        self::assertSame(302, $this->request($app, 'GET', '/prihlaseni?kod=' . self::TOKEN . '&ucastnik=1')->getStatusCode());
+
+        // the token was not used: the tap in a browser where nobody is logged in still works
+        $_SESSION = [];
+        $provider = $this->counted();
+        $other = $this->blocks($provider);
+        self::assertSame('/blocks/programy/vyber', $this->confirm($other)->getHeaderLine('Location'));
+        self::assertSame(1, $provider->loginExchanges);
+        self::assertSame(1, $this->participantId($other));
+    }
+
+    public function testAnotherParticipantsIdStillAsks(): void
+    {
+        $provider = $this->counted();
+        $app = $this->blocks($provider);
+        $this->loginAs($app, 3);
+
+        $response = $this->request($app, 'GET', '/prihlaseni?kod=' . self::TOKEN . '&ucastnik=4');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue(str_contains((string) $response->getBody(), self::ALREADY_LINE));
+        self::assertSame(3, $this->participantId($app));
+        self::assertSame(0, $provider->loginExchanges);
+    }
+
+    public function testALoggedOutPhoneStillAsks(): void
+    {
+        $app = $this->blocks();
+
+        $response = $this->request($app, 'GET', '/prihlaseni?kod=' . self::TOKEN . '&ucastnik=3');
+
+        self::assertSame(200, $response->getStatusCode());
+        $html = (string) $response->getBody();
+        self::assertTrue(str_contains($html, '<input type="hidden" name="kod" value="' . self::TOKEN . '">'));
+        self::assertFalse(str_contains($html, self::ALREADY_LINE), 'nobody is logged in');
+        self::assertNull($this->participantId($app));
+    }
+
+    /** @return iterable<string, array{string, int}> the query's part, and the participant a loose reading would match */
+    public static function brokenIds(): iterable
+    {
+        yield 'zero' => ['ucastnik=0', 12];
+        yield 'a minus' => ['ucastnik=-5', 5];
+        yield 'a plus' => ['ucastnik=%2B5', 5];
+        yield 'letters after it' => ['ucastnik=12abc', 12];
+        yield 'a space before it' => ['ucastnik=%2012', 12];
+        yield 'a line end after it' => ['ucastnik=12%0A', 12];
+        yield 'eleven digits' => ['ucastnik=12345678901', 12345678901];
+        yield 'an array' => ['ucastnik[]=12', 12];
+        yield 'empty' => ['ucastnik=', 12];
+    }
+
+    #[DataProvider('brokenIds')]
+    public function testABrokenIdCountsAsAbsent(string $query, int $loggedIn): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app, $loggedIn);
+
+        $response = $this->request($app, 'GET', '/prihlaseni?kod=' . self::TOKEN . '&' . $query);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue(str_contains((string) $response->getBody(), self::ALREADY_LINE));
+        self::assertSame($loggedIn, $this->participantId($app));
+    }
+
+    public function testAMalformedCodeIsStillRefusedWithAMatchingId(): void
+    {
+        $provider = $this->counted();
+        $app = $this->blocks($provider);
+        $this->loginAs($app, 3);
+
+        $response = $this->request($app, 'GET', '/prihlaseni?kod=abc&ucastnik=3');
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/blocks/profil', $response->getHeaderLine('Location'));
+        self::assertPrivate($response);
+        self::assertStringContainsString('<p class="notice" data-key="outcome">' . self::EXPIRED_LINE . '</p>', $this->profil($app));
+        self::assertSame(0, $provider->loginExchanges);
+    }
+
+    public function testTheSkipLandsOnProfilWithoutProgram(): void
+    {
+        $app = $this->createApp('minimal', fixtureEvent: true);
+        $this->loginAs($app, 1);
+
+        $response = $this->request($app, 'GET', '/prihlaseni?kod=' . self::TOKEN . '&ucastnik=1');
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/minimal/profil', $response->getHeaderLine('Location'));
+        self::assertPrivate($response);
+    }
+
     // --- the tap ---
 
     public function testConfirmingLogsThePhoneIn(): void

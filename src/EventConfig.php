@@ -84,7 +84,8 @@ final readonly class EventConfig
         public ?EventHandbook $handbook,
         /**
          * The reader's KissJ registration page, an absolute https:// URL: Profil's
-         * `Moje registrace v KissJ ↗` for a paired reader. Optional: no key, no button.
+         * `Moje registrace v KissJ ↗` for a paired reader and, with `#devicePairing`, its
+         * `Přihlásit přes KissJ ↗` for a logged-out one. Optional: no key, neither button.
          */
         public ?string $kissjUrl = null,
     ) {}

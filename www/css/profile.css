@@ -28,6 +28,19 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* An app saved to the home screen logs in by the number alone, its main button then: an
+   iPhone's saved app and Safari have separate storage, and KissJ would log Safari in. */
+@media (display-mode: standalone) {
+	.profile-login-kissj {
+		display: none;
+	}
+
+	.profile-login-code {
+		background-color: var(--action);
+		color: var(--on-action);
+	}
+}
+
 /* Zkontrolovat přihlášení: the pairing wait without a script; with one the poll checks */
 :root.js .pairing-check {
 	display: none;

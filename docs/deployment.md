@@ -632,6 +632,9 @@ and are unaffected.
 2. Set `listed` (shown in the picker or not; a missing key means unlisted) and `dates`
    (`start`, `end` as `YYYY-MM-DD`; the picker splits upcoming from past on `end`, and
    Domů shows its before, during and after halves by them) in the config.
+   `kissjUrl` gives the logged-out Profil its main button `Přihlásit přes KissJ ↗`, which
+   is of use only when KissJ has `EVENT_APP_URL` set and the event has the same slug on
+   both sides.
 3. Copy `www/events/obrok27/` to `www/events/<slug>/` and replace the logos, favicons
    and manifest (its `id`, `start_url`, `scope` and `shortcuts` name the slug; a shortcut
    only for a screen the event enables). Generate the icon set from the event's drawing
