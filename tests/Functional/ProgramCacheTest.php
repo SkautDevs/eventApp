@@ -7,15 +7,22 @@ namespace Tests\Functional;
 use App\Cache\FileCache;
 use App\Program\CachingProgramProvider;
 use App\Program\Freshness;
+use App\Program\KissjProgramProvider;
 use App\Program\ProgramProviderInterface;
 use App\Program\LocalProgramProvider;
 use App\Program\Programme;
 use App\Program\Section;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
+use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
 use Slim\App;
 use Tests\FixedClock;
+use Tests\KorboResponses;
 
-/** The decorator end to end: a kissj outage behind a stale entry, as a reader sees it. */
+/** The decorator end to end: a kissj outage behind a stale entry, and a refusal that shows an entry out of date, as a reader sees them. */
 final class ProgramCacheTest extends AppTestCase
 {
     private string $dir;
@@ -130,5 +137,57 @@ final class ProgramCacheTest extends AppTestCase
             $stale = (string) $this->request($this->appDuringAnOutage(), 'GET', '/programy', null, $headers)->getBody();
             self::assertMatchesRegularExpression('~<section class="screen"[^>]*\sdata-stale="1"[^>]*>~', $stale);
         }
+    }
+
+    /**
+     * The reader picked programme 5 on another device after this one cached their list, and
+     * registers here for 1, which overlaps it: kissj refuses with `conflict`, and the page
+     * after it already offers the swap, not the same register again for the cache's lifetime.
+     */
+    public function testAConflictBringsTheSwapForThePickMadeElsewhere(): void
+    {
+        $list = KorboResponses::decoded(KorboResponses::LIST);
+        self::assertIsArray($list['sections']);
+        $list['sections'] = array_map(static fn(array $section): array => ['isExclusive' => true] + $section, $list['sections']);
+        $before = KorboResponses::decoded(KorboResponses::PARTICIPANT);
+        self::assertIsArray($before['programmes']);
+        $after = ['programmes' => array_values(array_filter($before['programmes'], static fn(array $row): bool => $row['id'] === 5))] + $before;
+        $before['programmes'] = [];
+        $json = static fn(array $body, int $status = 200): Response => new Response($status, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));
+        $occupancy = $json(['programmes' => []]);
+        // every call to kissj in order: one more, or one fewer, and the page is not what is asserted
+        $queue = new MockHandler([
+            $json($before), $json($list), $occupancy,
+            // the register, and the list again for the programme's section in the redirect
+            $json(['error' => 'conflict'], 400), $json($list),
+            $json($after), $occupancy,
+        ]);
+        $clock = new FixedClock(new \DateTimeImmutable('2026-09-10T12:00:00+02:00'));
+        // one per request, as PHP serves them: the kissj provider keeps its list for its own life,
+        // and only the files carry anything over
+        $app = fn(): App => $this->createApp('programs', [
+            ClockInterface::class => $clock,
+            ProgramProviderInterface::class => fn(ContainerInterface $c): ProgramProviderInterface => new CachingProgramProvider(
+                inner: new KissjProgramProvider(
+                    http: new Client(['handler' => HandlerStack::create($queue), 'base_uri' => 'https://kissj.example/']),
+                    apiKey: 'secret-key',
+                    origin: 'https://kissj.example',
+                ),
+                cache: new FileCache($this->dir, $clock),
+                freshness: $c->get(Freshness::class),
+                ttl: 300,
+                clock: $clock,
+            ),
+        ], fixtureEvent: true);
+        $this->loginAs($app());
+        self::assertStringContainsString('action="/programs/programy/1/prihlasit"', (string) $this->request($app(), 'GET', '/programy')->getBody());
+
+        $this->request($app(), 'POST', '/programy/1/prihlasit', []);
+        $html = (string) $this->request($app(), 'GET', '/programy')->getBody();
+
+        self::assertStringContainsString('Koliduje s programem, který už máš ve stejném bloku.', $html);
+        self::assertStringNotContainsString('action="/programs/programy/1/prihlasit"', $html);
+        self::assertMatchesRegularExpression('~action="/programs/programy/1/vymenit".*?name="misto\[\]" value="5"~', $html);
+        self::assertCount(0, $queue, 'every answer was asked for');
     }
 }

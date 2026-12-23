@@ -33,8 +33,10 @@ final class RouteTableTest extends AppTestCase
             'GET /profil profile',
             'GET /profil/propojit/stav pairing-poll',
             'GET /programy programs',
+            'GET /programy/harmonogram programs-timeline',
             'GET /programy/moje programs-mine',
-            'GET /programy/prehled programs-overview',
+            'GET /programy/seznam programs-overview',
+            'GET /programy/vyber programs-choice',
             'POST /admin/inbox/{id:[0-9]+}/delete admin-inbox-delete',
             'POST /admin/inbox/{id:[0-9]+}/handled admin-inbox-handled',
             'POST /admin/notify -',
@@ -45,6 +47,7 @@ final class RouteTableTest extends AppTestCase
             'POST /profil/propojit pairing-start',
             'POST /programy/{id:[0-9]+}/odhlasit program-unregister',
             'POST /programy/{id:[0-9]+}/prihlasit program-register',
+            'POST /programy/{id:[0-9]+}/vymenit program-swap',
             'POST /push/subscribe push-subscribe',
         ], $routes);
         self::assertSame('/obrok27', $this->createApp('obrok27')->getBasePath());

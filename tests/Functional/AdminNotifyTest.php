@@ -672,6 +672,11 @@ final class AdminNotifyTest extends AppTestCase
                 return [];
             }
 
+            public function getOccupancy(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 return $this->stub->startPairing($deviceId);
@@ -690,6 +695,11 @@ final class AdminNotifyTest extends AppTestCase
             public function unregister(string $sessionToken, int $programmeId): void
             {
                 $this->stub->unregister($sessionToken, $programmeId);
+            }
+
+            public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+            {
+                throw new \LogicException('not used by this test');
             }
 
             public function revokeSession(string $sessionToken): void
@@ -1113,6 +1123,11 @@ final class AdminNotifyTest extends AppTestCase
                 return [];
             }
 
+            public function getOccupancy(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 throw new \LogicException('not used by this test');
@@ -1129,6 +1144,11 @@ final class AdminNotifyTest extends AppTestCase
             }
 
             public function unregister(string $sessionToken, int $programmeId): void
+            {
+                throw new \LogicException('not used by this test');
+            }
+
+            public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
             {
                 throw new \LogicException('not used by this test');
             }

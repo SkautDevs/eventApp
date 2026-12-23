@@ -1,0 +1,171 @@
+[
+    {
+        "id": 1,
+        "name": "Snídaně",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 08:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 09:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "preregistered": true,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 10,
+        "name": "Lezení",
+        "section": {
+            "id": 2
+        },
+        "start": {
+            "date": "2027-05-20 09:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 12:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 11,
+        "name": "Keramika",
+        "section": {
+            "id": 3
+        },
+        "start": {
+            "date": "2027-05-20 09:30:00"
+        },
+        "end": {
+            "date": "2027-05-20 12:30:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 12,
+        "name": "Šifry",
+        "section": {
+            "id": 2
+        },
+        "start": {
+            "date": "2027-05-20 12:30:00"
+        },
+        "end": {
+            "date": "2027-05-20 14:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 20,
+        "name": "Kánoe",
+        "section": {
+            "id": 2
+        },
+        "start": {
+            "date": "2027-05-20 14:30:00"
+        },
+        "end": {
+            "date": "2027-05-20 18:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 21,
+        "name": "Divadlo",
+        "section": {
+            "id": 3
+        },
+        "start": {
+            "date": "2027-05-20 14:30:00"
+        },
+        "end": {
+            "date": "2027-05-20 16:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 22,
+        "name": "Improliga",
+        "section": {
+            "id": 3
+        },
+        "start": {
+            "date": "2027-05-20 16:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 18:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    },
+    {
+        "id": 30,
+        "name": "Koupání",
+        "section": {
+            "id": 1
+        },
+        "start": {
+            "date": "2027-05-20 09:00:00"
+        },
+        "end": {
+            "date": "2027-05-20 18:00:00"
+        },
+        "lector": null,
+        "location": "Louka",
+        "perex": null,
+        "tools": null,
+        "targetRoles": [
+            "ist",
+            "tl"
+        ]
+    }
+]

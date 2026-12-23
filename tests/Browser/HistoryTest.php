@@ -129,12 +129,12 @@ final class HistoryTest extends BrowserTestCase
         self::openProgram();
 
         self::tap(sprintf(self::PILL, 'overview'));
-        self::waitFor(self::VIEW, ['/korbo26/programy/prehled', 'overview']);
+        self::waitFor(self::VIEW, ['/korbo26/programy/seznam', 'overview']);
         self::tap(sprintf(self::PILL, 'list'));
         self::waitFor(self::VIEW, ['/korbo26/programy/moje', 'list']);
 
         self::$browser->back();
-        self::waitFor(self::VIEW, ['/korbo26/programy/prehled', 'overview']);
+        self::waitFor(self::VIEW, ['/korbo26/programy/seznam', 'overview']);
         self::$browser->back();
         self::waitFor(self::VIEW, ['/korbo26/programy', 'timeline']);
         self::$browser->back();
@@ -173,14 +173,14 @@ final class HistoryTest extends BrowserTestCase
         self::openProgram();
         self::script('document.querySelector(arguments[0]).focus();', [sprintf(self::PILL, 'timeline')]);
         self::$browser->getKeyboard()->sendKeys(WebDriverKeys::ARROW_LEFT);
-        self::waitFor(self::VIEW, ['/korbo26/programy/prehled', 'overview']);
+        self::waitFor(self::VIEW, ['/korbo26/programy/seznam', 'overview']);
         self::assertTrue(self::script('return document.activeElement === document.querySelector(arguments[0]);', [sprintf(self::PILL, 'overview')]));
 
         self::tap(self::INFO_TAB);
         self::waitFor(self::SHOWN, ['/korbo26/informace']);
         self::tap(self::PROGRAM_TAB);
 
-        self::waitFor(self::VIEW, ['/korbo26/programy/prehled', 'overview']);
+        self::waitFor(self::VIEW, ['/korbo26/programy/seznam', 'overview']);
     }
 
     public function testATapOnTheCurrentTabKeepsTheView(): void
@@ -201,10 +201,10 @@ final class HistoryTest extends BrowserTestCase
 
     public function testAViewAddressOpenedFreshPaintsThatView(): void
     {
-        self::visit('/korbo26/programy/prehled');
-        self::waitForLoaded('/korbo26/programy/prehled');
+        self::visit('/korbo26/programy/seznam');
+        self::waitForLoaded('/korbo26/programy/seznam');
 
-        self::waitFor(self::VIEW, ['/korbo26/programy/prehled', 'overview']);
+        self::waitFor(self::VIEW, ['/korbo26/programy/seznam', 'overview']);
         self::assertSame('true', self::script('return document.querySelector(arguments[0]).getAttribute("aria-selected");', [sprintf(self::PILL, 'overview')]));
     }
 

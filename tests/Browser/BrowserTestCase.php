@@ -56,6 +56,15 @@ abstract class BrowserTestCase extends PantherTestCase
         '/usr/lib/aarch64-linux-gnu/faketime/libfaketime.so.1',
     ];
 
+    /**
+     * Before korbo26's camp, for freezeServerClock(): on the real clock its programmes have
+     * started, and nobody registers for a started one or leaves it.
+     */
+    protected const string BEFORE_KORBO = '2026-09-10T12:00:00+02:00';
+
+    /** While the `blocks` fixture event's registration is open and none of its programmes has started. */
+    protected const string BLOCKS_OPEN = '2027-04-01T12:00:00+02:00';
+
     /** A page whose data-fetched-at is the server's request time: freezeServerClock() reads it back. */
     private const string CLOCK_PAGE = '/obrok27/offline';
 
@@ -420,8 +429,9 @@ abstract class BrowserTestCase extends PantherTestCase
         $root = dirname(__DIR__, 2);
         $catalog = new \App\EventCatalog($root . '/events');
         $local = [];
-        // every event, so a dev .env that points one at kissj never reaches a real API from a test
-        foreach ($catalog->slugs() as $slug) {
+        // every event, so a dev .env that points one at kissj never reaches a real API from a
+        // test, and the fixture event tests/Browser/router.php serves
+        foreach ([...$catalog->slugs(), 'blocks'] as $slug) {
             $local[\App\Environment::eventKey($slug, 'PROGRAM_PROVIDER')] = 'local';
         }
 

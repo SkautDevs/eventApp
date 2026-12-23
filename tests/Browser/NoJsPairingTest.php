@@ -48,18 +48,18 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertSame('JN', self::text('.tab-avatar'));
     }
 
-    public function testAReaderWithoutProgrammesLandsOnPrehled(): void
+    public function testAReaderWithoutProgrammesLandsOnSeznam(): void
     {
         self::writeStubRegistrations(self::SLUG, ['1' => []]);
 
         self::pairWithoutScript(self::SLUG);
 
-        self::assertSame('/' . self::SLUG . '/programy/prehled', self::path());
+        self::assertSame('/' . self::SLUG . '/programy/seznam', self::path());
     }
 
     public function testALoginFromASheetComesBackToIt(): void
     {
-        self::visit('/' . self::SLUG . '/programy/prehled');
+        self::visit('/' . self::SLUG . '/programy/seznam');
         self::follow('#pg-view-overview a.pl-open[data-pg-open="1"]');
 
         self::follow('.sheet-body:target .sheet-footer a');

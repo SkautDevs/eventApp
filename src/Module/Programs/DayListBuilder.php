@@ -9,16 +9,16 @@ use App\Module\Programs\View\ListItem;
 use App\Program\Programme;
 
 /**
- * Přehled and Moje, the Program screen's two lists: programmes grouped by calendar day,
+ * Seznam and Moje, the Program screen's two lists: programmes grouped by calendar day,
  * every day rendered one after the other. Pure.
  */
 final class DayListBuilder
 {
     /**
-     * Přehled and Moje group by day, like the timeline, but do not page: every day is
+     * Seznam and Moje group by day, like the timeline, but do not page: every day is
      * rendered and the reader scrolls through all of them — a day with nothing on it
      * simply does not exist in the list. One shape for both; the template decides what
-     * each view shows of it (only Přehled dims).
+     * each view shows of it (only Seznam dims).
      *
      * @param list<Programme> $programs
      * @param array<int, true> $registeredIds the participant's programme ids

@@ -108,7 +108,7 @@ final class NoJsMapTest extends NoJsTestCase
     /** The path, query and hash of the pin in the sheet of obrok27's programme 11, at Plaza. */
     private static function plazaPin(): string
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $url = (string) self::attribute('.sheet-body[data-pg-detail="11"] .place-pin', 'href');
         $path = parse_url($url, PHP_URL_PATH);
         $query = parse_url($url, PHP_URL_QUERY);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Program\Occupancy;
 use App\Program\PairingStatus;
 use App\Program\RegistrationRefusedException;
 use App\Program\RoleGroup;
@@ -11,12 +12,20 @@ use App\Program\SubcampGroup;
 use App\Program\SessionExpiredException;
 use App\Program\LocalProgramProvider;
 use App\Program\Section;
+use App\Time\SystemClock;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
+use Tests\FixedClock;
 
 final class LocalProgramProviderTest extends TestCase
 {
     /** korbo26's fixture participant 1: real registrations only, none of the preregistered 3, 36 and 51 */
     private const array KORBO_MINE = [5, 10, 26, 31, 45, 50];
+
+    /** the clocks of the `blocks` fixture event: inside its window, and with 10 and 11 started, 12 not */
+    private const string OPEN = '2027-04-01 12:00';
+
+    private const string STARTED = '2027-05-20 10:00';
 
     private string $stateDir;
 
@@ -40,9 +49,15 @@ final class LocalProgramProviderTest extends TestCase
         return dirname(__DIR__, 2) . '/events/' . $slug . '/fixtures';
     }
 
-    private function korbo(): LocalProgramProvider
+    /** korbo26 before its camp by default: once a programme has started, nobody registers for it or leaves it. */
+    private function korbo(?ClockInterface $clock = null): LocalProgramProvider
     {
-        return new LocalProgramProvider(self::fixtures('korbo26'), $this->stateDir);
+        return new LocalProgramProvider(self::fixtures('korbo26'), $this->stateDir, $clock ?? self::beforeKorbo());
+    }
+
+    private static function beforeKorbo(): FixedClock
+    {
+        return new FixedClock(new \DateTimeImmutable('2026-09-10 12:00', new \DateTimeZone('Europe/Prague')));
     }
 
     /** A session token of participant 1, the way the app gets one: a pairing. */
@@ -81,7 +96,7 @@ final class LocalProgramProviderTest extends TestCase
         $sections = array_map(static fn(Section $section): array => $section->toArray(), $this->provider->getSections());
 
         self::assertSame([10, 12, 13, 1, 2, 11, 14, 15, 16, 3, 4, 17, 18], array_keys($sections));
-        self::assertSame(['id' => 10, 'title' => 'Putování', 'description' => null], $sections[10]);
+        self::assertSame(['id' => 10, 'title' => 'Putování', 'description' => null, 'exclusive' => false], $sections[10]);
         self::assertSame('1. blok', $sections[3]['description']);
     }
 
@@ -185,7 +200,7 @@ final class LocalProgramProviderTest extends TestCase
         $deviceId = hash('sha256', 'session-id');
         $before = new \DateTimeImmutable();
 
-        $pairing = $this->korbo()->startPairing($deviceId);
+        $pairing = $this->korbo(new SystemClock())->startPairing($deviceId);
 
         self::assertSame(substr(hash('sha256', 'pairing:' . $deviceId), 0, 32), $pairing->deviceCode);
         self::assertSame('483291', $pairing->userCode);
@@ -198,7 +213,7 @@ final class LocalProgramProviderTest extends TestCase
 
     public function testThePairingIsApprovedAtOnceWithAFreshTokenEveryTime(): void
     {
-        $provider = $this->korbo();
+        $provider = $this->korbo(new SystemClock());
         $deviceCode = $provider->startPairing(str_repeat('a', 64))->deviceCode;
 
         $first = $provider->pollPairing($deviceCode);
@@ -509,7 +524,7 @@ final class LocalProgramProviderTest extends TestCase
         // a plain file where the directory should be: no mkdir under it, even for root
         $file = $this->stateDir . '/not-a-directory';
         touch($file);
-        $provider = new LocalProgramProvider(self::fixtures('korbo26'), $file . '/state');
+        $provider = new LocalProgramProvider(self::fixtures('korbo26'), $file . '/state', self::beforeKorbo());
         $token = self::pair($provider);
 
         try {
@@ -552,7 +567,7 @@ final class LocalProgramProviderTest extends TestCase
     public function testTheStateDirectoryIsCreatedOnTheFirstWrite(): void
     {
         $dir = $this->stateDir . '/nested';
-        $provider = new LocalProgramProvider(self::fixtures('korbo26'), $dir);
+        $provider = new LocalProgramProvider(self::fixtures('korbo26'), $dir, self::beforeKorbo());
         $token = self::pair($provider);
 
         try {
@@ -586,6 +601,199 @@ final class LocalProgramProviderTest extends TestCase
             array_map('unlink', glob($dir . '/fixtures/*') ?: []);
             rmdir($dir . '/fixtures');
             rmdir($dir);
+        }
+    }
+
+    /** The `blocks` fixture event at $at, a Prague time. */
+    private function blocks(string $at = self::OPEN): LocalProgramProvider
+    {
+        $clock = new FixedClock(new \DateTimeImmutable($at, new \DateTimeZone('Europe/Prague')));
+
+        return new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stateDir, $clock);
+    }
+
+    private static function token(int $participantId): string
+    {
+        return 'stub-' . $participantId . '-0123456789abcdef';
+    }
+
+    /** @return list<int> the programmes participant $id holds */
+    private static function held(LocalProgramProvider $provider, int $id): array
+    {
+        return array_column($provider->getParticipant(self::token($id))->programmes, 'id');
+    }
+
+    public function testASectionRowMayCarryItsExclusiveFlag(): void
+    {
+        self::assertSame([1 => false, 2 => true, 3 => true], array_map(static fn(Section $s): bool => $s->exclusive, $this->blocks()->getSections()));
+        self::assertNotContains(true, array_column($this->roles()->getSections(), 'exclusive'), 'a row without the key is a plain section');
+    }
+
+    public function testOccupancyComesFromItsFileAndCountsTheAppsRegistrations(): void
+    {
+        $provider = $this->blocks();
+        self::assertSame([10, 11, 12, 20, 21, 22, 30], array_keys($provider->getOccupancy()));
+        self::assertEquals(new Occupancy(5, 0), $provider->getOccupancy()[12]);
+        // registered.json's own picks are inside the file's count already
+        self::assertEquals(new Occupancy(30, 22), $provider->getOccupancy()[10]);
+
+        $provider->register(self::token(2), 12);
+        self::assertEquals(new Occupancy(5, 1), $this->blocks()->getOccupancy()[12]);
+
+        // leaving one made in the app takes it back, leaving one of the file's frees its place
+        $provider->unregister(self::token(2), 12);
+        $provider->unregister(self::token(1), 10);
+        self::assertEquals(new Occupancy(5, 0), $provider->getOccupancy()[12]);
+        self::assertEquals(new Occupancy(30, 21), $provider->getOccupancy()[10]);
+
+        // the file says nobody has 12, though participant 3 does: never below 0
+        $provider->unregister(self::token(3), 12);
+        self::assertEquals(new Occupancy(5, 0), $provider->getOccupancy()[12]);
+    }
+
+    public function testNoOccupancyFileIsNoOccupancy(): void
+    {
+        self::assertSame([], $this->korbo()->getOccupancy());
+
+        $this->withFixtures(
+            ['programs.json' => [['id' => 1]], 'registration.json' => ['start' => '2020-01-01T00:00:00+01:00', 'end' => '2099-01-01T00:00:00+01:00']],
+            static function (LocalProgramProvider $provider): void {
+                self::assertSame([], $provider->getOccupancy());
+                $provider->register(self::token(1), 1);
+                self::assertSame([1], self::held($provider, 1));
+            },
+        );
+    }
+
+    /** As kissj, an auto-enrolled programme has no occupancy; a row that is not two counts is left out. */
+    public function testIrregularOccupancyRowsAreLeftOut(): void
+    {
+        $this->withFixtures(
+            [
+                'programs.json' => [['id' => 1, 'preregistered' => true], ['id' => 2], ['id' => 3], ['id' => 4], ['id' => 5]],
+                'occupancy.json' => [
+                    '1' => ['capacity' => 5, 'enrolled' => 1], '2' => ['capacity' => 5], '3' => ['capacity' => -1, 'enrolled' => 1],
+                    '4' => 'x', '5' => ['capacity' => 0, 'enrolled' => 0], '99' => ['capacity' => 5, 'enrolled' => 1],
+                ],
+            ],
+            static fn(LocalProgramProvider $provider) => self::assertEquals([5 => new Occupancy(0, 0)], $provider->getOccupancy()),
+        );
+    }
+
+    public function testAFullProgrammeRefusesFull(): void
+    {
+        $provider = $this->blocks();
+
+        self::assertSame('full', self::refusal(fn() => $provider->register(self::token(1), 21)));
+        self::assertSame([10], self::held($provider, 1));
+
+        // the app's own registration takes 11's last place
+        $provider->register(self::token(2), 11);
+        self::assertSame('full', self::refusal(fn() => $provider->register(self::token(4), 11)));
+    }
+
+    public function testAStartedProgrammeRefusesStarted(): void
+    {
+        $provider = $this->blocks(self::STARTED);
+
+        self::assertSame('started', self::refusal(fn() => $provider->register(self::token(1), 11)));
+        self::assertSame('started', self::refusal(fn() => $provider->unregister(self::token(1), 10)));
+        self::assertSame('started', self::refusal(fn() => $provider->swap(self::token(1), 12, [10])), 'a listed one has started');
+        self::assertSame([10], self::held($provider, 1));
+        $provider->register(self::token(1), 12);
+        self::assertSame([10, 12], self::held($provider, 1));
+
+        // the start itself is not in the future
+        self::assertSame('started', self::refusal(fn() => $this->blocks('2027-05-20 12:30')->unregister(self::token(1), 12)));
+    }
+
+    public function testAnOverlapAcrossExclusiveSectionsIsAConflict(): void
+    {
+        $provider = $this->blocks();
+
+        self::assertSame('conflict', self::refusal(fn() => $provider->register(self::token(1), 11)));
+        self::assertSame([10], self::held($provider, 1));
+    }
+
+    public function testTouchingProgrammesDoNotConflict(): void
+    {
+        $provider = $this->blocks();
+        $provider->register(self::token(1), 12);
+        $provider->register(self::token(4), 11);
+        $provider->register(self::token(4), 12);
+
+        self::assertSame([10, 12], self::held($provider, 1));
+        self::assertSame([11, 12], self::held($provider, 4), '12 starts as 11 ends');
+    }
+
+    public function testAnOverlapWithAPlainSectionIsAllowed(): void
+    {
+        $provider = $this->blocks();
+        $provider->register(self::token(1), 30);
+        self::assertSame([10, 30], self::held($provider, 1));
+
+        // and the other way round: the plain one is held first
+        $provider->register(self::token(1), 20);
+        self::assertSame([10, 20, 30], self::held($provider, 1));
+    }
+
+    public function testSwapWithdrawsTheListedAndRegistersTheTarget(): void
+    {
+        $provider = $this->blocks();
+        $provider->swap(self::token(1), 11, [10]);
+
+        self::assertSame([11], self::held($this->blocks(), 1));
+        self::assertEquals(new Occupancy(2, 2), $provider->getOccupancy()[11]);
+        self::assertEquals(new Occupancy(30, 21), $provider->getOccupancy()[10]);
+    }
+
+    public function testSwapIntoAFullProgrammeChangesNothing(): void
+    {
+        $provider = $this->blocks();
+
+        self::assertSame('full', self::refusal(fn() => $provider->swap(self::token(2), 21, [20])));
+        self::assertSame([20], self::held($provider, 2));
+    }
+
+    public function testSwapListingAProgrammeNotHeldIsRefused(): void
+    {
+        $provider = $this->blocks();
+
+        self::assertSame('notRegistered', self::refusal(fn() => $provider->swap(self::token(1), 11, [10, 12])));
+        self::assertSame([10], self::held($provider, 1));
+    }
+
+    public function testSwapKeepsAConflictThatIsNotListed(): void
+    {
+        $provider = $this->blocks();
+
+        self::assertSame('conflict', self::refusal(fn() => $provider->swap(self::token(3), 20, [10])));
+        self::assertSame([10, 12, 21], self::held($provider, 3));
+    }
+
+    /** The contract's order: the target's codes first, then each listed programme's, in the order sent. */
+    public function testASwapsRefusalsInTheContractsOrder(): void
+    {
+        $provider = $this->blocks();
+
+        self::assertSame('notFound', self::refusal(fn() => $provider->swap(self::token(1), 99, [12])));
+        self::assertSame('notPossible', self::refusal(fn() => $provider->swap(self::token(1), 1, [99])));
+        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->swap(self::token(1), 10, [99])));
+        self::assertSame('notFound', self::refusal(fn() => $provider->swap(self::token(1), 11, [99, 1])));
+        self::assertSame('notPossible', self::refusal(fn() => $provider->swap(self::token(1), 11, [1, 99])));
+        self::assertSame('closed', self::refusal(fn() => $this->blocks('2027-03-01 12:00')->swap(self::token(1), 11, [10])));
+    }
+
+    /** kissj answers such a list with a plain-text 400, which is an outage and no refusal. */
+    public function testASwapWithoutAListOfOneToTenProgrammesIsAnOutage(): void
+    {
+        foreach ([[], [10, 10], [0], range(1, 11)] as $withdrawFrom) {
+            try {
+                $this->blocks()->swap(self::token(1), 11, $withdrawFrom);
+                self::fail('accepted ' . json_encode($withdrawFrom));
+            } catch (\App\Program\ProgramUnavailableException) {
+                self::assertSame([10], self::held($this->blocks(), 1));
+            }
         }
     }
 }

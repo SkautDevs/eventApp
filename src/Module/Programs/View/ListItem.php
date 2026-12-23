@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\Programs\View;
 
 /**
- * One row of Přehled or Moje (DayListBuilder): the programme and its section (the sheet's
+ * One row of Seznam or Moje (DayListBuilder): the programme and its section (the sheet's
  * hash, `#section-<sectionId>-program-<id>`, which the row links to), the start time, the
  * `do …` line (naming the end day of a run into another day), the range, the start and the
  * end as DATE_ATOM instants, the trimmed place (null when empty), the perex, and whether

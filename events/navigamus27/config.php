@@ -49,7 +49,7 @@ return [
         'light' => [
             'ground' => '#f0f0f0',
             // darker than kissj's #565656 body grey, which kept only 3.6:1 in a dimmed
-            // Přehled row (opacity 0.75); the white cards keep #565656
+            // Seznam row (opacity 0.75); the white cards keep #565656
             'on-ground' => '#414141',
             'surface' => '#ffffff',
             'on-surface' => '#565656',

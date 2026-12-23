@@ -11,7 +11,7 @@ use App\Program\Section;
 
 /**
  * The Program screen's whole view model: the provider's programmes made sound (dates that
- * parse, unique ids), then the timeline's pages (TimelineBuilder), Přehled's and Moje's
+ * parse, unique ids), then the timeline's pages (TimelineBuilder), Seznam's and Moje's
  * days (DayListBuilder) and every programme's sheet (SheetBuilder), with the page and the
  * days each view opens on. Pure: the request's now comes in as an argument.
  */
@@ -21,7 +21,7 @@ final class ScheduleBuilder
      * Shapes everything the template needs:
      *  - pages:  one per day that actually has programmes, every section together, each
      *            already carrying its hour ruler and its stage rows with positioned cards
-     *  - overview: one per day of every programme in a listed section, for Přehled
+     *  - overview: one per day of every programme in a listed section, for Seznam
      *  - days:   one per day of the participant's own programme, for Moje
      *  - details: modal payload per programme id, for every view and the hash deep link
      *
@@ -83,7 +83,7 @@ final class ScheduleBuilder
         return new Schedule(
             pages: $pages,
             activePage: self::activeKey($pages, $now),
-            // Přehled and Moje are continuous scrolls, so each strip opens on the day at the top
+            // Seznam and Moje are continuous scrolls, so each strip opens on the day at the top
             overview: $overview,
             activeOverview: ($overview[0] ?? null)?->key,
             days: $days,

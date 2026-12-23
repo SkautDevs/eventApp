@@ -8,7 +8,7 @@
  * hash change fires too); nothing listens for hashchange. The two old Moje hashes on the screen's own path (`#muj-program`,
  * `#muj-program-<id>`) are rewritten to Moje's address first.
  *
- * A register or unregister form carries `pohled`, the view the server rendered; on submit it
+ * A register, unregister or swap form carries `pohled`, the view the server rendered; on submit it
  * is overwritten with the view on show, and the write lands on that view's address (sent by
  * shell/write.js, which also disables the button while it is on its way).
  */
@@ -26,12 +26,12 @@ export function setup(ctx) {
 	}
 
 	/**
-	 * An old Moje hash on Harmonogram's path: the entry becomes Moje's address, with the
+	 * An old Moje hash on the screen's own path: the entry becomes Moje's address, with the
 	 * sheet's hash for a programme the screen has, and Moje is shown.
 	 */
 	function fromLegacyHash() {
 		const legacy = legacyTarget(location.hash);
-		if (legacy === null || ctx.view !== 'timeline' || !ctx.screen) {
+		if (legacy === null || !ctx.screen || location.pathname !== ctx.screen) {
 			return;
 		}
 		const bodyId = legacy.id === null ? null : bodyIdOf(legacy.id);
@@ -59,7 +59,7 @@ export function setup(ctx) {
 		}
 	};
 
-	// A register or unregister form carries the view on show: the answer lands on its address.
+	// A register, unregister or swap form carries the view on show: the answer lands on its address.
 	// This listener on the root runs before shell/write.js's on the document, which sends it.
 	root.addEventListener('submit', event => {
 		const form = event.target.closest ? event.target.closest('form[data-write]') : null;

@@ -1,12 +1,12 @@
 /**
  * The Program screen's arithmetic, with no DOM: the zoom and its anchor, the ruler's
  * density, the now-line, the scroll a landing and a chip need, Moje's marks, the deep
- * links (the sheet's address and the two old Moje hashes), the view each address names, and
- * the event's day and clock.
+ * links (the sheet's address and the two old Moje hashes), the view each address names,
+ * the default view, and the event's day and clock.
  */
 
-/** The path each view has under its screen's: Harmonogram is the screen's own. */
-const VIEW_PATHS = {timeline: '', overview: '/prehled', list: '/moje'};
+/** The path each view has under its screen's; the screen's own path shows defaultView(). */
+const VIEW_PATHS = {overview: '/seznam', timeline: '/harmonogram', choice: '/vyber', list: '/moje'};
 
 export function clampZoom(value, min, max) {
 	return Math.min(Math.max(value, min), max);
@@ -133,9 +133,9 @@ export function legacyTarget(hash) {
 }
 
 /**
- * The view the address `pathname` names on the Program screen `screen`: the screen's own
- * path is Harmonogram, `/prehled` under it Přehled and `/moje` Moje; null for any other
- * path, and for a root that is in no screen.
+ * The view the address `pathname` names on the Program screen `screen` (VIEW_PATHS); null
+ * for the screen's own path, which names none (defaultView() decides), for any other path,
+ * and for a root that is in no screen.
  */
 export function viewFromPath(pathname, screen) {
 	if (!screen) {
@@ -148,10 +148,20 @@ export function viewFromPath(pathname, screen) {
 
 /** The address of `view` on the Program screen `screen`, the inverse of viewFromPath(). */
 export function viewPath(view, screen) {
-	// a string only for one of the three views: an inherited key (toString) is a function
+	// a string only for one of the views: an inherited key (toString) is a function
 	const path = VIEW_PATHS[view];
 
 	return screen + (typeof path === 'string' ? path : '');
+}
+
+/**
+ * The view the screen's own path shows at `nowMs`: Výběr until the event starts
+ * (`startIso`, the first day at 00:00 in Prague; none for an event without dates) when the
+ * event has blocks to choose from, else Harmonogram. App\Module\Programs\DefaultView is
+ * the same rule on the server's clock.
+ */
+export function defaultView(nowMs, startIso, hasChoice) {
+	return hasChoice && startIso && nowMs < Date.parse(startIso) ? 'choice' : 'timeline';
 }
 
 let dayFormat = null;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Program;
 
 /**
- * Where an event's programme comes from: kissj (its API contract 4.3) or the event's local
+ * Where an event's programme comes from: kissj (its API contract 6.0) or the event's local
  * fixture files.
  * Every method may throw ProgramUnavailableException or ProgramDataException when the
  * source fails; the personal ones throw SessionExpiredException when the device session
@@ -80,6 +80,16 @@ interface ProgramProviderInterface
     public function getSubcampGroups(): array;
 
     /**
+     * The capacity and the number of enrolments of every programme one can register for
+     * (contract 6.0), a moment's reading: the writes decide, and refuse `full`.
+     *
+     * @return array<int, Occupancy> keyed by programme id, in the source's order; an
+     *                               auto-enrolled programme is not in it
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    public function getOccupancy(): array;
+
+    /**
      * @param string $deviceId 64 lowercase hex, the SHA-256 of eventApp's session id
      * @throws ProgramUnavailableException|ProgramDataException when the provider fails (kissj's 429 included)
      */
@@ -101,6 +111,17 @@ interface ProgramProviderInterface
      * @throws ProgramUnavailableException|ProgramDataException when the provider fails
      */
     public function unregister(string $sessionToken, int $programmeId): void;
+
+    /**
+     * Withdraws from exactly the listed programmes and registers for this one, in one step:
+     * a refusal of any of them changes nothing (contract 6.0).
+     *
+     * @param list<int> $withdrawFrom one to ten distinct programme ids
+     * @throws RegistrationRefusedException with the contract's code when the source says no
+     * @throws SessionExpiredException when the session is unknown, expired or revoked
+     * @throws ProgramUnavailableException|ProgramDataException when the provider fails
+     */
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void;
 
     /**
      * Ends the device session at the source; the token answers as expired from then on.

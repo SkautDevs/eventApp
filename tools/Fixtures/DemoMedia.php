@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Tools\Fixtures;
 
 /**
- * Puts a demo event's places and photos into its kissj-shaped fixtures (contract 3.1), from
- * the committed overlay tests/fixtures/kissj/<slug>/demo.json:
+ * Puts a demo event's places, photos and marks into its kissj-shaped fixtures, from the
+ * committed overlay tests/fixtures/kissj/<slug>/demo.json (every key is optional):
  *
- *     {"places": {"<place string>": {"lat": …, "lng": …} | null}, "images": {"<programme id>": ["<name>", …]}}
+ *     {"places": {"<place string>": {"lat": …, "lng": …} | null}, "images": {"<programme id>": ["<name>", …]},
+ *      "exclusiveSections": ["<section name>", …], "autoenrolledSections": ["<section name>", …], "capacities": [30, …]}
  *
  * The converters write contract 3.0, so bin/demo-media.php runs this after them. Every
+ * section gets the `isExclusive` that kissj always sends, true only for the named ones; every
+ * programme of an auto-enrolled section becomes `isAutoenrolled`, the others stay as the list
+ * has them. The capacities are dealt out to the programmes of the exclusive sections. Every
  * distinct non-empty `place` string becomes a place; ids run from 1 in strcmp order of the
  * names. Photos sit on the converter's fake origin, which bin/kissj-fixtures.php strips
  * again for the served fixtures. Applying twice gives the same list.
@@ -22,8 +26,8 @@ final class DemoMedia
     /**
      * @param array<string, mixed> $list the programme-list.json body
      * @param array<string, mixed> $demo the demo.json body
-     * @return array<string, mixed> the list with `places` right after `sections`, and
-     *                              `placeId` (after `place`) and `images` (after `targetRoles`) on every programme
+     * @return array<string, mixed> the list with `places` right after `sections`,
+     *                              `isExclusive` on every section, and `placeId` (after `place`) and `images` (after `targetRoles`) on every programme
      */
     public static function apply(array $list, array $demo, string $slug): array
     {
@@ -47,6 +51,8 @@ final class DemoMedia
             }
         }
         $images = self::images($demo, array_column($programmes, 'id'));
+        $exclusive = self::sectionIds($list, $demo, 'exclusiveSections');
+        $autoenrolled = self::sectionIds($list, $demo, 'autoenrolledSections');
 
         $places = [];
         foreach ($names as $index => $name) {
@@ -64,8 +70,17 @@ final class DemoMedia
             if ($key === 'places') {
                 continue;
             }
+            if ($key === 'sections') {
+                $value = array_map(
+                    static fn(array $section): array => array_merge($section, ['isExclusive' => in_array($section['id'], $exclusive, true)]),
+                    $value,
+                );
+            }
             if ($key === 'programmes') {
-                $value = array_map(static function (array $programme) use ($ids, $images, $slug): array {
+                $value = array_map(static function (array $programme) use ($ids, $images, $slug, $autoenrolled): array {
+                    if (in_array($programme['sectionId'], $autoenrolled, true)) {
+                        $programme['isAutoenrolled'] = true;
+                    }
                     $place = self::place($programme);
                     $photos = array_map(
                         static fn(string $name): array => [
@@ -86,6 +101,40 @@ final class DemoMedia
         }
 
         return $out;
+    }
+
+    /**
+     * The occupancy.json body, as kissj's `GET v3/programme/occupancy` answers: a row for every
+     * programme of an exclusive section, in id order, with the overlay's capacities in turn and
+     * an invented `enrolled` between nobody and full.
+     *
+     * @param array<string, mixed> $appliedList apply()'s result
+     * @param array<string, mixed> $demo the demo.json body
+     * @return array{programmes: list<array{id: int, capacity: int, enrolled: int}>}|null null for
+     *                                                                                    an overlay without capacities
+     */
+    public static function occupancy(array $appliedList, array $demo): ?array
+    {
+        $capacities = $demo['capacities'] ?? [];
+        if ($capacities === []) {
+            return null;
+        }
+        $exclusive = self::sectionIds($appliedList, $demo, 'exclusiveSections');
+        $ids = [];
+        foreach ($appliedList['programmes'] as $programme) {
+            if (in_array($programme['sectionId'], $exclusive, true)) {
+                $ids[] = $programme['id'];
+            }
+        }
+        sort($ids);
+
+        $rows = [];
+        foreach ($ids as $index => $id) {
+            $capacity = $capacities[$index % count($capacities)];
+            $rows[] = ['id' => $id, 'capacity' => $capacity, 'enrolled' => ($id * 7) % ($capacity + 1)];
+        }
+
+        return ['programmes' => $rows];
     }
 
     /**
@@ -127,6 +176,25 @@ final class DemoMedia
         }
 
         return array_map(strval(...), array_keys($names));
+    }
+
+    /**
+     * The ids of the sections the overlay names under `$key`, checked against the list's names.
+     *
+     * @param array<string, mixed> $list
+     * @param array<string, mixed> $demo
+     * @return list<int>
+     */
+    private static function sectionIds(array $list, array $demo, string $key): array
+    {
+        $ids = array_column($list['sections'], 'id', 'name');
+
+        return array_map(
+            static fn(string $name): int => $ids[$name] ?? throw new \InvalidArgumentException(
+                sprintf('demo.json names a section the list does not have in %s: "%s"', $key, $name),
+            ),
+            $demo[$key] ?? [],
+        );
     }
 
     /**

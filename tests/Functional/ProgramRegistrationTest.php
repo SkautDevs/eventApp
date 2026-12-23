@@ -15,16 +15,20 @@ use App\Program\SessionExpiredException;
 use App\Program\LocalProgramProvider;
 use App\Program\Programme;
 use App\Program\ProgramUnavailableException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Slim\App;
+use Tests\FixedClock;
 
 /**
  * Registration from the programme's sheet: a form POST that calls the provider, leaves a
  * toast in the session and redirects to the programme's deep link, where the next full
  * Program document says what happened. korbo26's fixture participant 1 is registered for
  * 5, 10, 26, 31, 45 and 50; 3, 36 and 51 are preregistered, and as in kissj in nobody's
- * list; its window is open from 2020 to 2099.
+ * list; its window is open from 2020 to 2099, and the clock stands before the camp, because
+ * nobody registers for a programme that has started.
  */
 final class ProgramRegistrationTest extends AppTestCase
 {
@@ -36,6 +40,8 @@ final class ProgramRegistrationTest extends AppTestCase
 
     private const int PREREGISTERED = 51;
 
+    private const string BEFORE_CAMP = '2026-09-10T12:00:00+02:00';
+
     /**
      * korbo26 on the local source, with any of its calls replaced: `$write` runs instead of
      * register and unregister, `$window` instead of the window read and `$participant`
@@ -43,10 +49,11 @@ final class ProgramRegistrationTest extends AppTestCase
      */
     private function korbo(?\Closure $write = null, ?\Closure $window = null, ?\Closure $participant = null): App
     {
+        $clock = new FixedClock(new \DateTimeImmutable(self::BEFORE_CAMP));
         if ($write === null && $window === null && $participant === null) {
-            return $this->createApp('korbo26');
+            return $this->createApp('korbo26', [ClockInterface::class => $clock]);
         }
-        $inner = new LocalProgramProvider($this->eventsDir() . '/korbo26/fixtures', $this->stubState);
+        $inner = new LocalProgramProvider($this->eventsDir() . '/korbo26/fixtures', $this->stubState, $clock);
         $provider = new class ($inner, $write, $window, $participant) extends DelegatingProvider {
             public function __construct(
                 ProgramProviderInterface $inner,
@@ -78,7 +85,7 @@ final class ProgramRegistrationTest extends AppTestCase
             }
         };
 
-        return $this->createApp('korbo26', [ProgramProviderInterface::class => $provider]);
+        return $this->createApp('korbo26', [ProgramProviderInterface::class => $provider, ClockInterface::class => $clock]);
     }
 
     private function html(App $app, string $path = '/programy', array $headers = []): string
@@ -133,7 +140,7 @@ final class ProgramRegistrationTest extends AppTestCase
 
         $response = $this->post($app, self::FREE);
         self::assertSame(302, $response->getStatusCode());
-        self::assertSame('/korbo26/programy#section-1-program-1', $response->getHeaderLine('Location'));
+        self::assertSame('/korbo26/programy/harmonogram#section-1-program-1', $response->getHeaderLine('Location'));
 
         $page = $this->request($app, 'GET', '/programy');
         $html = (string) $page->getBody();
@@ -148,34 +155,51 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertSame('1', $page->getHeaderLine('X-Toast'));
         self::assertStringContainsString('is-registered', self::cardClasses($html, self::FREE));
         // the toast is the first child of the Program root, before the strips
-        self::assertMatchesRegularExpression('#data-view="timeline" data-step="next">\s*<div class="toast"#', $html);
+        self::assertMatchesRegularExpression('#data-view="timeline" data-step="next"[^>]*>\s*<div class="toast"#', $html);
 
         $again = $this->request($app, 'GET', '/programy');
         self::assertNull(self::toast((string) $again->getBody()));
         self::assertSame('', $again->getHeaderLine('X-Toast'));
     }
 
+    /** @return array<string, array{string, string}> */
+    public static function writeViews(): array
+    {
+        return [
+            'Seznam' => ['overview', '/programy/seznam'],
+            'Harmonogram' => ['timeline', '/programy/harmonogram'],
+            'Výběr' => ['choice', '/programy/vyber'],
+            'Moje' => ['list', '/programy/moje'],
+        ];
+    }
+
     /** The `pohled` field names the view the write was sent from, and the redirect lands on its address. */
-    public function testTheRedirectLandsOnTheViewItWasSentFrom(): void
+    #[DataProvider('writeViews')]
+    public function testAWriteLandsOnItsViewsPath(string $view, string $path): void
     {
         $app = $this->korbo();
         $this->pair($app);
 
-        foreach (
-            [
-                'overview' => '/korbo26/programy/prehled#section-1-program-1',
-                'list' => '/korbo26/programy/moje#section-1-program-1',
-                'timeline' => '/korbo26/programy#section-1-program-1',
-                'nonsense' => '/korbo26/programy#section-1-program-1',
-            ] as $view => $location
-        ) {
-            $response = $this->post($app, self::FREE, body: ['pohled' => $view]);
-            self::assertSame(302, $response->getStatusCode(), $view);
-            self::assertSame($location, $response->getHeaderLine('Location'), $view);
+        $register = $this->post($app, self::FREE, body: ['pohled' => $view]);
+        self::assertSame(302, $register->getStatusCode());
+        self::assertSame('/korbo26' . $path . '#section-1-program-1', $register->getHeaderLine('Location'));
+
+        $unregister = $this->post($app, self::MINE, 'odhlasit', body: ['pohled' => $view]);
+        self::assertSame('/korbo26' . $path . '#section-6-program-5', $unregister->getHeaderLine('Location'));
+    }
+
+    /** A view that is none, or no field (a page cached before it existed), lands on Harmonogram. */
+    public function testAWriteWithoutAViewLandsOnHarmonogram(): void
+    {
+        $app = $this->korbo();
+        $this->pair($app);
+
+        foreach ([['pohled' => 'nonsense'], []] as $body) {
+            self::assertSame(
+                '/korbo26/programy/harmonogram#section-1-program-1',
+                $this->post($app, self::FREE, body: $body)->getHeaderLine('Location'),
+            );
         }
-        // no field, as from a page cached before the field existed
-        self::assertSame('/korbo26/programy#section-1-program-1', $this->post($app, self::FREE)->getHeaderLine('Location'));
-        self::assertSame('/korbo26/programy/moje#section-6-program-5', $this->post($app, self::MINE, 'odhlasit', body: ['pohled' => 'list'])->getHeaderLine('Location'));
     }
 
     /**
@@ -210,10 +234,10 @@ final class ProgramRegistrationTest extends AppTestCase
 
             $response = $this->post($app, self::FREE, headers: ['X-Write' => '1']);
             self::assertSame(200, $response->getStatusCode(), $case);
-            self::assertSame('{"next":"/korbo26/programy#section-1-program-1","ok":false}', (string) $response->getBody(), $case);
+            self::assertSame('{"next":"/korbo26/programy/harmonogram#section-1-program-1","ok":false}', (string) $response->getBody(), $case);
         }
         $unregister = $this->post($this->korbo(static fn() => throw new RegistrationRefusedException('closed')), self::MINE, 'odhlasit', ['X-Write' => '1']);
-        self::assertSame('{"next":"/korbo26/programy#section-6-program-5","ok":false}', (string) $unregister->getBody());
+        self::assertSame('{"next":"/korbo26/programy/harmonogram#section-6-program-5","ok":false}', (string) $unregister->getBody());
         $plain = $this->post($this->korbo(static fn() => throw new RegistrationRefusedException('full')), self::FREE);
         self::assertSame(302, $plain->getStatusCode());
         self::assertSame('', (string) $plain->getBody());
@@ -229,7 +253,7 @@ final class ProgramRegistrationTest extends AppTestCase
         $this->pair($app);
 
         $response = $this->post($app, self::FREE, headers: ['X-Write' => '1']);
-        self::assertSame('{"next":"/korbo26/programy#section-1-program-1"}', (string) $response->getBody());
+        self::assertSame('{"next":"/korbo26/programy/harmonogram#section-1-program-1"}', (string) $response->getBody());
     }
 
     /**
@@ -309,7 +333,7 @@ final class ProgramRegistrationTest extends AppTestCase
         );
         self::assertStringContainsString(
             '<input type="hidden" name="pohled" value="overview">',
-            self::sheet($this->html($app, '/programy/prehled'), self::MINE),
+            self::sheet($this->html($app, '/programy/seznam'), self::MINE),
         );
     }
 
@@ -509,14 +533,14 @@ final class ProgramRegistrationTest extends AppTestCase
     }
 
     /** Paired, a window that is not open says why, whatever the programme; no trailing period. */
-    #[\PHPUnit\Framework\Attributes\DataProvider('closedWindows')]
+    #[DataProvider('closedWindows')]
     public function testAClosedWindowIsSaidWithoutATrailingPeriod(RegistrationWindow $window, string $state, string $line): void
     {
         $footer = static fn(array $detail): ?SheetFooter => (new \ReflectionMethod(SheetBuilder::class, 'footer'))
             ->invoke(null, new Sheet(1, 'Program', '', null, null, null, null, null, null, 0, $detail['registered'], $detail['preregistered']), true, true, $window, new \DateTimeImmutable('2026-11-17T12:00:00+01:00'));
 
-        self::assertSame(['state' => $state, 'line' => $line], get_object_vars($footer(['preregistered' => false, 'registered' => false])));
-        self::assertSame(['state' => $state, 'line' => $line], get_object_vars($footer(['preregistered' => true, 'registered' => true])));
+        self::assertSame(['state' => $state, 'line' => $line, 'swapIds' => []], get_object_vars($footer(['preregistered' => false, 'registered' => false])));
+        self::assertSame(['state' => $state, 'line' => $line, 'swapIds' => []], get_object_vars($footer(['preregistered' => true, 'registered' => true])));
     }
 
     public function testARefusalCodeIsItsCzechLine(): void
@@ -526,6 +550,19 @@ final class ProgramRegistrationTest extends AppTestCase
         $this->post($app, self::FREE);
 
         self::assertStringContainsString('<p><strong>Je plno.</strong></p>', (string) self::toast($this->html($app)));
+    }
+
+    /** Contract 6.0: a started programme's enrolments no longer change, neither way. */
+    public function testAStartedProgrammeIsSaidInCzech(): void
+    {
+        foreach (['prihlasit', 'odhlasit'] as $action) {
+            $_SESSION = [];
+            $app = $this->korbo(static fn() => throw new RegistrationRefusedException('started'));
+            $this->pair($app);
+            $this->post($app, self::FREE, $action);
+
+            self::assertStringContainsString('<p><strong>Program už začal, zápis už nejde změnit.</strong></p>', (string) self::toast($this->html($app)), $action);
+        }
     }
 
     /** Contract 4.2: kissj refuses a programme not offered to the participant's subcamp. */
@@ -622,5 +659,233 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertSame('Pá 21. 5. · 9:00–12:30 · Žlutý les', RegistrationWriter::toastLine($programme('2027-05-21 09:00:00', '2027-05-21 12:30:00', 'Žlutý les')));
         self::assertSame('Čt 20. 5. · 22:00–1:30', RegistrationWriter::toastLine($programme('2027-05-20 22:00:00', '2027-05-21 01:30:00', null)));
         self::assertSame('Út 18. 5. · 10:00–11:00', RegistrationWriter::toastLine($programme('2027-05-18 10:00:00', '2027-05-18 11:00:00', '')));
+    }
+
+    private const string OPEN = '2027-04-01T12:00:00+02:00';
+
+    /**
+     * The `blocks` fixture event at $at. With $swaps the calls of swap() are recorded there
+     * and reach no source.
+     *
+     * @param \ArrayObject<int, array{int, list<int>}>|null $swaps
+     */
+    private function blocks(string $at = self::OPEN, ?\ArrayObject $swaps = null): App
+    {
+        $clock = new FixedClock(new \DateTimeImmutable($at));
+        $services = [ClockInterface::class => $clock];
+        if ($swaps !== null) {
+            $inner = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState, $clock);
+            $services[ProgramProviderInterface::class] = new class ($inner, $swaps) extends DelegatingProvider {
+                /** @param \ArrayObject<int, array{int, list<int>}> $swaps */
+                public function __construct(ProgramProviderInterface $inner, private readonly \ArrayObject $swaps)
+                {
+                    parent::__construct($inner);
+                }
+
+                public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+                {
+                    $this->swaps->append([$programmeId, $withdrawFrom]);
+                }
+            };
+        }
+
+        return $this->createApp('blocks', $services, fixtureEvent: true);
+    }
+
+    /** @return list<int> what participant $id of the blocks event holds, by the source itself */
+    private function held(int $id): array
+    {
+        $source = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState);
+
+        return array_map(
+            static fn(Programme $programme): int => $programme->id,
+            $source->getParticipant('stub-' . $id . '-0000000000000000')->programmes,
+        );
+    }
+
+    /** @param array<string, mixed> $body */
+    private function swap(App $app, int $id, array $body, array $headers = []): ResponseInterface
+    {
+        return $this->request($app, 'POST', '/programy/' . $id . '/vymenit', $body, $headers);
+    }
+
+    public function testTheSheetOffersASwap(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app);
+
+        self::assertSame(
+            '<form method="post" action="/blocks/programy/11/vymenit" data-key="swap" data-write>'
+            . '<p class="sheet-line">Máš zapsáno: Lezení. Přihlášením sem se z něj odhlásíš.</p>'
+            . '<input type="hidden" name="pohled" value="choice"><input type="hidden" name="misto[]" value="10" data-key="misto-10">'
+            . '<button class="btn btn-primary">Vyměnit program</button></form>',
+            self::sheet($this->html($app, '/programy/vyber'), 11),
+        );
+    }
+
+    public function testASwapMovesThePick(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app);
+
+        $response = $this->swap($app, 11, ['misto' => ['10'], 'pohled' => 'choice']);
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/blocks/programy/vyber#section-3-program-11', $response->getHeaderLine('Location'));
+        self::assertSame([11], $this->held(1));
+        $html = $this->html($app, '/programy/vyber');
+        self::assertStringContainsString('<strong>Zapsáno: Keramika</strong><span>Čt 20. 5. · 9:30–12:30 · Louka</span>', (string) self::toast($html));
+        self::assertStringContainsString('/blocks/programy/11/odhlasit"', self::sheet($html, 11));
+        self::assertStringContainsString('/blocks/programy/10/vymenit"', self::sheet($html, 10), 'and the way back is a swap too');
+    }
+
+    public function testASwapAnswersInPlace(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app);
+
+        $response = $this->swap($app, 11, ['misto' => ['10'], 'pohled' => 'choice'], ['X-Write' => '1']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('{"next":"/blocks/programy/vyber#section-3-program-11","ok":true}', (string) $response->getBody());
+    }
+
+    /** The source is asked for exactly what the form carried, in its order: nothing is worked out again. */
+    public function testASwapSendsTheIdsTheFormCarried(): void
+    {
+        $swaps = new \ArrayObject();
+        $app = $this->blocks(swaps: $swaps);
+        $this->loginAs($app);
+
+        $this->swap($app, 11, ['misto' => ['22', '12']]);
+
+        self::assertSame([[11, [22, 12]]], $swaps->getArrayCopy());
+    }
+
+    public function testASwapIntoAFullProgrammeKeepsThePick(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app, 2);
+
+        $response = $this->swap($app, 21, ['misto' => ['20']], ['X-Write' => '1']);
+
+        self::assertStringContainsString('"ok":false', (string) $response->getBody());
+        self::assertStringContainsString('<p><strong>Je plno.</strong></p>', (string) self::toast($this->html($app)));
+        self::assertSame([20], $this->held(2));
+    }
+
+    /** The stored page offers a swap from a programme the reader no longer holds. */
+    public function testAStaleSwapIsRefusedAndNothingChanges(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app);
+
+        $this->swap($app, 11, ['misto' => ['12']]);
+
+        self::assertStringContainsString('<p><strong>Tenhle program nemáš zapsaný, není co rušit.</strong></p>', (string) self::toast($this->html($app)));
+        self::assertSame([10], $this->held(1));
+    }
+
+    /** A double tap without a script: the second swap's refusal does not talk over the success still waiting. */
+    public function testARepeatedSwapKeepsTheSuccessToast(): void
+    {
+        $app = $this->blocks();
+        $this->loginAs($app);
+
+        $this->swap($app, 11, ['misto' => ['10']]);
+        $this->swap($app, 11, ['misto' => ['10']]);
+
+        self::assertStringContainsString('<strong>Zapsáno: Keramika</strong>', (string) self::toast($this->html($app)));
+        self::assertSame([11], $this->held(1));
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function forgedSwaps(): array
+    {
+        return [
+            'no misto' => [[]],
+            'an empty list' => [['misto' => []]],
+            'no number' => [['misto' => ['abc']]],
+            'zero' => [['misto' => ['0']]],
+            'a negative number' => [['misto' => ['-10']]],
+            'a number and more' => [['misto' => ["10\n"]]],
+            'beyond an integer' => [['misto' => ['99999999999999999999']]],
+            'a nested list' => [['misto' => [['10']]]],
+            'a scalar' => [['misto' => '10']],
+            'six ids' => [['misto' => ['10', '12', '20', '21', '22', '30']]],
+            'a duplicate' => [['misto' => ['10', '10']]],
+        ];
+    }
+
+    /** @param array<string, mixed> $body */
+    #[DataProvider('forgedSwaps')]
+    public function testAForgedSwapIsRefused(array $body): void
+    {
+        $swaps = new \ArrayObject();
+        $app = $this->blocks(swaps: $swaps);
+        $this->loginAs($app);
+
+        $response = $this->swap($app, 11, $body);
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame('/blocks/programy/harmonogram#section-3-program-11', $response->getHeaderLine('Location'));
+        self::assertStringContainsString('<p><strong>Zápis se nepodařil.</strong></p>', (string) self::toast($this->html($app)));
+        self::assertCount(0, $swaps);
+    }
+
+    public function testASwapFromAnotherOriginIsRefused(): void
+    {
+        $swaps = new \ArrayObject();
+        $app = $this->blocks(swaps: $swaps);
+        $this->loginAs($app);
+
+        $response = $this->swap($app, 11, ['misto' => ['10']], ['Sec-Fetch-Site' => 'cross-site']);
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertStringContainsString('Zápis na program se nepodařil. Načti stránku a zkus to znovu.', (string) $response->getBody());
+        self::assertCount(0, $swaps);
+    }
+
+    public function testASwapWithoutAPairingIsRefused(): void
+    {
+        $swaps = new \ArrayObject();
+        $response = $this->swap($this->blocks(swaps: $swaps), 11, ['misto' => ['10']]);
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertStringContainsString('Pro zápis na programy se přihlas kódem z KissJ.', (string) $response->getBody());
+        self::assertCount(0, $swaps);
+    }
+
+    public function testAStartedProgrammeShowsNoForm(): void
+    {
+        $app = $this->blocks('2027-05-20T10:00:00+02:00');
+        $this->loginAs($app);
+
+        self::assertSame('<p class="sheet-line" data-key="started">Program už začal, zápis už nejde změnit.</p>', self::sheet($this->html($app), 10));
+
+        // a page from before the start still has the form
+        $this->post($app, 10, 'odhlasit');
+        self::assertStringContainsString('<p><strong>Program už začal, zápis už nejde změnit.</strong></p>', (string) self::toast($this->html($app)));
+        self::assertSame([10], $this->held(1));
+    }
+
+    /** The sheet's fact `Místa`, null when it has none; its label and its value both hide on an old copy. */
+    private static function placesFact(string $html, int $id): ?string
+    {
+        self::assertSame(1, preg_match('#data-pg-detail="' . $id . '".*?<dl class="sheet-facts">(.*?)</dl>#s', $html, $facts));
+
+        return preg_match('#<dt data-key="places-label" data-places>Místa</dt><dd data-key="places" data-places>([^<]*)</dd>#', $facts[1], $places) === 1 ? $places[1] : null;
+    }
+
+    public function testTheSheetShowsItsPlaces(): void
+    {
+        $html = $this->html($this->blocks());
+
+        self::assertSame('Volno 8 z 30', self::placesFact($html, 10));
+        self::assertSame('Plno', self::placesFact($html, 21));
+        self::assertSame('Volno 30 z 30', self::placesFact($html, 30), 'a programme outside every block');
+        self::assertNull(self::placesFact($html, 1), 'an auto-enrolled one has none');
+        // korbo26 has neither blocks nor occupancy.json
+        self::assertStringNotContainsString('data-places', $this->html($this->korbo()));
     }
 }

@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * The pairing as a reader goes through it: Profil, "Přihlásit kódem z KissJ", the code on
  * the screen, and the page's own poll logging the app in and landing where the poll's
- * `next` says (Moje, Přehled, or the sheet the login started from) — no reload by hand,
+ * `next` says (Moje, Seznam, or the sheet the login started from) — no reload by hand,
  * and no history entry of its own: the start and the approval each replace Profil's. The
  * local source approves on the first poll, so the poll is held back in the page until the
  * code has been seen.
@@ -78,8 +78,8 @@ final class PairingFlowTest extends BrowserTestCase
         self::waitFor('return document.querySelector(".pl-item.is-registered") !== null;');
     }
 
-    /** A participant with no programmes lands on Přehled. */
-    public function testALoginWithoutProgrammesLandsOnPrehled(): void
+    /** A participant with no programmes lands on Seznam. */
+    public function testALoginWithoutProgrammesLandsOnSeznam(): void
     {
         self::resetStubState();
         self::writeStubRegistrations('korbo26', ['1' => []]);
@@ -90,7 +90,7 @@ final class PairingFlowTest extends BrowserTestCase
             self::waitFor('return document.readyState === "complete";');
             self::tap('[data-screen="/korbo26/profil"] form[action="/korbo26/profil/propojit"] button.btn-primary');
 
-            self::waitFor('return document.readyState === "complete" && location.pathname === "/korbo26/programy/prehled";', [], 20);
+            self::waitFor('return document.readyState === "complete" && location.pathname === "/korbo26/programy/seznam";', [], 20);
             self::assertSame('overview', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
             self::assertTrue(self::script('const t = document.querySelector("[data-toast]"); return t !== null && t.textContent.includes("Jsi přihlášen");'), 'the login toast is on the landing');
         } finally {

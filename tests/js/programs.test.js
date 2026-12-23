@@ -3,6 +3,7 @@ import {init} from '/js/programs/index.js';
 import {
 	chipScroll,
 	clampZoom,
+	defaultView,
 	denPage,
 	formatDay,
 	formatNow,
@@ -109,18 +110,53 @@ test('legacyTarget reads the two old Moje hashes', () => {
 	assert.equal(legacyTarget('#section-2-program-7'), null);
 });
 
-test('viewFromPath reads the three addresses of one screen', () => {
-	assert.equal(viewFromPath('/k/programy', '/k/programy'), 'timeline');
-	assert.equal(viewFromPath('/k/programy/prehled', '/k/programy'), 'overview');
+test('viewFromPath reads the four view addresses of one screen, and no view off the bare one', () => {
+	assert.equal(viewFromPath('/k/programy/seznam', '/k/programy'), 'overview');
+	assert.equal(viewFromPath('/k/programy/harmonogram', '/k/programy'), 'timeline');
+	assert.equal(viewFromPath('/k/programy/vyber', '/k/programy'), 'choice');
 	assert.equal(viewFromPath('/k/programy/moje', '/k/programy'), 'list');
+	assert.equal(viewFromPath('/k/programy', '/k/programy'), null);
+	assert.equal(viewFromPath('/k/programy/prehled', '/k/programy'), null);
 	assert.equal(viewFromPath('/k/mapa', '/k/programy'), null);
-	assert.equal(viewFromPath('/k/programy/harmonogram', '/k/programy'), null);
+	assert.equal(viewFromPath('/seznam', ''), null);
+});
+
+test('defaultView is the choice until the event starts, then the timeline', () => {
+	const start = '2027-05-19T00:00:00+02:00';
+	const at = Date.parse(start);
+	assert.equal(defaultView(at - 1, start, true), 'choice');
+	assert.equal(defaultView(at, start, true), 'timeline');
+	assert.equal(defaultView(at + 86400000, start, true), 'timeline');
+	assert.equal(defaultView(at - 1, start, false), 'timeline');
+	// an event without dates
+	assert.equal(defaultView(at, null, true), 'timeline');
+	assert.equal(defaultView(at, undefined, true), 'timeline');
 });
 
 test('viewPath is its inverse', () => {
-	['timeline', 'overview', 'list'].forEach(view => {
+	assert.equal(viewPath('overview', '/k/programy'), '/k/programy/seznam');
+	assert.equal(viewPath('timeline', '/k/programy'), '/k/programy/harmonogram');
+	assert.equal(viewPath('choice', '/k/programy'), '/k/programy/vyber');
+	assert.equal(viewPath('list', '/k/programy'), '/k/programy/moje');
+	['overview', 'timeline', 'choice', 'list'].forEach(view => {
 		assert.equal(viewFromPath(viewPath(view, '/k/programy'), '/k/programy'), view);
 	});
+});
+
+test('a view whose container is missing falls back to the default', () => {
+	const host = document.createElement('div');
+	host.innerHTML =
+		'<div data-pg-root data-view="choice" data-default-view="timeline" data-pg-event="none">' +
+		'<div role="tablist"><a role="tab" href="#pg-test-timeline" data-pg-view="timeline">Harmonogram</a></div></div>';
+	document.body.appendChild(host);
+	try {
+		const root = host.querySelector('[data-pg-root]');
+		init(root);
+		assert.equal(root.dataset.view, 'timeline');
+		assert.equal(root.querySelector('[data-pg-view="timeline"]').getAttribute('aria-selected'), 'true');
+	} finally {
+		host.remove();
+	}
 });
 
 test('formatDay and formatNow read the Prague day and clock, not UTC', () => {
@@ -135,7 +171,7 @@ test('two Program screens in one page do not share their state', () => {
 		'<div data-pg-root data-view="timeline" data-pg-event="' +
 		slug +
 		'">' +
-		'<div role="tablist"><a role="tab" href="#pg-test-overview" data-pg-view="overview">Přehled</a>' +
+		'<div role="tablist"><a role="tab" href="#pg-test-overview" data-pg-view="overview">Seznam</a>' +
 		'<a role="tab" href="#pg-test-timeline" data-pg-view="timeline">Harmonogram</a></div></div>';
 	const host = document.createElement('div');
 	host.innerHTML = tree('first') + tree('second');
@@ -166,7 +202,7 @@ test('a plain click or Space on a link acts, a modified click is left to the bro
 	const host = document.createElement('div');
 	host.innerHTML =
 		'<div data-pg-root data-view="timeline" data-pg-event="links">' +
-		'<div role="tablist"><a role="tab" href="#pg-test-overview" data-pg-view="overview">Přehled</a>' +
+		'<div role="tablist"><a role="tab" href="#pg-test-overview" data-pg-view="overview">Seznam</a>' +
 		'<a role="tab" href="#pg-test-timeline" data-pg-view="timeline">Harmonogram</a></div></div>';
 	document.body.appendChild(host);
 	// after the root's listener: records what it left, then keeps the test page where it is

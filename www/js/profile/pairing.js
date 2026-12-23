@@ -6,7 +6,7 @@
  * eventApp every 5 s whether KissJ has answered; eventApp asks kissj with the device code
  * kept in the server-side session. "approved" and "expired" end it, each with a full
  * navigation that replaces the waiting Profil (location.replace), so Back never shows the
- * code again: "approved" lands on the answer's `next` (landingUrl(): Moje, Přehled, the
+ * code again: "approved" lands on the answer's `next` (landingUrl(): Moje, Seznam, the
  * sheet the login started from, or Profil on an event without Program), where the server
  * shows the reader paired with the login toast; "expired" loads Profil, with the line that
  * says why not. "pending" and "slowDown" mean ask again, and so does a request that

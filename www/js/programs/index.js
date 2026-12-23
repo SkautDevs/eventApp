@@ -5,8 +5,8 @@
  * *visible* — the ruler's label-width measurement and every scrollLeft calculation return 0
  * inside a hidden subtree.
  *
- * The whole screen is one page: every day's timeline page, all three views (Přehled,
- * Harmonogram, Moje) and every programme detail are in the DOM, and this only decides
+ * The whole screen is one page: every day's timeline page, all the views (Seznam,
+ * Harmonogram, Výběr, Moje) and every programme detail are in the DOM, and this only decides
  * what is visible. Each root has its own `ctx`: the modules' shared state and the
  * functions each module attaches to it in setup(ctx). The setup order is the order the
  * listeners are registered in.
@@ -18,7 +18,7 @@ import {setup as setupChips} from './chips.js';
 import {isList, LIST_KINDS, setup as setupDaylist} from './daylist.js';
 import {setup as setupDeeplink} from './deeplink.js';
 import {setupGallery} from './gallery.js';
-import {denPage, hashTarget, legacyTarget, viewFromPath} from './maths.js';
+import {denPage, hashTarget, legacyTarget} from './maths.js';
 import {setup as setupNowline} from './nowline.js';
 import {setup as setupSheet} from './sheet.js';
 import {setup as setupTimeline} from './timeline.js';
@@ -44,10 +44,10 @@ export function init(root) {
 		// What the reader owns rather than the server: which view is up and which page
 		// the timeline is on. Held here as well as in the DOM, because a background
 		// morph rewrites the DOM back to the server's defaults and this is what puts
-		// the reader's own state back on top of it. The view is the address's: an offline
-		// copy of the screen is stored once for all three addresses, so its data-view may
-		// be another view's.
-		view: viewFromPath(location.pathname, screen) || root.dataset.view || 'timeline',
+		// the reader's own state back on top of it. The view is the address's, read below
+		// (views.js): an offline copy of the screen is stored once for all its addresses, so
+		// its data-view, which only a root in no screen goes by, may be another view's.
+		view: root.dataset.view || 'timeline',
 		pageKey: null,
 		hourWidth: cssPx('--hour-width'),
 		// the programme Moje lands on when it is next entered: a deep link's, or one
@@ -59,6 +59,7 @@ export function init(root) {
 	setupTimeline(ctx);
 	setupDaylist(ctx);
 	setupViews(ctx);
+	ctx.view = ctx.addressView() || ctx.view;
 	setupZoom(ctx);
 	setupNowline(ctx);
 	setupGallery(root);

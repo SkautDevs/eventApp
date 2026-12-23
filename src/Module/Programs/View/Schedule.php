@@ -6,7 +6,7 @@ namespace App\Module\Programs\View;
 
 /**
  * The Program screen's schedule (ScheduleBuilder::buildViewModel()): the timeline's pages
- * and the one it opens on, Přehled's days and Moje's with the day each strip opens on, and
+ * and the one it opens on, Seznam's days and Moje's with the day each strip opens on, and
  * every programme's sheet (messages empty, footer null until ShowAction completes them).
  */
 final readonly class Schedule

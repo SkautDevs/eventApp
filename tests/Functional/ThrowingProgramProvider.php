@@ -11,7 +11,8 @@ use App\Program\ProgramProviderInterface;
 use App\Program\RegistrationWindow;
 
 /**
- * Test program provider that fails where it is told to: the list, every participant read
+ * Test program provider that fails where it is told to: the list (with it the
+ * occupancy), every participant read
  * or only the second and later ones, the participants of a programme, the roles, the subcamp
  * groups. It answers no
  * pairing and no write: a test of those brings a provider of its own.
@@ -116,6 +117,15 @@ final class ThrowingProgramProvider implements ProgramProviderInterface
         return [];
     }
 
+    public function getOccupancy(): array
+    {
+        if ($this->programsException !== null) {
+            throw $this->programsException;
+        }
+
+        return [];
+    }
+
     public function startPairing(string $deviceId): Pairing
     {
         throw new \LogicException('ThrowingProgramProvider answers no pairing');
@@ -132,6 +142,11 @@ final class ThrowingProgramProvider implements ProgramProviderInterface
     }
 
     public function unregister(string $sessionToken, int $programmeId): void
+    {
+        throw new \LogicException('ThrowingProgramProvider answers no write');
+    }
+
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
     {
         throw new \LogicException('ThrowingProgramProvider answers no write');
     }

@@ -1,0 +1,9 @@
+{
+    "10": {"capacity": 30, "enrolled": 22},
+    "11": {"capacity": 2, "enrolled": 1},
+    "12": {"capacity": 5, "enrolled": 0},
+    "20": {"capacity": 30, "enrolled": 3},
+    "21": {"capacity": 2, "enrolled": 2},
+    "22": {"capacity": 5, "enrolled": 1},
+    "30": {"capacity": 30, "enrolled": 0}
+}

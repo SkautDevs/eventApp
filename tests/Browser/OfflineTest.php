@@ -270,6 +270,7 @@ final class OfflineTest extends BrowserTestCase
      */
     public function testAnInPlaceRegistrationIsCarriedIntoTheOfflineCopy(): void
     {
+        self::freezeServerClock(self::BEFORE_KORBO);
         self::resetStubState();
         self::visit('/korbo26/');
         self::pair();
@@ -288,6 +289,30 @@ final class OfflineTest extends BrowserTestCase
         self::visit('/korbo26/programy');
         self::waitFor('return document.querySelector(\'.tl-card.is-registered[data-key="1"]\') !== null;');
         self::resetStubState();
+    }
+
+    /** A swap answered in place is purged for and refilled after the same way: obrok27's participant 1 gives up 48 for 87. */
+    public function testAnInPlaceSwapIsCarriedIntoTheOfflineCopy(): void
+    {
+        self::freezeServerClock('2027-04-01T12:00:00+02:00');
+        self::resetStubState('obrok27');
+        self::visit('/obrok27/');
+        self::pair('obrok27');
+        self::visit('/obrok27/programy/vyber');
+        $cache = self::waitForPrecache('obrok27');
+        self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::script('document.querySelector(\'.vb-card .pl-open[data-pg-open="87"]\').click(); window.__marker = true;');
+        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="87"] form[action$="/vymenit"]\') !== null;');
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitFor('const t = document.querySelector("[data-toast] strong"); return t !== null && t.textContent.indexOf("Zapsáno: ") === 0;', [], 20);
+        self::assertTrue(self::script('return window.__marker === true;'), 'the swap loaded a new document');
+        self::waitForCachedPage($cache, '/obrok27/programy', 'action="/obrok27/programy/87/odhlasit"');
+
+        self::stopServer();
+        self::visit('/obrok27/programy');
+        self::waitFor('return document.querySelector(\'.vb-card[data-key="87"] .pl-tag\') !== null && document.querySelector(\'.vb-card[data-key="48"] .pl-tag\') === null;');
+        self::resetStubState('obrok27');
     }
 
     /**

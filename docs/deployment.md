@@ -385,8 +385,8 @@ pairing calls, the revoke and a programme's participants are never cached. A reg
 unregister that succeeds deletes that session's entry, so the page its redirect lands on
 asks kissj again (a `written-<entry>.json` marker keeps a read that was already under way
 from storing the answer from before the write); a refusal that shows the cached copy out
-of date (`alreadyRegistered`, `notRegistered` for the session, `notFound`, `closed`,
-`notPossible` for the list) deletes that entry too. Under load and through an outage:
+of date (`alreadyRegistered`, `notRegistered`, `conflict` for the session, `notFound`,
+`closed`, `notPossible`, `started`, `conflict` for the list) deletes that entry too. Under load and through an outage:
 
 - **Single-flight per entry.** One request holds `<entry>.lock` and fetches; another one
   that has an expired copy serves it meanwhile, and one with nothing to show waits up to

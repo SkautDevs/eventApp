@@ -101,7 +101,7 @@ final class HomepageTest extends AppTestCase
         $this->pair($app);
         $html = (string) $this->request($app, 'GET', '/')->getBody();
 
-        self::assertStringContainsString('<h3>Výběr programů</h3><p class="card-date">Do 15. 4. 2097</p><a class="btn btn-primary" href="/window-open/programy/prehled">Vybrat programy</a>', $html);
+        self::assertStringContainsString('<h3>Výběr programů</h3><p class="card-date">Do 15. 4. 2097</p><a class="btn btn-primary" href="/window-open/programy">Vybrat programy</a>', $html);
         self::assertStringNotContainsString('Výběr programů je otevřený.', $html);
         // before the start there is no programme of the day to show
         self::assertStringNotContainsString('data-next-up', $html);

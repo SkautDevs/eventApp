@@ -11,10 +11,16 @@ use Psr\Clock\ClockInterface;
  * The `local` programme source: an event's own fixture files under events/<slug>/fixtures/,
  * answering as kissj would, with no network. Dev and every test read it.
  *
- * - programs.json and sections.json are the programme list; registration.json is the
+ * - programs.json and sections.json are the programme list; a section row may carry
+ *   `isExclusive` as kissj's do (no key: not exclusive). registration.json is the
  *   registration window (`{"start": DATE_ATOM|null, "end": …}`, no file: no window).
  * - places.json is kissj's own `places` list (contract 3.1), like sections.json; no file:
  *   no places.
+ * - occupancy.json gives programmes their places (`{"10": {"capacity": 30, "enrolled": 22}}`,
+ *   no file: no places are known and nothing is full). `enrolled` counts registered.json's own
+ *   registrations already; the ones made in the app are added to it, and the fixture's own that
+ *   the reader withdrew are taken off, never below 0. A row without the two counts, and one of
+ *   an auto-enrolled or unknown programme, is left out.
  * - registered.json maps a participant id to their programme ids (`{"1": [3, 5]}`) and
  *   participants.json an id to a nickname (no file: no nicknames). Every event's fixture
  *   participant is id 1, and an event without registered.json has participant 1 with
@@ -39,6 +45,10 @@ use Psr\Clock\ClockInterface;
  *   is a LocalStateException, which callers treat as an outage. An optional `"full": [1, 2]`
  *   there lists the programmes a register is refused for as kissj refuses a full one
  *   (`full`); nothing in the app writes it, a test or a developer does.
+ * - Writes follow kissj's order of checks (contract 6.0): the session, `closed`, `notFound`,
+ *   `notPossible`, `started` by this class's clock, `alreadyRegistered` or `notRegistered`,
+ *   `conflict` (an overlap of two programmes of exclusive sections, of which one is held),
+ *   `full`. Its `notPaid`, `wrongRole` and `wrongSubcamp` are not played.
  * - As in kissj, a preregistered programme is in no participant's list: it belongs to a
  *   role, which the app does not know.
  *
@@ -84,11 +94,15 @@ final class LocalProgramProvider implements ProgramProviderInterface
 
     /**
      * fixtures/sections.json is kissj's own `sections` list, so it goes through the same
-     * mapping — and a fixture that would fail against kissj fails here too.
+     * mapping — and a fixture that would fail against kissj fails here too, but for a missing
+     * `isExclusive`, which is false.
      */
     public function getSections(): array
     {
-        return Sections::fromKissj($this->readJson('sections.json'));
+        return Sections::fromKissj(array_map(
+            static fn(mixed $row): mixed => is_array($row) ? $row + ['isExclusive' => false] : $row,
+            $this->readJson('sections.json'),
+        ));
     }
 
     /** fixtures/places.json is kissj's own `places` list, read by the same lenient mapping. */
@@ -198,6 +212,41 @@ final class LocalProgramProvider implements ProgramProviderInterface
         return $groups;
     }
 
+    public function getOccupancy(): array
+    {
+        return $this->occupancy($this->readState());
+    }
+
+    /**
+     * occupancy.json, moved by what the app changed against registered.json.
+     *
+     * @param State $state
+     * @return array<int, Occupancy> keyed by programme id, in programs.json's order
+     */
+    private function occupancy(array $state): array
+    {
+        $file = $this->readJson('occupancy.json');
+        if ($file === []) {
+            return [];
+        }
+        $before = array_count_values(array_merge(...$this->registrations(self::state(''))));
+        $now = array_count_values(array_merge(...$this->registrations($state)));
+
+        $occupancy = [];
+        foreach ($this->getPrograms() as $programme) {
+            $row = $file[$programme->id] ?? null;
+            $capacity = is_array($row) ? ($row['capacity'] ?? null) : null;
+            $enrolled = is_array($row) ? ($row['enrolled'] ?? null) : null;
+            if ($programme->preregistered || !is_int($capacity) || $capacity < 0 || !is_int($enrolled) || $enrolled < 0) {
+                continue;
+            }
+            $moved = ($now[$programme->id] ?? 0) - ($before[$programme->id] ?? 0);
+            $occupancy[$programme->id] = new Occupancy($capacity, max(0, $enrolled + $moved));
+        }
+
+        return $occupancy;
+    }
+
     /**
      * The entries of subcamps.json that have a code: each with its name (the code when it has
      * none) and its ids (none unless a list of integers).
@@ -258,12 +307,22 @@ final class LocalProgramProvider implements ProgramProviderInterface
 
     public function register(string $sessionToken, int $programmeId): void
     {
-        $this->write($sessionToken, $programmeId, register: true);
+        $this->write($sessionToken, $programmeId, []);
     }
 
     public function unregister(string $sessionToken, int $programmeId): void
     {
-        $this->write($sessionToken, $programmeId, register: false);
+        $this->write($sessionToken, null, [$programmeId]);
+    }
+
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+    {
+        $this->participantId($sessionToken);
+        // kissj's plain-text 400 `Invalid withdrawFrom`, which is an outage and no refusal
+        if ($withdrawFrom === [] || count($withdrawFrom) > 10 || min($withdrawFrom) < 1 || array_unique($withdrawFrom) !== $withdrawFrom) {
+            throw new ProgramUnavailableException('A swap withdraws from one to ten distinct programmes');
+        }
+        $this->write($sessionToken, $programmeId, $withdrawFrom);
     }
 
     public function revokeSession(string $sessionToken): void
@@ -276,47 +335,89 @@ final class LocalProgramProvider implements ProgramProviderInterface
         });
     }
 
-    /** kissj's order of checks: the session, the window, then notFound, notPossible, already/notRegistered, full. */
-    private function write(string $sessionToken, int $programmeId, bool $register): void
+    /**
+     * One write in kissj's order of checks: the session, the window, the target's own codes,
+     * each withdrawn programme's in the order given, then `conflict` and `full` against what
+     * the participant would hold after the withdrawals.
+     *
+     * @param int|null $target the programme to register for; null only withdraws
+     * @param list<int> $withdrawFrom what to withdraw from; none only registers
+     */
+    private function write(string $sessionToken, ?int $target, array $withdrawFrom): void
     {
         $participantId = $this->participantId($sessionToken);
-        if (!$this->getRegistrationWindow()->isOpen($this->clock->now())) {
+        $now = $this->clock->now();
+        if (!$this->getRegistrationWindow()->isOpen($now)) {
             throw new RegistrationRefusedException('closed');
-        }
-        $programme = null;
-        foreach ($this->getPrograms() as $candidate) {
-            if ($candidate->id === $programmeId) {
-                $programme = $candidate;
-                break;
-            }
-        }
-        if ($programme === null) {
-            throw new RegistrationRefusedException('notFound');
-        }
-        if ($programme->preregistered) {
-            throw new RegistrationRefusedException('notPossible');
         }
 
         // checked under the lock, so of a double tap the second one is refused; a refusal
         // throws out of the change, and mutate() then writes nothing
-        $this->mutate(function (array $state) use ($participantId, $programmeId, $register): array {
+        $this->mutate(function (array $state) use ($participantId, $target, $withdrawFrom, $now): array {
             $mine = $this->registrations($state)[$participantId] ?? [];
-            $has = in_array($programmeId, $mine, true);
-            if ($register && $has) {
-                throw new RegistrationRefusedException('alreadyRegistered');
+            $programme = null;
+            if ($target !== null) {
+                $programme = $this->changeable($target, $now);
+                if (in_array($target, $mine, true)) {
+                    throw new RegistrationRefusedException('alreadyRegistered');
+                }
             }
-            if (!$register && !$has) {
-                throw new RegistrationRefusedException('notRegistered');
+            foreach ($withdrawFrom as $id) {
+                $this->changeable($id, $now);
+                if (!in_array($id, $mine, true)) {
+                    throw new RegistrationRefusedException('notRegistered');
+                }
             }
-            if ($register && in_array($programmeId, $state['full'], true)) {
-                throw new RegistrationRefusedException('full');
+            $held = array_values(array_diff($mine, $withdrawFrom));
+            if ($programme !== null) {
+                if ($this->conflicts($programme, $held)) {
+                    throw new RegistrationRefusedException('conflict');
+                }
+                $places = $this->occupancy($state)[$programme->id] ?? null;
+                if (in_array($programme->id, $state['full'], true) || $places?->isFull() === true) {
+                    throw new RegistrationRefusedException('full');
+                }
+                $held[] = $programme->id;
             }
-            $state['registrations'][(string) $participantId] = $register
-                ? [...$mine, $programmeId]
-                : array_values(array_diff($mine, [$programmeId]));
+            $state['registrations'][(string) $participantId] = $held;
 
             return $state;
         });
+    }
+
+    /** The programme, or kissj's refusal of any change to it: `notFound`, `notPossible`, `started`. */
+    private function changeable(int $id, \DateTimeImmutable $now): Programme
+    {
+        $programme = array_find($this->getPrograms(), static fn(Programme $candidate): bool => $candidate->id === $id)
+            ?? throw new RegistrationRefusedException('notFound');
+        if ($programme->preregistered) {
+            throw new RegistrationRefusedException('notPossible');
+        }
+        if ($programme->start !== null && $programme->start <= $now) {
+            throw new RegistrationRefusedException('started');
+        }
+
+        return $programme;
+    }
+
+    /**
+     * Whether the programme overlaps one of the held ones and both are of an exclusive
+     * section, the same or not. One that ends as the other starts does not overlap it.
+     *
+     * @param list<int> $held programme ids
+     */
+    private function conflicts(Programme $programme, array $held): bool
+    {
+        $sections = $this->getSections();
+        $exclusive = static fn(Programme $one): bool => ($sections[$one->sectionId] ?? null)?->exclusive === true;
+
+        return $exclusive($programme) && array_any(
+            $this->getPrograms(),
+            static fn(Programme $other): bool => in_array($other->id, $held, true)
+                && $exclusive($other)
+                && $programme->start !== null && $programme->end !== null && $other->start !== null && $other->end !== null
+                && $programme->start < $other->end && $other->start < $programme->end,
+        );
     }
 
     /**

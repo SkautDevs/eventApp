@@ -22,18 +22,19 @@ final class PairingLandingTest extends TestCase
                 self::withProgrammes(),
                 [],
                 true,
+                false,
             ),
         );
     }
 
     public function testAParticipantWithProgrammesLandsOnMoje(): void
     {
-        self::assertSame('programy/moje', PairingCheck::landing(null, true, self::withProgrammes(), [], true));
+        self::assertSame('programy/moje', PairingCheck::landing(null, true, self::withProgrammes(), [], true, false));
     }
 
-    public function testAParticipantWithoutProgrammesLandsOnPrehled(): void
+    public function testAParticipantWithoutProgrammesLandsOnSeznam(): void
     {
-        self::assertSame('programy/prehled', PairingCheck::landing(null, true, new Participant(1, null, []), [], true));
+        self::assertSame('programy/seznam', PairingCheck::landing(null, true, new Participant(1, null, []), [], true, false));
     }
 
     public function testAnAutoEnrolledProgrammeLandsOnMoje(): void
@@ -48,30 +49,32 @@ final class PairingLandingTest extends TestCase
         self::assertNotNull($ceremony);
         $reader = new Participant(1, null, [], 'ist');
 
-        self::assertSame('programy/moje', PairingCheck::landing(null, true, $reader, [$ceremony], true));
+        self::assertSame('programy/moje', PairingCheck::landing(null, true, $reader, [$ceremony], true, false));
         self::assertSame(
-            'programy/prehled',
+            'programy/seznam',
             PairingCheck::landing(
                 null,
                 true,
                 new Participant(1, null, [], 'tp'),
                 [$ceremony],
                 true,
+                false,
             ),
         );
     }
 
     public function testUnreadProgrammesFallBackToTheRegisteredOnes(): void
     {
-        self::assertSame('programy/moje', PairingCheck::landing(null, true, self::withProgrammes(), null, true));
+        self::assertSame('programy/moje', PairingCheck::landing(null, true, self::withProgrammes(), null, true, false));
         self::assertSame(
-            'programy/prehled',
+            'programy/seznam',
             PairingCheck::landing(
                 null,
                 true,
                 new Participant(1, null, []),
                 null,
                 true,
+                false,
             ),
         );
     }
@@ -87,16 +90,18 @@ final class PairingLandingTest extends TestCase
                 self::withProgrammes(),
                 [],
                 true,
+                false,
             ),
         );
         self::assertSame(
-            'programy/prehled',
+            'programy/seznam',
             PairingCheck::landing(
                 'programy#section-1-program-1',
                 false,
                 new Participant(1, null, []),
                 [],
                 true,
+                false,
             ),
         );
     }
@@ -111,9 +116,25 @@ final class PairingLandingTest extends TestCase
                 self::withProgrammes(),
                 [],
                 false,
+                false,
             ),
         );
-        self::assertSame('profil', PairingCheck::landing(null, true, new Participant(1, null, []), [], false));
+        self::assertSame('profil', PairingCheck::landing(null, true, new Participant(1, null, []), [], false, false));
+    }
+
+    public function testALoginWithoutATargetLandsOnVyberWhileItIsTheDefault(): void
+    {
+        $empty = new Participant(1, null, []);
+        self::assertSame('programy/vyber', PairingCheck::landing(null, true, $empty, [], true, true));
+        self::assertSame('programy/vyber', PairingCheck::landing(null, true, self::withProgrammes(), [], true, true));
+        // a target Program would not show counts as none; one it shows still wins
+        self::assertSame('programy/vyber', PairingCheck::landing('programy#section-1-program-1', false, $empty, [], true, true));
+        self::assertSame('programy#section-1-program-1', PairingCheck::landing('programy#section-1-program-1', true, $empty, [], true, true));
+        self::assertSame('profil', PairingCheck::landing(null, true, $empty, [], false, true));
+
+        // from the event's start Harmonogram is the default, and the landing is Moje or Seznam
+        self::assertSame('programy/moje', PairingCheck::landing(null, true, self::withProgrammes(), [], true, false));
+        self::assertSame('programy/seznam', PairingCheck::landing(null, true, $empty, [], true, false));
     }
 
     private static function withProgrammes(): Participant

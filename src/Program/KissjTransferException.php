@@ -13,14 +13,20 @@ namespace App\Program;
  */
 final class KissjTransferException extends ProgramUnavailableException
 {
+    /** @param int|null $status the HTTP status kissj answered, null when it never answered or its body did not arrive whole */
+    private function __construct(string $message, public readonly ?int $status)
+    {
+        parent::__construct($message);
+    }
+
     /**
      * @param string   $where  what the message names instead of the path, e.g. "the session endpoint"
-     * @param int|null $status the HTTP status kissj answered, null when it never answered
+     * @param int|null $status the HTTP status kissj answered, null when it never answered or its body did not arrive whole
      */
     public static function on(string $where, ?int $status, \Throwable $cause): self
     {
         return new self($status === null
             ? sprintf('kissj could not be reached on %s (%s)', $where, (new \ReflectionClass($cause))->getShortName())
-            : sprintf('kissj answered HTTP %d on %s', $status, $where));
+            : sprintf('kissj answered HTTP %d on %s', $status, $where), $status);
     }
 }

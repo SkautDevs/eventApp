@@ -249,7 +249,7 @@ export function setup(ctx) {
 		emitSheetClosed(parts.sheet);
 		// before the focus goes back: an inert element cannot take it
 		releaseFocus();
-		const back = opener && document.contains(opener) ? opener : fallbackFocus();
+		const back = (opener && document.contains(opener) && focusTarget(opener)) || fallbackFocus();
 		if (back) {
 			back.focus();
 		}
@@ -260,17 +260,30 @@ export function setup(ctx) {
 	};
 
 	/**
-	 * Where focus goes when the sheet closes with no opener (it opened on landing, on Back
-	 * or on a show of the screen): the open programme's link on the view on show, else its
-	 * row, else the screen's section (tabindex="-1", so focusable but never tabbed to).
-	 * Never <body>, where a screen reader loses its place.
+	 * What can take the focus for `element`: itself, or the <summary> of the folded block it is
+	 * in, or null when neither is on show (another view's). The fold is asked of the markup:
+	 * what is inside a closed <details> may still have client rects, yet cannot be focused.
+	 */
+	function focusTarget(element) {
+		const folded = element.closest('details:not([open])');
+		const target = folded ? folded.querySelector('summary') : element;
+
+		return target && target.getClientRects().length > 0 ? target : null;
+	}
+
+	/**
+	 * Where focus goes when the sheet closes with no opener that can take it (it opened on
+	 * landing, on Back or on a show of the screen, or the opener is gone or on a view no longer
+	 * on show): the open programme's link on the view on show, else its row, on Výběr the
+	 * <summary> of its block while that is folded, else the screen's section (tabindex="-1",
+	 * so focusable but never tabbed to). Never <body>, where a screen reader loses its place.
 	 */
 	function fallbackFocus() {
 		const body = root.querySelector('[data-pg-detail].is-open');
-		const rows = body ? root.querySelectorAll('[data-pg-open="' + body.getAttribute('data-pg-detail') + '"]') : [];
-		const shown = Array.prototype.filter.call(rows, el => el.getClientRects().length > 0);
+		const rows = body ? Array.from(root.querySelectorAll('[data-pg-open="' + body.getAttribute('data-pg-detail') + '"]')) : [];
+		const links = rows.filter(el => el.matches('a[href]'));
 
-		return shown.find(el => el.matches('a[href]')) || shown[0] || root.closest('[data-screen]');
+		return links.concat(rows).map(focusTarget).find(Boolean) || root.closest('[data-screen]');
 	}
 
 	/** Whether programme `id`'s sheet is the one open. */

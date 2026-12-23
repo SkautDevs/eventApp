@@ -1,0 +1,20 @@
+[
+    {
+        "id": 1,
+        "name": "Společný program",
+        "description": null,
+        "isExclusive": false
+    },
+    {
+        "id": 2,
+        "name": "Dílny",
+        "description": null,
+        "isExclusive": true
+    },
+    {
+        "id": 3,
+        "name": "Semináře",
+        "description": null,
+        "isExclusive": true
+    }
+]

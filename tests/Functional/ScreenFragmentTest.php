@@ -179,15 +179,15 @@ final class ScreenFragmentTest extends AppTestCase
     }
 
     /**
-     * Přehled and Moje have addresses of their own, but they are views of the one Program
+     * Every view has an address of its own, but they are views of the one Program
      * screen: every address renders the screen under its tab's path, so the loader keeps
-     * one section for all three.
+     * one section for all of them.
      */
-    public function testTheThreeProgramAddressesAnswerOneScreen(): void
+    public function testEveryProgramAddressAnswersOneScreen(): void
     {
         $app = $this->createApp('korbo26');
 
-        foreach (['/programy', '/programy/prehled', '/programy/moje'] as $path) {
+        foreach (['/programy', '/programy/seznam', '/programy/harmonogram', '/programy/vyber', '/programy/moje'] as $path) {
             foreach ([[], ['X-Screen' => '1']] as $headers) {
                 $response = $this->request($app, 'GET', $path, null, $headers);
                 $mode = $path . ($headers === [] ? ' (page)' : ' (fragment)');
@@ -226,7 +226,7 @@ final class ScreenFragmentTest extends AppTestCase
     public function testTheProgramTabDeclaresItsAliases(): void
     {
         self::assertStringContainsString(
-            'href="/korbo26/programy" data-screen-aliases="/korbo26/programy/prehled /korbo26/programy/moje"',
+            'href="/korbo26/programy" data-screen-aliases="/korbo26/programy/seznam /korbo26/programy/harmonogram /korbo26/programy/vyber /korbo26/programy/moje"',
             (string) $this->request($this->createApp('korbo26'), 'GET', '/')->getBody(),
         );
         self::assertStringContainsString(

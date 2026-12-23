@@ -7,11 +7,11 @@ namespace Tests\Functional;
 use Tests\CoreStylesheet;
 
 /**
- * Přehled and Moje are one list component: one continuous scroll over the whole event.
+ * Seznam and Moje are one list component: one continuous scroll over the whole event.
  *
  * It used to page by day, one .pl-day visible at a time. Now every day is present and
  * visible in document order, each under its own sticky heading, and the strip of day
- * chips on top follows the scroll; a tap on a chip scrolls to its day. Přehled lists every
+ * chips on top follows the scroll; a tap on a chip scrolls to its day. Seznam lists every
  * programme, Moje the participant's own. The timeline still pages, by day, through a strip
  * of the same chips.
  */
@@ -64,7 +64,7 @@ final class ProgramListTest extends AppTestCase
         return $m[0];
     }
 
-    public function testPrehledListsEveryProgrammeAndDimsWhatIsNotTheParticipants(): void
+    public function testSeznamListsEveryProgrammeAndDimsWhatIsNotTheParticipants(): void
     {
         $overview = self::view($this->loggedInScreen(), 'overview');
         $rows = self::rows($overview);
@@ -82,7 +82,7 @@ final class ProgramListTest extends AppTestCase
         self::assertMatchesRegularExpression('#<p class="pl-meta">do \d{2}:\d{2}( · [^<]+)?</p>#u', $overview);
     }
 
-    public function testLoggedOutPrehledListsEveryProgrammeAndDimsNothing(): void
+    public function testLoggedOutSeznamListsEveryProgrammeAndDimsNothing(): void
     {
         $html = (string) $this->request($this->createApp(), 'GET', '/programy')->getBody();
         $rows = self::rows(self::view($html, 'overview'));
@@ -107,13 +107,13 @@ final class ProgramListTest extends AppTestCase
         self::assertSame(count(self::MINE), substr_count($list, '<span class="pl-tag">Zapsáno</span>'));
     }
 
-    /** The pill names the three views in their order, Harmonogram still the default. */
+    /** Without blocks the pill names three views in their order, Harmonogram the default. */
     public function testThePillNamesTheThreeViews(): void
     {
         $html = (string) $this->request($this->createApp(), 'GET', '/programy')->getBody();
 
         self::assertMatchesRegularExpression(
-            '#data-pg-view="overview"[^>]*><i class="far fa-list-alt" aria-hidden="true"></i> <span class="tabs-label">Přehled</span>.*'
+            '#data-pg-view="overview"[^>]*><i class="far fa-list-alt" aria-hidden="true"></i> <span class="tabs-label">Seznam</span>.*'
             . 'data-pg-view="timeline"[^>]*><i class="far fa-calendar-alt" aria-hidden="true"></i> <span class="tabs-label">Harmonogram</span>.*'
             . 'data-pg-view="list"[^>]*><i class="far fa-user" aria-hidden="true"></i> <span class="tabs-label">Moje</span>#su',
             $html,
@@ -131,7 +131,7 @@ final class ProgramListTest extends AppTestCase
     {
         $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy')->getBody();
 
-        foreach (['overview' => '/korbo26/programy/prehled', 'timeline' => '/korbo26/programy', 'list' => '/korbo26/programy/moje'] as $view => $href) {
+        foreach (['overview' => '/korbo26/programy/seznam', 'timeline' => '/korbo26/programy/harmonogram', 'list' => '/korbo26/programy/moje'] as $view => $href) {
             self::assertStringContainsString(
                 '<a class="tabs-tab" role="tab" id="pg-tab-' . $view . '" href="' . $href . '" aria-controls="pg-view-' . $view . '"'
                 . ' aria-selected="' . ($view === 'timeline' ? 'true' : 'false') . '" data-pg-view="' . $view . '"'
@@ -236,7 +236,7 @@ final class ProgramListTest extends AppTestCase
         self::assertStringNotContainsString('class="pl-day"', self::view($html, 'list'));
         self::assertStringNotContainsString('data-pg-pager="list"', $html);
         self::assertStringContainsString('class="link-card is-highlight pair-card"', self::view($html, 'list'));
-        // Přehled is everybody's
+        // Seznam is everybody's
         self::assertStringContainsString('class="pl-day"', self::view($html, 'overview'));
         self::assertStringContainsString('data-pg-pager="overview"', $html);
     }
@@ -284,7 +284,7 @@ final class ProgramListTest extends AppTestCase
      */
     public function testARowWithPhotosHasOneThumbnail(): void
     {
-        $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy/prehled')->getBody();
+        $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy/seznam')->getBody();
         $row = self::article(self::view($html, 'overview'), 13);
 
         self::assertStringStartsWith('<article class="pl-item has-thumb" data-key="13"', $row);
@@ -300,7 +300,7 @@ final class ProgramListTest extends AppTestCase
     /** A programme without photos (korbo26's programme 2) has no frame at all. */
     public function testARowWithoutPhotosHasNoFrame(): void
     {
-        $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy/prehled')->getBody();
+        $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy/seznam')->getBody();
         $row = self::article(self::view($html, 'overview'), 2);
 
         self::assertStringNotContainsString('has-thumb', $row);

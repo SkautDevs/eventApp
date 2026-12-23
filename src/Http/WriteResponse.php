@@ -12,8 +12,8 @@ use Psr\Http\Message\ServerRequestInterface;
  * www/js/shell/write.js falling back after an answer it cannot use) is redirected there.
  * The script sends the form with `X-Write: 1` instead and gets the address as
  * `{"next": "<location>"}`, which it lands on with `location.replace()`: a redirect it
- * followed would leave the POST's own history entry behind the landing. A register or
- * unregister adds `"ok": true|false`, whether the provider took it, and the script then
+ * followed would leave the POST's own history entry behind the landing. A register,
+ * unregister or swap adds `"ok": true|false`, whether the provider took it, and the script then
  * refreshes the screens in place instead of landing; `next` stays its fallback.
  */
 final class WriteResponse

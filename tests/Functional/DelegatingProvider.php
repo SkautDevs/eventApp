@@ -60,6 +60,11 @@ abstract class DelegatingProvider implements ProgramProviderInterface
         return $this->inner->getSubcampGroups();
     }
 
+    public function getOccupancy(): array
+    {
+        return $this->inner->getOccupancy();
+    }
+
     public function startPairing(string $deviceId): Pairing
     {
         return $this->inner->startPairing($deviceId);
@@ -78,6 +83,11 @@ abstract class DelegatingProvider implements ProgramProviderInterface
     public function unregister(string $sessionToken, int $programmeId): void
     {
         $this->inner->unregister($sessionToken, $programmeId);
+    }
+
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+    {
+        $this->inner->swap($sessionToken, $programmeId, $withdrawFrom);
     }
 
     public function revokeSession(string $sessionToken): void

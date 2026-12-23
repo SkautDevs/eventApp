@@ -8,6 +8,7 @@ use App\Auth\Authenticator;
 use App\Auth\Identity;
 use App\Auth\PairingState;
 use App\EventConfig;
+use App\Module\Programs\DefaultView;
 use App\Program\Audience;
 use App\Program\PairingStatus;
 use App\Program\Participant;
@@ -18,6 +19,7 @@ use App\Program\ProgramUnavailableException;
 use App\Telemetry\Collector;
 use App\Telemetry\Tracer;
 use App\Toast\Toasts;
+use Psr\Clock\ClockInterface;
 
 /**
  * One check of the pending pairing at the source, shared by Profil's poll
@@ -37,16 +39,18 @@ final class PairingCheck
         private readonly Authenticator $auth,
         private readonly Toasts $toasts,
         private readonly EventConfig $event,
+        private readonly ClockInterface $clock,
     ) {}
 
     /**
      * Where an approved login lands, relative to the event's base path; the first rule that
      * matches wins: an event without Program, `profil` (Program would be a 404); the sheet
      * the reader started from (PairingState::returnTarget()) when Program shows that
-     * programme to them ($returnShown, see returnShown()); Moje for a reader with
-     * programmes of their own, the auto-enrolled ones too (Audience::mine() over
-     * $programmes, null when they could not be read: then only the registered ones count);
-     * else Přehled.
+     * programme to them ($returnShown, see returnShown()); Výběr while Program opens on it
+     * ($opensOnChoice, see opensOnChoice()); Moje for a reader with programmes of their
+     * own, the auto-enrolled ones too (Audience::mine() over $programmes, null when they
+     * could not be read: then only the registered ones count);
+     * else Seznam.
      *
      * @param list<Programme>|null $programmes
      */
@@ -56,6 +60,7 @@ final class PairingCheck
         Participant $participant,
         ?array $programmes,
         bool $hasPrograms,
+        bool $opensOnChoice,
     ): string {
         if (!$hasPrograms) {
             return 'profil';
@@ -63,10 +68,13 @@ final class PairingCheck
         if ($returnTarget !== null && $returnShown) {
             return $returnTarget;
         }
+        if ($opensOnChoice) {
+            return 'programy/vyber';
+        }
 
         $mine = $programmes === null ? $participant->programmes : Audience::mine($programmes, $participant);
 
-        return $mine !== [] ? 'programy/moje' : 'programy/prehled';
+        return $mine !== [] ? 'programy/moje' : 'programy/seznam';
     }
 
     /**
@@ -79,6 +87,26 @@ final class PairingCheck
         } catch (ProgramUnavailableException|ProgramDataException) {
             return null;
         }
+    }
+
+    /**
+     * Whether the Program screen's own address shows Výběr now (DefaultView). A list or
+     * sections that cannot be read name no blocks.
+     *
+     * @param list<Programme>|null $programmes
+     */
+    private function opensOnChoice(?array $programmes): bool
+    {
+        if ($programmes === null) {
+            return false;
+        }
+        try {
+            $hasChoice = DefaultView::hasChoice($programmes, $this->provider->getSections());
+        } catch (ProgramUnavailableException|ProgramDataException) {
+            return false;
+        }
+
+        return DefaultView::of($this->event, $hasChoice, $this->clock->now()) === 'choice';
     }
 
     /**
@@ -141,7 +169,7 @@ final class PairingCheck
                 $returnShown = $returnTarget === null
                     || !$hasPrograms
                     || $this->returnShown($pairingState->returnProgram(), $programmes, $participant);
-                $next = self::landing($returnTarget, $returnShown, $participant, $programmes, $hasPrograms);
+                $next = self::landing($returnTarget, $returnShown, $participant, $programmes, $hasPrograms, $this->opensOnChoice($programmes));
                 // the pairing goes before the ID rotates, so the old ID holds neither it
                 // nor the identity: a late poll under it cannot collect a re-issued
                 // approval, which would end the token just stored. An old outcome

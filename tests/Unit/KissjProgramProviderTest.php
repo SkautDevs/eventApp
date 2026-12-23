@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Program\KissjProgramProvider;
 use App\Program\KissjTransferException;
+use App\Program\Occupancy;
 use App\Program\PairingStatus;
 use App\Program\ProgramDataException;
 use App\Program\RegistrationRefusedException;
@@ -15,6 +16,8 @@ use App\Program\SubcampGroup;
 use App\Program\SessionExpiredException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\ResponseTimeoutException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use App\Program\ProgramUnavailableException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -29,7 +32,10 @@ use Psr\Http\Message\RequestInterface;
 
 final class KissjProgramProviderTest extends TestCase
 {
-    private const array SECTIONS = [['id' => 10, 'name' => 'Putování'], ['id' => 1, 'name' => 'Hlavní program']];
+    private const array SECTIONS = [
+        ['id' => 10, 'name' => 'Putování', 'isExclusive' => false],
+        ['id' => 1, 'name' => 'Hlavní program', 'isExclusive' => false],
+    ];
 
     private const array ENROLMENT = ['start' => '2027-03-15T18:00:00+01:00', 'end' => '2027-05-19T00:00:00+02:00'];
 
@@ -168,8 +174,8 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionsKeepKissjsOrderAndAreKeyedById(): void
     {
         self::assertSame([
-            10 => ['id' => 10, 'title' => 'Putování', 'description' => null],
-            1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null],
+            10 => ['id' => 10, 'title' => 'Putování', 'description' => null, 'exclusive' => false],
+            1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null, 'exclusive' => false],
         ], self::sectionRows($this->answering(new Response(200, [], self::listBody()))->getSections()));
     }
 
@@ -180,19 +186,97 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionPresentationFieldsMapOntoTheScreensShape(): void
     {
         $sections = $this->answering(new Response(200, [], self::listBody(sections: [
-            ['id' => 17, 'name' => 'Vapro', 'description' => 'Na celé dopoledne'],
-            ['id' => 18, 'name' => 'Mše', 'description' => ''],
-            ['id' => 19, 'name' => 'Hry', 'description' => null],
-            ['id' => 20, 'name' => 'Sporty'],
-            ['id' => 21, 'name' => 'Dříve', 'subtitle' => '1. blok'],
+            ['id' => 17, 'name' => 'Vapro', 'description' => 'Na celé dopoledne', 'isExclusive' => false],
+            ['id' => 18, 'name' => 'Mše', 'description' => '', 'isExclusive' => false],
+            ['id' => 19, 'name' => 'Hry', 'description' => null, 'isExclusive' => false],
+            ['id' => 20, 'name' => 'Sporty', 'isExclusive' => false],
+            ['id' => 21, 'name' => 'Dříve', 'subtitle' => '1. blok', 'isExclusive' => false],
         ])))->getSections();
         $sections = self::sectionRows($sections);
 
-        self::assertSame(['id' => 17, 'title' => 'Vapro', 'description' => 'Na celé dopoledne'], $sections[17]);
-        self::assertSame(['id' => 18, 'title' => 'Mše', 'description' => null], $sections[18]);
-        self::assertSame(['id' => 19, 'title' => 'Hry', 'description' => null], $sections[19]);
-        self::assertSame(['id' => 20, 'title' => 'Sporty', 'description' => null], $sections[20]);
-        self::assertSame(['id' => 21, 'title' => 'Dříve', 'description' => null], $sections[21]);
+        self::assertSame(['id' => 17, 'title' => 'Vapro', 'description' => 'Na celé dopoledne', 'exclusive' => false], $sections[17]);
+        self::assertSame(['id' => 18, 'title' => 'Mše', 'description' => null, 'exclusive' => false], $sections[18]);
+        self::assertSame(['id' => 19, 'title' => 'Hry', 'description' => null, 'exclusive' => false], $sections[19]);
+        self::assertSame(['id' => 20, 'title' => 'Sporty', 'description' => null, 'exclusive' => false], $sections[20]);
+        self::assertSame(['id' => 21, 'title' => 'Dříve', 'description' => null, 'exclusive' => false], $sections[21]);
+    }
+
+    /** Contract 6.0: a participant holds one programme at a time across the exclusive sections. */
+    public function testSectionsCarryTheirExclusiveFlag(): void
+    {
+        $sections = $this->answering(new Response(200, [], self::listBody(sections: [
+            ['id' => 2, 'name' => 'Dílny', 'description' => null, 'isExclusive' => true],
+            ['id' => 1, 'name' => 'Společný program', 'description' => null, 'isExclusive' => false],
+        ])))->getSections();
+
+        self::assertTrue($sections[2]->exclusive);
+        self::assertFalse($sections[1]->exclusive);
+        self::assertSame(['id' => 2, 'title' => 'Dílny', 'description' => null, 'exclusive' => true], $sections[2]->toArray());
+    }
+
+    /** A kissj before 6.0 is not read, and nothing but a boolean is a flag; no value it sent is quoted. */
+    public function testASectionWithoutTheExclusiveFlagIsADataError(): void
+    {
+        foreach ([
+            'missing' => [],
+            'null' => ['isExclusive' => null],
+            'a number' => ['isExclusive' => 98765],
+            'a string' => ['isExclusive' => 'sentinelflag'],
+        ] as $label => $flag) {
+            try {
+                $this->answering(new Response(200, [], self::listBody(sections: [['id' => 10, 'name' => 'Putování'] + $flag])))->getSections();
+                self::fail(sprintf('no provider error for %s', $label));
+            } catch (ProgramDataException $e) {
+                self::assertSame('kissj section record has no boolean isExclusive', $e->getMessage(), $label);
+            }
+        }
+    }
+
+    public function testOccupancyIsReadFromItsEndpoint(): void
+    {
+        $occupancy = $this->answering(new Response(200, [], '{"programmes":[{"id":123,"capacity":30,"enrolled":22},{"id":124,"capacity":2,"enrolled":5}]}'))->getOccupancy();
+
+        $request = $this->lastRequest();
+        self::assertSame('GET', $request->getMethod());
+        self::assertSame('/v3/programme/occupancy', $request->getUri()->getPath());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertFalse($request->hasHeader(self::SESSION_HEADER), 'the numbers are nobody\'s in particular');
+        self::assertSame([123, 124], array_keys($occupancy));
+        self::assertEquals(new Occupancy(30, 22), $occupancy[123]);
+        self::assertSame([8, false], [$occupancy[123]->free(), $occupancy[123]->isFull()]);
+        // an admin's assignment ignores the capacity: over it is full, never a negative number
+        self::assertSame([0, true], [$occupancy[124]->free(), $occupancy[124]->isFull()]);
+    }
+
+    /** @return iterable<string, array{array<mixed>}> */
+    public static function malformedOccupancy(): iterable
+    {
+        $row = ['id' => 98765, 'capacity' => 30, 'enrolled' => 22];
+        yield 'no programmes key' => [['occupancy' => [$row]]];
+        yield 'programmes not a list' => [['programmes' => ['a' => $row]]];
+        yield 'programmes a string' => [['programmes' => 'sentinelvalue']];
+        yield 'a row that is not an object' => [['programmes' => ['sentinelvalue']]];
+        yield 'a row without an id' => [['programmes' => [['capacity' => 30, 'enrolled' => 22]]]];
+        yield 'an id of zero' => [['programmes' => [['id' => 0] + $row]]];
+        yield 'an id that is a string' => [['programmes' => [['id' => '98765'] + $row]]];
+        yield 'no capacity' => [['programmes' => [['id' => 98765, 'enrolled' => 22]]]];
+        yield 'a negative capacity' => [['programmes' => [['capacity' => -98765] + $row]]];
+        yield 'an enrolled that is no integer' => [['programmes' => [['enrolled' => '98765'] + $row]]];
+        yield 'a negative enrolled' => [['programmes' => [['enrolled' => -98765] + $row]]];
+    }
+
+    /** @param array<mixed> $body */
+    #[DataProvider('malformedOccupancy')]
+    public function testMalformedOccupancyIsADataError(array $body): void
+    {
+        try {
+            $this->answering(self::json($body))->getOccupancy();
+            self::fail('no provider error');
+        } catch (ProgramDataException $e) {
+            self::assertStringContainsString('the occupancy endpoint', $e->getMessage());
+            self::assertStringNotContainsString('98765', $e->getMessage());
+            self::assertStringNotContainsString('sentinelvalue', $e->getMessage());
+        }
     }
 
     /** The screen asks for all three in one request, and kissj serves them in one response. */
@@ -331,11 +415,11 @@ final class KissjProgramProviderTest extends TestCase
             'sections not a list' => $withSections('none'),
             'sections a map' => $withSections(['a' => self::SECTIONS[0]]),
             'section not an object' => $withSections([10]),
-            'section without id' => $withSections([['name' => 'Bez id']]),
-            'section with a non-int id' => $withSections([['id' => '10', 'name' => 'Putování']]),
-            'section without name' => $withSections([['id' => 10]]),
-            'section with a non-string name' => $withSections([['id' => 10, 'name' => 7]]),
-            'section with a non-string description' => $withSections([['id' => 10, 'name' => 'P', 'description' => 3]]),
+            'section without id' => $withSections([['name' => 'Bez id', 'isExclusive' => false]]),
+            'section with a non-int id' => $withSections([['id' => '10', 'name' => 'Putování', 'isExclusive' => false]]),
+            'section without name' => $withSections([['id' => 10, 'isExclusive' => false]]),
+            'section with a non-string name' => $withSections([['id' => 10, 'name' => 7, 'isExclusive' => false]]),
+            'section with a non-string description' => $withSections([['id' => 10, 'name' => 'P', 'description' => 3, 'isExclusive' => false]]),
         ];
 
         foreach ($bodies as $label => $body) {
@@ -442,6 +526,44 @@ final class KissjProgramProviderTest extends TestCase
             self::fail('a 401 with a body did not fail');
         } catch (KissjTransferException $e) {
             self::assertSame('kissj answered HTTP 401 on the session endpoint', $e->getMessage());
+        }
+    }
+
+    /** @return iterable<string, array{\Throwable|Response, int|null, string}> kissj's failure, the status and the message the provider gives it */
+    public static function transferFailures(): iterable
+    {
+        $request = new Request('GET', 'https://kissj.example/v3/programme/occupancy');
+        $partial = new Response(200, ['Content-Length' => '500'], '{"programmes":[');
+        yield 'an HTTP error' => [new Response(500), 500, 'kissj answered HTTP 500 on the occupancy endpoint'];
+        yield 'no connection' => [new ConnectException('refused', $request), null, 'kissj could not be reached on the occupancy endpoint (ConnectException)'];
+        yield 'a timeout after the headers' => [new ResponseTimeoutException('timed out', $request, $partial), null, 'kissj could not be reached on the occupancy endpoint (ResponseTimeoutException)'];
+        yield 'a transfer cut short' => [new ResponseTransferException('cut', $request, $partial), null, 'kissj could not be reached on the occupancy endpoint (ResponseTransferException)'];
+    }
+
+    /** Headers alone are no answer: the cache opens its breaker on a null status, so a stalled kissj costs one timeout, not one per request. */
+    #[DataProvider('transferFailures')]
+    public function testATransferFailureHasAStatusOnlyWhenKissjAnswered(\Throwable|Response $failure, ?int $status, string $message): void
+    {
+        try {
+            $this->answering($failure)->getOccupancy();
+            self::fail('no failure');
+        } catch (KissjTransferException $e) {
+            self::assertSame($status, $e->status);
+            self::assertSame($message, $e->getMessage());
+        }
+    }
+
+    /** A body that never arrived is not the empty one that says the session is gone, nor half a refusal one. */
+    public function testATransferCutShortIsNeitherAnExpiredSessionNorARefusal(): void
+    {
+        $request = new Request('POST', 'https://kissj.example/v3/programme/5/enrol');
+        foreach ([new Response(401), new Response(400, [], '{"error":"full"}')] as $partial) {
+            try {
+                $this->answering(new ResponseTimeoutException('timed out', $request, $partial))->register(self::TOKEN, 5);
+                self::fail('no failure');
+            } catch (KissjTransferException $e) {
+                self::assertNull($e->status);
+            }
         }
     }
 
@@ -947,6 +1069,37 @@ final class KissjProgramProviderTest extends TestCase
                 self::assertSame('kissj refused the registration: ' . $surfaced, $e->getMessage(), $label);
             }
         }
+    }
+
+    public function testSwapPostsTheListedProgrammes(): void
+    {
+        $this->answering(self::json(['ok' => true]))->swap('t', 7, [3, 5]);
+
+        $request = $this->lastRequest();
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('/v3/programme/7/swap', $request->getUri()->getPath());
+        self::assertSame('Bearer secret-key', $request->getHeaderLine('Authorization'));
+        self::assertSame('t', $request->getHeaderLine(self::SESSION_HEADER));
+        self::assertSame('{"withdrawFrom":[3,5]}', (string) $request->getBody());
+    }
+
+    public function testARefusedSwapThrowsItsCode(): void
+    {
+        foreach (['started' => 'started', 'alreadyEnrolled' => 'alreadyRegistered', 'notEnrolled' => 'notRegistered'] as $sent => $surfaced) {
+            try {
+                $this->answering(self::json(['error' => $sent], 400))->swap(self::TOKEN, 7, [3]);
+                self::fail(sprintf('%s: a refusal did not throw', $sent));
+            } catch (RegistrationRefusedException $e) {
+                self::assertSame($surfaced, $e->refusal);
+            }
+        }
+    }
+
+    public function testA401OnASwapIsAnExpiredSession(): void
+    {
+        $this->expectException(SessionExpiredException::class);
+
+        $this->answering(new Response(401))->swap(self::TOKEN, 7, [3]);
     }
 
     /** Only the contract's JSON shape is a refusal; any other 400 is the provider failing. */

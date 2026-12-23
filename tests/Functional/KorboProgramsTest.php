@@ -8,6 +8,7 @@ use App\Program\KissjProgramProvider;
 use App\Program\ProgramProviderInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Handler\MockHandler;
 use Slim\App;
 use Tests\CoreStylesheet;
@@ -28,13 +29,14 @@ final class KorboProgramsTest extends AppTestCase
 
     /**
      * The queue is the exact sequence of kissj calls the requests make, so a call the
-     * screen was not expected to make runs the queue dry and fails the test.
+     * screen was not expected to make runs the queue dry and fails the test. The last call is
+     * the occupancy, for the sheets' places: the camp's list has no block, but may have places.
      */
     private function app(string ...$responses): App
     {
         $provider = new KissjProgramProvider(
             http: new Client([
-                'handler' => HandlerStack::create(new MockHandler(array_map(KorboResponses::response(...), $responses))),
+                'handler' => HandlerStack::create(new MockHandler([...array_map(KorboResponses::response(...), $responses), new Response(200, body: '{"programmes": []}')])),
                 'base_uri' => 'https://kissj.example/',
             ]),
             apiKey: 'secret-key',

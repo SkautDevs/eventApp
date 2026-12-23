@@ -36,6 +36,7 @@ final class ProgramRegisterTest extends BrowserTestCase
     {
         parent::setUp();
         self::resetStubState();
+        self::freezeServerClock(self::BEFORE_KORBO);
     }
 
     private static function openProgramScreen(): void
@@ -664,8 +665,8 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::assertTrue(self::script('return document.querySelector(".sheet.is-open [data-pg-sheet-card]").contains(document.activeElement);'));
     }
 
-    /** Acted from Přehled: the screen stays on Přehled, on that programme, with its sheet open. */
-    public function testARegistrationFromPrehledLandsOnPrehled(): void
+    /** Acted from Seznam: the screen stays on Seznam, on that programme, with its sheet open. */
+    public function testARegistrationFromSeznamLandsOnSeznam(): void
     {
         self::pair();
         self::openProgramScreen();
@@ -678,7 +679,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitForLanding('Zapsáno: ');
         self::assertSame('overview', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
         self::assertSame('true', self::script('return document.querySelector(\'[data-pg-view="overview"]\').getAttribute("aria-selected");'));
-        self::assertSame('/korbo26/programy/prehled#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/korbo26/programy/seznam#section-1-program-1', self::script('return location.pathname + location.hash;'));
         // the row is on screen under the sheet, and says it is the reader's now
         self::waitFor('const r = document.querySelector(\'.view-overview .pl-item[data-key="' . self::ID . '"]\').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight;');
         self::assertStringContainsString('is-registered', self::script('return document.querySelector(\'.view-overview .pl-item[data-key="' . self::ID . '"]\').className;'));
@@ -721,7 +722,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('return window.__marker === undefined;', [], 20);
         self::waitForLanding('Zapsáno: ');
-        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/korbo26/programy/harmonogram#section-1-program-1', self::script('return location.pathname + location.hash;'));
         self::assertSame('Zrušit zápis', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
     }
 
@@ -746,7 +747,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('return window.__marker === undefined;', [], 20);
         self::waitForLanding('Zapsáno: ');
-        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/korbo26/programy/harmonogram#section-1-program-1', self::script('return location.pathname + location.hash;'));
         self::assertSame('Zrušit zápis', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
     }
 
@@ -833,5 +834,103 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return document.querySelector(arguments[0] + \' form[action$="/prihlasit"]\') !== null;', [$footer]);
         self::assertSame('Zapsat program', self::script('return document.querySelector(arguments[0] + " button").textContent;', [$footer]));
         self::assertFalse(self::script('return document.querySelector(arguments[0] + " button").hasAttribute("data-confirm");', [$footer]));
+    }
+
+    /** The `blocks` event's Výběr for its participant 1, who holds Lezení, with Keramika's sheet open. */
+    private static function openSwap(): void
+    {
+        self::resetStubState('blocks');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        // the places hide on a page older than ten minutes by its own clock
+        self::pinClock(self::BLOCKS_OPEN);
+        self::pair('blocks');
+        self::visit('/blocks/programy/vyber');
+        self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::tap('.vb-block:first-of-type > summary');
+        self::tap('.vb-block[open] .pl-open[data-pg-open="11"]');
+        self::waitForSheet('11');
+        self::script('window.__marker = true;');
+    }
+
+    /** @return array<string, mixed> the open sheet and the first block, keys in alphabetical order */
+    private static function swapState(): array
+    {
+        $state = self::script(<<<'JS'
+            const footer = document.querySelector('.sheet-body.is-open .sheet-footer');
+            const line = footer.querySelector('.sheet-line');
+            const places = document.querySelector('.sheet-body.is-open dd[data-places]');
+            return {
+                button: footer.querySelector('button').textContent,
+                focusInside: document.querySelector('.sheet.is-open [data-pg-sheet-card]').contains(document.activeElement),
+                line: line === null ? null : line.textContent,
+                picked: document.querySelector('.vb-block .vb-picked').textContent,
+                places: places.getClientRects().length > 0 ? places.textContent : null,
+                sameDocument: window.__marker === true,
+                tagged: Array.from(document.querySelectorAll('.vb-card:has(.pl-tag)'), card => card.dataset.key),
+            };
+            JS);
+        ksort($state);
+
+        return $state;
+    }
+
+    /** The pick moves in one tap: the sheet, both programmes and the block's row, in the same document. */
+    public function testSwappingUpdatesTheScreenInPlace(): void
+    {
+        self::openSwap();
+        $entries = self::script('return history.length;');
+        self::assertSame(
+            ['button' => 'Vyměnit program', 'focusInside' => true, 'line' => 'Máš zapsáno: Lezení. Přihlášením sem se z něj odhlásíš.', 'picked' => 'Zapsáno: Lezení', 'places' => 'Volno 1 z 2', 'sameDocument' => true, 'tagged' => ['10']],
+            self::swapState(),
+        );
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Keramika', '11');
+        self::waitFor('return document.querySelector(".sheet-body.is-open .sheet-footer button:not([disabled])") !== null;');
+
+        self::assertSame(
+            ['button' => 'Zrušit zápis', 'focusInside' => true, 'line' => null, 'picked' => 'Zapsáno: Keramika', 'places' => 'Plno', 'sameDocument' => true, 'tagged' => ['11']],
+            self::swapState(),
+        );
+        self::assertSame($entries, self::script('return history.length;'), 'the write added a history entry');
+        self::assertSame('/blocks/programy/vyber#section-3-program-11', self::script('return location.pathname + location.hash;'));
+        // the programme it replaced offers the way back
+        self::assertSame(['Vyměnit program', '11'], self::script('const f = document.querySelector(\'.sheet-body[data-pg-detail="10"] .sheet-footer form\'); return [f.querySelector("button").textContent, f.elements["misto[]"].value];'));
+    }
+
+    /**
+     * The page offers a swap from a pick another device has cancelled since: refused, nothing
+     * changes, and the refresh puts the form that is true now in its place.
+     */
+    public function testAStaleSwapIsRefusedAndTheFooterCatchesUp(): void
+    {
+        self::openSwap();
+        self::writeStubRegistrations('blocks', ['1' => []]);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Tenhle program nemáš zapsaný, není co rušit.', '11');
+        self::waitFor('return document.querySelector(\'.sheet-body.is-open .sheet-footer form[action$="/prihlasit"] button:not([disabled])\') !== null;');
+
+        self::assertSame(
+            ['button' => 'Zapsat program', 'focusInside' => true, 'line' => null, 'picked' => 'Nevybráno', 'places' => 'Volno 1 z 2', 'sameDocument' => true, 'tagged' => []],
+            self::swapState(),
+        );
+    }
+
+    /** A refusal that leaves the swap true, here a full programme: the same form comes back, ready for another try. */
+    public function testARefusedSwapKeepsItsForm(): void
+    {
+        self::openSwap();
+        self::writeStubRegistrations('blocks', [], [11]);
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Je plno.', '11');
+        self::waitFor('return document.querySelector(".sheet-body.is-open .sheet-footer button:not([disabled])") !== null;');
+
+        self::assertSame(
+            ['button' => 'Vyměnit program', 'focusInside' => true, 'line' => 'Máš zapsáno: Lezení. Přihlášením sem se z něj odhlásíš.', 'picked' => 'Zapsáno: Lezení', 'places' => 'Volno 1 z 2', 'sameDocument' => true, 'tagged' => ['10']],
+            self::swapState(),
+        );
+        self::assertFalse(self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").hasAttribute("aria-busy");'));
     }
 }

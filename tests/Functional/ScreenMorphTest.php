@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Functional;
 
 use App\Toast\Toasts;
+use Psr\Clock\ClockInterface;
+use Tests\FixedClock;
 
 /**
  * A stale screen whose HTML changed is morphed into the new one, never replaced.
@@ -101,7 +103,8 @@ final class ScreenMorphTest extends AppTestCase
      */
     public function testEverySheetFooterChildIsKeyedByItsState(): void
     {
-        $app = $this->createApp('korbo26');
+        // before the camp: a started programme has a line and no form
+        $app = $this->createApp('korbo26', [ClockInterface::class => new FixedClock(new \DateTimeImmutable('2026-09-10T12:00:00+02:00'))]);
         // logged out, the link is keyed too
         self::assertMatchesRegularExpression(
             '#<div class="sheet-footer"><a class="btn" href="/korbo26/profil\?program=\d+" data-key="unpaired">#',
@@ -153,7 +156,7 @@ final class ScreenMorphTest extends AppTestCase
     {
         $app = $this->createApp('korbo26');
 
-        foreach (['/programy' => 'timeline', '/programy/prehled' => 'overview', '/programy/moje' => 'list'] as $path => $view) {
+        foreach (['/programy' => 'timeline', '/programy/seznam' => 'overview', '/programy/harmonogram' => 'timeline', '/programy/moje' => 'list'] as $path => $view) {
             $html = (string) $this->request($app, 'GET', $path)->getBody();
 
             self::assertMatchesRegularExpression('/<div class="pg" data-pg-root [^>]*data-view="' . $view . '"/', $html, $path);

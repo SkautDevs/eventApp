@@ -1,5 +1,5 @@
 /**
- * Přehled and Moje: one continuous scroll each.
+ * Seznam and Moje: one continuous scroll each.
  *
  * The two lists do not page. Every day of each is in the document, first to
  * last, each under its own sticky heading, and the strip on top is an
@@ -174,6 +174,8 @@ export function setup(ctx) {
 	 * two lists are different documents' worth of height. Remembering each list's
 	 * offset when the reader leaves it is what makes switching views and coming
 	 * back land where the reader was, the same way leaving the screen does.
+	 * Výběr (`choice`) scrolls the window too and is kept the same way; it has no
+	 * days, so the parts below that watch and mark them do nothing for it.
 	 */
 	ctx.leaveList = kind => {
 		ctx.listState(kind).scroll = window.scrollY;

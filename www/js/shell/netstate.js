@@ -10,6 +10,9 @@
  * age: "před N min" moves on every minute, and a live region would say the whole sentence
  * again each time. The banner itself is hidden from assistive tech, so nothing is read
  * twice.
+ *
+ * Every draw also marks the root for what may only be shown while it is current (the free
+ * places, [data-places] in www/css/shell.css): data-offline, and data-outdated.
  */
 
 import {onScreenFreshness, onScreenMorphed, onScreenShown, onTick} from '../events.js';
@@ -17,6 +20,29 @@ import {now, two} from '../ui/clock.js';
 import {visibleScreen} from '../ui/screen.js';
 
 const root = document.documentElement;
+
+/**
+ * How old the data on show may be before data-outdated: the server's own copy may be five
+ * minutes old (PROGRAM_CACHE_TTL) and the loader checks a screen again after five more
+ * (STALE_AFTER), so a screen read in the usual way is younger.
+ */
+const OUTDATED_AFTER = 10 * 60 * 1000;
+
+/** Marks `target` data-offline while the phone is offline. */
+export function markOffline(target, online) {
+	target.toggleAttribute('data-offline', !online);
+}
+
+/**
+ * Marks `target` data-outdated when the data fetched at `fetchedAt` is over OUTDATED_AFTER
+ * old, or says no time. It covers what neither data-stale nor data-offline does: a copy the
+ * worker stored earlier and shows when the network does not answer although the phone counts
+ * as online, and a page left open.
+ */
+export function markOutdated(target, fetchedAt, nowMs) {
+	const at = Date.parse(fetchedAt || '');
+	target.toggleAttribute('data-outdated', Number.isNaN(at) || nowMs - at > OUTDATED_AFTER);
+}
 
 /** "(právě teď)", "(před 25 min)", "(před 3 h)", or the day itself once it is a day old. */
 export function age(at, nowMs) {
@@ -59,8 +85,10 @@ export function netstateText(fetchedAt, stale, online, nowMs, spoken) {
 	return '';
 }
 
+const fetchedAtOf = section => section.getAttribute('data-fetched-at');
+
 function textFor(section, spoken) {
-	return netstateText(section.getAttribute('data-fetched-at'), section.getAttribute('data-stale') === '1', navigator.onLine !== false, now(), spoken);
+	return netstateText(fetchedAtOf(section), section.getAttribute('data-stale') === '1', navigator.onLine !== false, now(), spoken);
 }
 
 // The banner's height as --netstate-height on the root (0px while it is hidden): the
@@ -94,11 +122,15 @@ function publishNetstateHeight(banner) {
 }
 
 function drawNetstate() {
+	const section = visibleScreen();
+	markOffline(root, navigator.onLine !== false);
+	if (section) {
+		markOutdated(root, fetchedAtOf(section), now());
+	}
 	const banner = document.querySelector('[data-netstate]');
 	if (!banner) {
 		return;
 	}
-	const section = visibleScreen();
 	const text = section ? textFor(section, false) : '';
 	if (banner.textContent !== text) {
 		banner.textContent = text;

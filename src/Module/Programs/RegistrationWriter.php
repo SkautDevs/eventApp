@@ -17,15 +17,15 @@ use App\Time\Zone;
 use App\Toast\Toasts;
 
 /**
- * One register or unregister from a programme's sheet, for a paired reader
- * (RegisterAction and UnregisterAction check the origin and the pairing first): the
- * provider's answer becomes the session toast, and write() names the programme's deep
+ * One register, unregister or swap from a programme's sheet, for a paired reader
+ * (RegisterAction, UnregisterAction and SwapAction check the origin and the pairing first):
+ * the provider's answer becomes the session toast, and the outcome names the programme's deep
  * link on the view the write was sent from, where the redirect lands and its sheet reopens
  * under that toast, and says whether the provider took the write. A repeat's
  * refusal (`alreadyRegistered` after a register, `notRegistered` after an unregister) does
  * not replace the same write's success toast still waiting unseen
  * (`Toasts::putUnlessPending()`, matched by the `tag` `register:<id>`/`unregister:<id>`
- * under one session lock).
+ * under one session lock). A swap says what a register of its programme says, tag included.
  */
 final class RegistrationWriter
 {
@@ -40,6 +40,7 @@ final class RegistrationWriter
         'closed' => 'Přihlašování není otevřené.',
         'notFound' => 'Tenhle program už neexistuje.',
         'notPossible' => 'Na tenhle program se nepřihlašuje, máš ho automaticky.',
+        'started' => 'Program už začal, zápis už nejde změnit.',
         'wrongRole' => 'Tenhle program není určený pro tvoji roli.',
         'wrongSubcamp' => 'Tenhle program není určený pro tvůj subcamp.',
         'alreadyRegistered' => 'Tenhle program už máš.',
@@ -48,7 +49,7 @@ final class RegistrationWriter
         'full' => 'Je plno.',
     ];
 
-    /** The toast title for a refusal code REFUSALS does not know, per verb (true: register). */
+    /** The toast title for a refusal code REFUSALS does not know, per verb (true: register or swap). */
     private const array REFUSED = [true => 'Zápis se nepodařil.', false => 'Zrušení zápisu se nepodařilo.'];
 
     /** The toast title when the provider could not be reached or answered nonsense, per verb. */
@@ -65,9 +66,14 @@ final class RegistrationWriter
 
     /**
      * The path under `/<slug>` of each view a write can be sent from (the forms' `pohled`
-     * field); any other value, and none, is Harmonogram's, the screen's own path.
+     * field); any other value, and none, is Harmonogram's.
      */
-    private const array VIEW_PATHS = ['overview' => '/programy/prehled', 'list' => '/programy/moje', 'timeline' => '/programy'];
+    private const array VIEW_PATHS = [
+        'overview' => '/programy/seznam',
+        'timeline' => '/programy/harmonogram',
+        'choice' => '/programy/vyber',
+        'list' => '/programy/moje',
+    ];
 
     /** The sheet's line, the toast's second line and the 403 page's message for a reader who is not paired. */
     public const string NOT_PAIRED = 'Pro zápis na programy se přihlas kódem z KissJ';
@@ -80,37 +86,72 @@ final class RegistrationWriter
     ) {}
 
     /**
-     * One register or unregister: the provider's answer becomes the session toast, and the
+     * One register or unregister (send()).
+     *
+     * @param ?string $view the form's `pohled` field, a key of VIEW_PATHS; anything else, an
+     *                      empty one (a page cached before the field) and null are `timeline`
+     *
+     * @return RegistrationOutcome `next`, the redirect target: the view's path with the
+     *                             programme's deep link,
+     *                             `/<slug>/programy/seznam#section-<sectionId>-program-<id>`;
+     *                             `accepted` false for a refusal and an outage, null for a gone session
+     */
+    public function write(bool $register, int $programmeId, ?string $view = null): RegistrationOutcome
+    {
+        $provider = $this->provider;
+
+        return $this->send(
+            $register,
+            $programmeId,
+            $view,
+            static fn(string $sessionToken) => $register
+                ? $provider->register($sessionToken, $programmeId)
+                : $provider->unregister($sessionToken, $programmeId),
+        );
+    }
+
+    /**
+     * One swap: the reader gives up $withdrawFrom for $programmeId in one step, or, refused,
+     * nothing changes. The provider is asked for exactly these ids, the ones the reader was
+     * warned about: a page that offers a swap no longer true is refused, never put right here.
+     *
+     * @param list<int> $withdrawFrom empty when the form's list was not one SwapAction accepts:
+     *                                refused without asking the provider
+     * @param ?string $view as write()'s
+     */
+    public function swap(int $programmeId, array $withdrawFrom, ?string $view = null): RegistrationOutcome
+    {
+        return $this->send(true, $programmeId, $view, function (string $sessionToken) use ($programmeId, $withdrawFrom): void {
+            if ($withdrawFrom === []) {
+                // a code REFUSALS does not know, so REFUSED's line
+                throw new RegistrationRefusedException('invalidSwap');
+            }
+            $this->provider->swap($sessionToken, $programmeId, $withdrawFrom);
+        });
+    }
+
+    /**
+     * One write: the provider's answer becomes the session toast, and the
      * reader goes back to the programme on the view it was sent from. Only a cross-site form
      * or a reader who is not paired gets a page of its own (403), which the actions render
      * before calling this. Toasts stamps the toast from the clock when it is left, i.e.
      * after the provider has answered.
      *
-     * @param ?string $view the form's `pohled` field: `overview`, `list` or `timeline`; anything
-     *                      else, an empty one (a page cached before the field) and null are `timeline`
-     *
-     * @return RegistrationOutcome `next`, the redirect target:
-     *                             `/<slug>/programy/prehled#section-<sectionId>-program-<id>` for `overview`,
-     *                             `/<slug>/programy/moje#…` for `list`, `/<slug>/programy#…` otherwise;
-     *                             `accepted` false for a refusal and an outage, null for a gone session
+     * @param bool $register whether the write takes the programme (a register, a swap) or leaves it
+     * @param \Closure(string): void $call the provider's call, given the session token
      */
-    public function write(bool $register, int $programmeId, ?string $view = null): RegistrationOutcome
+    private function send(bool $register, int $programmeId, ?string $view, \Closure $call): RegistrationOutcome
     {
         $auth = $this->auth;
         $identity = $auth->identity()
             ?? throw new \LogicException('A registration write needs a paired reader; the action checks the pairing first.');
         $toasts = $this->toasts;
-        $provider = $this->provider;
 
         // the success toast of this very write, which a repeat of it must not talk over
         $tag = ($register ? 'register:' : 'unregister:') . $programmeId;
         $accepted = false;
         try {
-            if ($register) {
-                $provider->register($identity->sessionToken, $programmeId);
-            } else {
-                $provider->unregister($identity->sessionToken, $programmeId);
-            }
+            $call($identity->sessionToken);
             $accepted = true;
             $programme = $this->programme($programmeId);
             $name = $programme?->name;

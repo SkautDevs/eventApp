@@ -7,37 +7,44 @@
         {
             "id": 1,
             "name": "Společný program",
-            "description": null
+            "description": null,
+            "isExclusive": false
         },
         {
             "id": 2,
             "name": "V areálu",
-            "description": null
+            "description": null,
+            "isExclusive": false
         },
         {
             "id": 3,
             "name": "VaPro",
-            "description": null
+            "description": null,
+            "isExclusive": true
         },
         {
             "id": 4,
             "name": "VýRo",
-            "description": null
+            "description": null,
+            "isExclusive": true
         },
         {
             "id": 5,
             "name": "Semináře",
-            "description": null
+            "description": null,
+            "isExclusive": true
         },
         {
             "id": 6,
             "name": "RoPro",
-            "description": null
+            "description": null,
+            "isExclusive": true
         },
         {
             "id": 7,
             "name": "Inspiromat",
-            "description": null
+            "description": null,
+            "isExclusive": true
         }
     ],
     "places": [
@@ -184,7 +191,7 @@
             "placeId": 1,
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T12:30:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -200,7 +207,7 @@
             "placeId": 1,
             "start": "2027-05-19T18:00:00+02:00",
             "end": "2027-05-19T20:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -216,7 +223,7 @@
             "placeId": 1,
             "start": "2027-05-19T22:30:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -672,7 +679,7 @@
             "placeId": 1,
             "start": "2027-05-20T07:00:00+02:00",
             "end": "2027-05-20T08:30:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -688,7 +695,7 @@
             "placeId": 1,
             "start": "2027-05-20T12:30:00+02:00",
             "end": "2027-05-20T14:30:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -704,7 +711,7 @@
             "placeId": 1,
             "start": "2027-05-20T18:00:00+02:00",
             "end": "2027-05-20T20:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -720,7 +727,7 @@
             "placeId": 1,
             "start": "2027-05-20T22:00:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1680,7 +1687,7 @@
             "placeId": 1,
             "start": "2027-05-21T07:00:00+02:00",
             "end": "2027-05-21T09:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1696,7 +1703,7 @@
             "placeId": 1,
             "start": "2027-05-21T12:30:00+02:00",
             "end": "2027-05-21T14:30:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1712,7 +1719,7 @@
             "placeId": 1,
             "start": "2027-05-21T18:00:00+02:00",
             "end": "2027-05-21T20:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1728,7 +1735,7 @@
             "placeId": 1,
             "start": "2027-05-21T22:00:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2624,7 +2631,7 @@
             "placeId": 1,
             "start": "2027-05-22T07:00:00+02:00",
             "end": "2027-05-22T09:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2640,7 +2647,7 @@
             "placeId": 1,
             "start": "2027-05-22T12:30:00+02:00",
             "end": "2027-05-22T14:30:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2656,7 +2663,7 @@
             "placeId": 1,
             "start": "2027-05-22T18:00:00+02:00",
             "end": "2027-05-22T20:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2672,7 +2679,7 @@
             "placeId": 1,
             "start": "2027-05-22T22:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
-            "isAutoenrolled": false,
+            "isAutoenrolled": true,
             "targetRoles": [
                 "ist",
                 "pl"

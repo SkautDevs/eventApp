@@ -47,6 +47,7 @@ final class SheetBuilder
             images: $program->images,
             placeId: $program->placeId,
             targetSubcamps: $program->targetSubcamps,
+            start: $program->start,
         );
     }
 
@@ -64,44 +65,114 @@ final class SheetBuilder
         if ($codes === []) {
             return null;
         }
-        $shown = array_map(static fn(string $code): string => $names[$code] ?? $code, $codes);
-        $last = array_pop($shown);
 
-        return ($shown === [] ? $last : implode(', ', $shown) . ' a ' . $last) . ' subcamp';
+        return self::listed(array_map(static fn(string $code): string => $names[$code] ?? $code, $codes)) . ' subcamp';
     }
 
     /**
-     * What a sheet's footer offers, in the order the spec's bullets imply: not paired
-     * first; then a window that is not open, by why; then, paired and open, nothing for a
-     * preregistered programme, else register or unregister. Null when the participant's
-     * own list could not be read: "register" would be a guess.
+     * What a sheet's footer offers: not paired first; then a window that is not open, by
+     * why; then, paired and open, nothing for a preregistered programme, the lock of one that
+     * has started, else unregister, a swap or register. Null when the participant's own list
+     * could not be read: "register" would be a guess.
      *
-     * Only the sheet's `preregistered` and `registered` are read.
+     * Only the sheet's `preregistered`, `start` and `registered` are read.
+     *
+     * @param list<Programme> $swapFrom what a register would clash with (swapFrom())
      */
-    public static function footer(Sheet $detail, bool $paired, bool $mineRead, RegistrationWindow $window, \DateTimeImmutable $now): ?SheetFooter
+    public static function footer(Sheet $detail, bool $paired, bool $mineRead, RegistrationWindow $window, \DateTimeImmutable $now, array $swapFrom = []): ?SheetFooter
     {
         if (!$paired) {
             return new SheetFooter('unpaired', null);
         }
+        $closed = self::closedWindow($window, $now);
+        if ($closed !== null) {
+            return $closed;
+        }
+        if ($detail->preregistered) {
+            return new SheetFooter('fixed', null);
+        }
+        // kissj's `started`: the start itself already locks
+        if ($detail->start !== null && $detail->start <= $now) {
+            return new SheetFooter('started', 'Program už začal, zápis už nejde změnit.');
+        }
+        if (!$mineRead) {
+            return null;
+        }
+        if ($detail->registered) {
+            return new SheetFooter('unregister', null);
+        }
+
+        return $swapFrom === [] ? new SheetFooter('register', null) : new SheetFooter(
+            'swap',
+            self::swapLine(array_map(static fn(Programme $programme): string => $programme->name, $swapFrom)),
+            array_map(static fn(Programme $programme): int => $programme->id, $swapFrom),
+        );
+    }
+
+    /**
+     * The programmes the reader has to give up for $target, by kissj's rule for `conflict`:
+     * the ones they hold by their own registration, of an exclusive section, that overlap it,
+     * when its section is exclusive too. One that ends as the other starts does not overlap.
+     * In the order they start.
+     *
+     * @param array<Programme> $held the reader's programmes; an auto-enrolled one never counts
+     * @param array<int, Section> $sections keyed by id
+     * @return list<Programme>
+     */
+    public static function swapFrom(Programme $target, array $held, array $sections): array
+    {
+        $exclusive = static fn(Programme $programme): bool => ($sections[$programme->sectionId] ?? null)?->exclusive === true;
+        if (!$exclusive($target)) {
+            return [];
+        }
+        $overlapping = array_values(array_filter(
+            $held,
+            static fn(Programme $programme): bool => $programme->id !== $target->id
+                && !$programme->preregistered
+                && $exclusive($programme)
+                && $programme->start !== null && $programme->end !== null && $target->start !== null && $target->end !== null
+                && $programme->start < $target->end && $target->start < $programme->end,
+        ));
+        usort($overlapping, static fn(Programme $a, Programme $b): int => [$a->start, $a->id] <=> [$b->start, $b->id]);
+
+        return $overlapping;
+    }
+
+    /** @param non-empty-list<string> $names */
+    private static function swapLine(array $names): string
+    {
+        return 'Máš zapsáno: ' . self::listed($names) . '. Přihlášením sem se z ' . (count($names) === 1 ? 'něj' : 'nich') . ' odhlásíš.';
+    }
+
+    /**
+     * `A`, `A a B`, `A, B a C`.
+     *
+     * @param non-empty-list<string> $names
+     */
+    private static function listed(array $names): string
+    {
+        $last = array_pop($names);
+
+        return ($names === [] ? '' : implode(', ', $names) . ' a ') . $last;
+    }
+
+    /**
+     * Why the window is not open, as a sheet's footer (`before`, `after` or `none`, each with
+     * its line, which Výběr shows on top too); null while it is open.
+     */
+    public static function closedWindow(RegistrationWindow $window, \DateTimeImmutable $now): ?SheetFooter
+    {
         $state = $window->state($now);
         if ($state === 'before' && $window->start !== null) {
             $start = $window->start->setTimezone(Zone::prague());
 
             return new SheetFooter('before', 'Přihlašování začne ' . $start->format('j. n. Y \\v ' . Times::CLOCK));
         }
-        if ($state === 'after') {
-            return new SheetFooter('after', 'Přihlašování skončilo');
-        }
-        if ($state !== 'open') {
-            return new SheetFooter('none', 'Přihlašování zatím není otevřené');
-        }
-        if ($detail->preregistered) {
-            return new SheetFooter('fixed', null);
-        }
-        if (!$mineRead) {
-            return null;
-        }
 
-        return new SheetFooter($detail->registered ? 'unregister' : 'register', null);
+        return match ($state) {
+            'open' => null,
+            'after' => new SheetFooter('after', 'Přihlašování skončilo'),
+            default => new SheetFooter('none', 'Přihlašování zatím není otevřené'),
+        };
     }
 }

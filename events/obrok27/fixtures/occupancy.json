@@ -1,0 +1,218 @@
+{
+    "9": {
+        "capacity": 30,
+        "enrolled": 1
+    },
+    "12": {
+        "capacity": 5,
+        "enrolled": 0
+    },
+    "16": {
+        "capacity": 2,
+        "enrolled": 1
+    },
+    "27": {
+        "capacity": 30,
+        "enrolled": 3
+    },
+    "32": {
+        "capacity": 5,
+        "enrolled": 2
+    },
+    "40": {
+        "capacity": 2,
+        "enrolled": 1
+    },
+    "41": {
+        "capacity": 30,
+        "enrolled": 8
+    },
+    "43": {
+        "capacity": 5,
+        "enrolled": 1
+    },
+    "48": {
+        "capacity": 2,
+        "enrolled": 0
+    },
+    "49": {
+        "capacity": 30,
+        "enrolled": 2
+    },
+    "53": {
+        "capacity": 5,
+        "enrolled": 5
+    },
+    "56": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "57": {
+        "capacity": 30,
+        "enrolled": 27
+    },
+    "60": {
+        "capacity": 5,
+        "enrolled": 0
+    },
+    "62": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "65": {
+        "capacity": 30,
+        "enrolled": 21
+    },
+    "69": {
+        "capacity": 5,
+        "enrolled": 3
+    },
+    "71": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "72": {
+        "capacity": 30,
+        "enrolled": 8
+    },
+    "87": {
+        "capacity": 5,
+        "enrolled": 3
+    },
+    "88": {
+        "capacity": 2,
+        "enrolled": 1
+    },
+    "89": {
+        "capacity": 30,
+        "enrolled": 3
+    },
+    "90": {
+        "capacity": 5,
+        "enrolled": 0
+    },
+    "96": {
+        "capacity": 2,
+        "enrolled": 0
+    },
+    "98": {
+        "capacity": 30,
+        "enrolled": 4
+    },
+    "106": {
+        "capacity": 5,
+        "enrolled": 4
+    },
+    "107": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "108": {
+        "capacity": 30,
+        "enrolled": 12
+    },
+    "110": {
+        "capacity": 5,
+        "enrolled": 2
+    },
+    "113": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "114": {
+        "capacity": 30,
+        "enrolled": 23
+    },
+    "115": {
+        "capacity": 5,
+        "enrolled": 1
+    },
+    "116": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "117": {
+        "capacity": 30,
+        "enrolled": 13
+    },
+    "119": {
+        "capacity": 5,
+        "enrolled": 5
+    },
+    "121": {
+        "capacity": 2,
+        "enrolled": 1
+    },
+    "128": {
+        "capacity": 30,
+        "enrolled": 28
+    },
+    "129": {
+        "capacity": 5,
+        "enrolled": 3
+    },
+    "149": {
+        "capacity": 2,
+        "enrolled": 2
+    },
+    "160": {
+        "capacity": 30,
+        "enrolled": 4
+    },
+    "164": {
+        "capacity": 5,
+        "enrolled": 2
+    },
+    "165": {
+        "capacity": 2,
+        "enrolled": 0
+    },
+    "171": {
+        "capacity": 30,
+        "enrolled": 19
+    },
+    "174": {
+        "capacity": 5,
+        "enrolled": 0
+    },
+    "175": {
+        "capacity": 2,
+        "enrolled": 1
+    },
+    "177": {
+        "capacity": 30,
+        "enrolled": 30
+    },
+    "178": {
+        "capacity": 5,
+        "enrolled": 4
+    },
+    "181": {
+        "capacity": 2,
+        "enrolled": 1
+    },
+    "185": {
+        "capacity": 30,
+        "enrolled": 24
+    },
+    "187": {
+        "capacity": 5,
+        "enrolled": 1
+    },
+    "201": {
+        "capacity": 2,
+        "enrolled": 0
+    },
+    "202": {
+        "capacity": 30,
+        "enrolled": 19
+    },
+    "203": {
+        "capacity": 5,
+        "enrolled": 5
+    },
+    "204": {
+        "capacity": 2,
+        "enrolled": 0
+    }
+}

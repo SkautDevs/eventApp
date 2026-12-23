@@ -47,7 +47,9 @@ final class PrecacheTest extends AppTestCase
     {
         self::assertSame(
             [
-                '/obrok19/programy/prehled' => '/obrok19/programy',
+                '/obrok19/programy/seznam' => '/obrok19/programy',
+                '/obrok19/programy/harmonogram' => '/obrok19/programy',
+                '/obrok19/programy/vyber' => '/obrok19/programy',
                 '/obrok19/programy/moje' => '/obrok19/programy',
                 '/obrok19/mapa/plan' => '/obrok19/mapa',
                 '/obrok19/informace/zpravy' => '/obrok19/informace',
@@ -55,10 +57,15 @@ final class PrecacheTest extends AppTestCase
             $this->listFor('obrok19')['aliases'],
         );
 
-        // korbo26 has no Místa: only the two Program aliases, and still one document per screen
+        // korbo26 has no Místa: only the four Program aliases, and still one document per screen
         $korbo26 = $this->listFor('korbo26');
         self::assertSame(
-            ['/korbo26/programy/prehled' => '/korbo26/programy', '/korbo26/programy/moje' => '/korbo26/programy'],
+            [
+                '/korbo26/programy/seznam' => '/korbo26/programy',
+                '/korbo26/programy/harmonogram' => '/korbo26/programy',
+                '/korbo26/programy/vyber' => '/korbo26/programy',
+                '/korbo26/programy/moje' => '/korbo26/programy',
+            ],
             $korbo26['aliases'],
         );
         self::assertSame(['/korbo26/', '/korbo26/programy', '/korbo26/informace', '/korbo26/profil', '/korbo26/offline'], $korbo26['documents']);
@@ -68,7 +75,7 @@ final class PrecacheTest extends AppTestCase
     {
         $documents = ['/x/', '/x/programy', '/x/profil', '/x/offline'];
         $assets = ['/style.css?v=00000000'];
-        $aliases = ['/x/programy/prehled' => '/x/programy', '/x/programy/moje' => '/x/programy'];
+        $aliases = ['/x/programy/seznam' => '/x/programy', '/x/programy/moje' => '/x/programy'];
 
         self::assertNotSame(
             Precache::version($documents, $assets, [], ['/x/programy/moje' => '/x/programy']),

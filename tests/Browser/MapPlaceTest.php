@@ -22,7 +22,7 @@ final class MapPlaceTest extends BrowserTestCase
 
     private const string PROGRAM = '[data-screen="/obrok27/programy"]';
 
-    /** The Program screen on show on Přehled, wired. */
+    /** The Program screen on show on Seznam, wired. */
     private const string OVERVIEW = 'const s = document.querySelector(\'[data-screen="/obrok27/programy"]\'); const root = s && s.querySelector(\'[data-pg-root][data-pg-ready="1"]\'); return !!root && !s.hidden && root.dataset.view === "overview";';
 
     /** Místa on show at the plan's address of the place arguments[0], its marker shown and every other one hidden. */
@@ -56,7 +56,7 @@ final class MapPlaceTest extends BrowserTestCase
         };
         JS;
 
-    /** Opens programme 11's sheet on Přehled and returns the place its pin names. */
+    /** Opens programme 11's sheet on Seznam and returns the place its pin names. */
     private static function openPlazaSheet(): string
     {
         self::waitFor(self::OVERVIEW);
@@ -107,7 +107,7 @@ final class MapPlaceTest extends BrowserTestCase
 
     public function testThePinOpensThePlanOnTheMarkerAndBackReopensTheSheet(): void
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $place = self::openPlazaSheet();
         $sheet = (string) self::script('return location.hash;');
         self::assertMatchesRegularExpression('/^#section-\d+-program-11$/', $sheet);
@@ -120,14 +120,14 @@ final class MapPlaceTest extends BrowserTestCase
         self::assertCentred($place);
 
         self::$browser->back();
-        self::waitFor('return location.pathname === "/obrok27/programy/prehled" && location.hash === arguments[0]'
+        self::waitFor('return location.pathname === "/obrok27/programy/seznam" && location.hash === arguments[0]'
             . ' && document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="11"]\') !== null;', [$sheet]);
     }
 
     /** A pill keeps the place: Mapa is the map's address with the same query, centred on it, one entry. */
     public function testThePillKeepsThePlaceOnMapa(): void
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $place = self::openPlazaSheet();
         self::tapPin($place);
         [$lat, $lng] = self::coordinates($place);
@@ -207,7 +207,7 @@ final class MapPlaceTest extends BrowserTestCase
      */
     public function testAMistaAddressWithoutMistoHidesTheMarkerAndRestoresTheIframe(): void
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $place = self::openPlazaSheet();
         self::tapPin($place);
         self::tap('#map-tab-google');
@@ -224,7 +224,7 @@ final class MapPlaceTest extends BrowserTestCase
         try {
             self::assertFalse(self::script('return matchMedia("(prefers-reduced-motion: reduce)").matches;'));
             self::$browser->back();
-            self::waitFor('const s = document.querySelector(\'' . self::PROGRAM . '\'); return !!s && !s.hidden && location.pathname === "/obrok27/programy/prehled";');
+            self::waitFor('const s = document.querySelector(\'' . self::PROGRAM . '\'); return !!s && !s.hidden && location.pathname === "/obrok27/programy/seznam";');
         } finally {
             self::devTools()->execute('Emulation.setEmulatedMedia', ['features' => []]);
         }
@@ -251,7 +251,7 @@ final class MapPlaceTest extends BrowserTestCase
         return {scale: canvas.getBoundingClientRect().width / box.clientWidth, stored: sessionStorage.getItem('planZoom:obrok27')};
         JS;
 
-    /** Back from the place to Přehled's reopened sheet, closed, then the tab to Místa: its plan on show, no place on the address. */
+    /** Back from the place to Seznam's reopened sheet, closed, then the tab to Místa: its plan on show, no place on the address. */
     private static function backAndTabToMista(): void
     {
         self::$browser->back();
@@ -270,7 +270,7 @@ final class MapPlaceTest extends BrowserTestCase
      */
     public function testThePlaceZoomDoesNotOutliveThePlace(): void
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $place = self::openPlazaSheet();
         self::tapPin($place);
         self::assertCentred($place);
@@ -311,7 +311,7 @@ final class MapPlaceTest extends BrowserTestCase
      */
     public function testAMarkerStaysOnItsPointOfTheDrawingWhenZoomed(): void
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $place = self::openPlazaSheet();
         self::tapPin($place);
         self::assertCentred($place);

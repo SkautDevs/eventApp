@@ -1,13 +1,13 @@
 {% extends fragment ? "_screen.twig" : "_layout.twig" %}
 
-{# Přehled and Moje are one list component: every day of the given programmes under its
+{# Seznam and Moje are one list component: every day of the given programmes under its
    own sticky heading, in its own view container. The morph matches keys among siblings,
-   so the two views may reuse the day keys and the programme ids. Dimming is Přehled's
+   so the two views may reuse the day keys and the programme ids. Dimming is Seznam's
    only; the perex is Moje's, where the list is short enough to carry it. #}
 {% macro dayList(kind, days) %}
 	{% for day in days %}
 		{# Each list's days carry ids of their own, since both lists are in the document:
-		   Přehled's `den-<YYYYMMDD>`, Moje's `moje-den-<YYYYMMDD>`; each strip's chips link to them. #}
+		   Seznam's `den-<YYYYMMDD>`, Moje's `moje-den-<YYYYMMDD>`; each strip's chips link to them. #}
 		<section class="pl-day" data-key="{{ day.key }}" id="{{ kind == 'list' ? 'moje-' }}den-{{ day.day|replace({'-': ''}) }}" data-label="{{ day.label }}">
 			{# every day is present and scrolled through, so each one names itself
 			   inside the scroll rather than in the strip alone #}
@@ -43,12 +43,15 @@
 
 {% block content %}
 	{% import _self as pg %}
-	{# data-view is the view the address names (/programy, /programy/prehled,
-	   /programy/moje), painted first. data-morph-keep names the attributes on this
+	{# data-view is the view painted first: the one the address names (/programy/seznam,
+	   /programy/harmonogram, /programy/vyber, /programy/moje), on /programy the default.
+	   data-default-view and data-event-start (the first day at 00:00 in Prague) state that
+	   default for the script (maths.js, defaultView()): one stored copy answers every
+	   address, and may be shown after the start. data-morph-keep names the attributes on this
 	   element that belong to the reader rather than to the server: a background morph
 	   must not move the screen off the view the reader switched to. #}
-	<div class="pg" data-pg-root data-morph-keep="data-view data-step" data-pg-event="{{ event.slug }}" data-view="{{ view }}" data-step="next">
-		{# what a register or unregister said, over the sheet its deep link reopens #}
+	<div class="pg" data-pg-root data-morph-keep="data-view data-step" data-pg-event="{{ event.slug }}" data-view="{{ view }}" data-step="next" data-default-view="{{ defaultView }}"{% if eventStart %} data-event-start="{{ eventStart }}"{% endif %}>
+		{# what a register, unregister or swap said, over the sheet its deep link reopens #}
 		{% if toast %}{% include '_toast.twig' with {title: toast.title, line: toast.line} %}{% endif %}
 		{% if notice %}
 			<p class="notice" data-key="notice">{{ notice }}</p>
@@ -61,7 +64,7 @@
 		   (the script intercepts them). The chip of the day on show carries aria-current,
 		   which the reader owns: data-morph-keep stops a background morph putting it back
 		   on the server's day. #}
-		{# every child of .pg carries a data-key or an id (the two views): they come and go with the data, and the morph matches unkeyed siblings by position — which once turned the sheet into a day panel #}
+		{# every child of .pg carries a data-key or an id (the views): they come and go with the data, and the morph matches unkeyed siblings by position — which once turned the sheet into a day panel #}
 		{% for pager in [
 			{'kind': 'overview', 'items': overview, 'active': activeOverview},
 			{'kind': 'timeline', 'items': pages, 'active': activePage},
@@ -72,7 +75,7 @@
 					<div class="days" role="group" aria-label="Dny" data-pg-days="{{ pager.kind }}">
 						{% for item in pager.items %}
 							{% set ymd = item.day|replace({'-': ''}) %}
-							<a class="day-chip" href="{{ pager.kind == 'timeline' ? url_for('programs') ~ '?den=' ~ ymd : pageAddress ~ '#' ~ (pager.kind == 'list' ? 'moje-') ~ 'den-' ~ ymd }}" data-key="{{ item.key }}" data-pg-page="{{ item.key }}" data-pg-kind="{{ pager.kind }}" aria-current="{{ item.key == pager.active ? 'true' : 'false' }}" data-morph-keep="aria-current">{{ item.label }}</a>
+							<a class="day-chip" href="{{ pager.kind == 'timeline' ? url_for('programs-timeline') ~ '?den=' ~ ymd : pageAddress ~ '#' ~ (pager.kind == 'list' ? 'moje-') ~ 'den-' ~ ymd }}" data-key="{{ item.key }}" data-pg-page="{{ item.key }}" data-pg-kind="{{ pager.kind }}" aria-current="{{ item.key == pager.active ? 'true' : 'false' }}" data-morph-keep="aria-current">{{ item.label }}</a>
 						{% endfor %}
 					</div>
 					{% if pager.kind == 'timeline' %}
@@ -86,7 +89,7 @@
 			{% endif %}
 		{% endfor %}
 
-		{# --- Přehled: every programme, by day --- #}
+		{# --- Seznam: every programme, by day --- #}
 		<div class="view view-overview" id="pg-view-overview" role="tabpanel" aria-labelledby="pg-tab-overview">
 			{% if overview is empty and not programmesUnavailable %}
 				<p class="empty">Program zatím není k dispozici.</p>
@@ -142,6 +145,40 @@
 			{% endfor %}
 		</div>
 
+		{# --- Výběr: the blocks to pick from; only on an event that has some --- #}
+		{% if hasChoice %}
+			<div class="view view-choice" id="pg-view-choice" role="tabpanel" aria-labelledby="pg-tab-choice">
+				{% if not isLogged %}
+					{% include '_pair_card.twig' with {eventName: event.shortName ?? event.name} %}
+				{% elseif choiceNotice %}
+					<p class="vb-notice" data-key="choice-notice">{{ choiceNotice }}</p>
+				{% endif %}
+				{# One folded <details> per block, so it opens without a script. Whether it is
+				   open is the reader's (data-morph-keep). Its row says what the reader holds only
+				   when their own list was read (claims). #}
+				{% for block in choice %}
+					<details class="vb-block" id="{{ block.key }}" data-key="{{ block.key }}" data-morph-keep="open">
+						<summary class="vb-head">
+							<h2 class="vb-when">{{ block.label }}</h2>
+							{% if block.claims %}<span class="vb-picked{{ block.picked is not null ? ' is-picked' }}">{{ block.picked is not null ? 'Zapsáno: ' ~ block.picked : 'Nevybráno' }}</span>{% endif %}
+						</summary>
+						{% for card in block.cards %}
+							{# the name is the control and a press anywhere on the card opens the sheet, as a list row's (dayList) #}
+							<article class="vb-card" data-key="{{ card.id }}" data-pg-open="{{ card.id }}" tabindex="-1">
+								<h3 class="pl-name"><a class="pl-open" href="{{ card.href }}" data-pg-open="{{ card.id }}">{{ card.name }}</a></h3>
+								<p class="pl-meta">{{ card.section }}{% if card.location %} · {{ card.location }}{% endif %}</p>
+								{% if card.registered %}<span class="pl-tag" data-key="tag">Zapsáno</span>{% endif %}
+								{# true only at the moment of the read: hidden offline and on an old copy (shell.css) #}
+								{% if card.places %}<p class="vb-places" data-key="places" data-places>{{ card.places }}</p>{% endif %}
+							</article>
+						{% endfor %}
+					</details>
+				{% else %}
+					<p class="empty" data-key="empty">Pro tebe tu teď není nic k výběru.</p>
+				{% endfor %}
+			</div>
+		{% endif %}
+
 		{# --- Moje: only the programmes the logged-in participant is registered for --- #}
 		<div class="view view-list" id="pg-view-list" role="tabpanel" aria-labelledby="pg-tab-list">
 			{% if not isLogged %}
@@ -155,7 +192,10 @@
 			{% endif %}
 		</div>
 
-		{# the three views are named at once, in a bar docked on top of the main tab bar.
+		{# the views are named at once, in a bar docked on top of the main tab bar: four, or
+		   three on an event without blocks, which has no Výběr. The four do not fit the
+		   narrowest phones, where only the shown view's pill keeps its label in sight
+		   (shell.css, .tabs-four).
 		   Each pill is a link to its view's address, so a reader without JavaScript
 		   switches views too; the script intercepts it. The pill of the view painted
 		   first is selected and the current page; both are the reader's once the script
@@ -163,10 +203,13 @@
 		   it does the day chips' aria-current. No tabindex here: every pill is reachable
 		   without a script, which puts the roving tabindex on at wiring. #}
 		<div class="tabs-wrap" data-key="tabs">
-			<div class="tabs" role="tablist" aria-label="Zobrazení programu">
+			<div class="tabs{{ hasChoice ? ' tabs-four' }}" role="tablist" aria-label="Zobrazení programu">
 				<span class="tabs-indicator" aria-hidden="true"></span>
-				<a class="tabs-tab" role="tab" id="pg-tab-overview" href="{{ url_for('programs-overview') }}" aria-controls="pg-view-overview" aria-selected="{{ view == 'overview' ? 'true' : 'false' }}" data-pg-view="overview"{% if view == 'overview' %} aria-current="page"{% endif %} data-morph-keep="aria-selected aria-current"><i class="far fa-list-alt" aria-hidden="true"></i> <span class="tabs-label">Přehled</span></a>
-				<a class="tabs-tab" role="tab" id="pg-tab-timeline" href="{{ url_for('programs') }}" aria-controls="pg-view-timeline" aria-selected="{{ view == 'timeline' ? 'true' : 'false' }}" data-pg-view="timeline"{% if view == 'timeline' %} aria-current="page"{% endif %} data-morph-keep="aria-selected aria-current"><i class="far fa-calendar-alt" aria-hidden="true"></i> <span class="tabs-label">Harmonogram</span></a>
+				<a class="tabs-tab" role="tab" id="pg-tab-overview" href="{{ url_for('programs-overview') }}" aria-controls="pg-view-overview" aria-selected="{{ view == 'overview' ? 'true' : 'false' }}" data-pg-view="overview"{% if view == 'overview' %} aria-current="page"{% endif %} data-morph-keep="aria-selected aria-current"><i class="far fa-list-alt" aria-hidden="true"></i> <span class="tabs-label">Seznam</span></a>
+				<a class="tabs-tab" role="tab" id="pg-tab-timeline" href="{{ url_for('programs-timeline') }}" aria-controls="pg-view-timeline" aria-selected="{{ view == 'timeline' ? 'true' : 'false' }}" data-pg-view="timeline"{% if view == 'timeline' %} aria-current="page"{% endif %} data-morph-keep="aria-selected aria-current"><i class="far fa-calendar-alt" aria-hidden="true"></i> <span class="tabs-label">Harmonogram</span></a>
+				{% if hasChoice %}
+					<a class="tabs-tab" role="tab" id="pg-tab-choice" href="{{ url_for('programs-choice') }}" aria-controls="pg-view-choice" aria-selected="{{ view == 'choice' ? 'true' : 'false' }}" data-pg-view="choice"{% if view == 'choice' %} aria-current="page"{% endif %} data-morph-keep="aria-selected aria-current"><i class="far fa-check-square" aria-hidden="true"></i> <span class="tabs-label">Výběr</span></a>
+				{% endif %}
 				<a class="tabs-tab" role="tab" id="pg-tab-list" href="{{ url_for('programs-mine') }}" aria-controls="pg-view-list" aria-selected="{{ view == 'list' ? 'true' : 'false' }}" data-pg-view="list"{% if view == 'list' %} aria-current="page"{% endif %} data-morph-keep="aria-selected aria-current"><i class="far fa-user" aria-hidden="true"></i> <span class="tabs-label">Moje</span></a>
 			</div>
 		</div>
@@ -212,7 +255,10 @@
 								{% if detail.section %}<span class="sheet-chip">{{ detail.section }}</span>{% endif %}
 								{% if detail.sectionDescription %}<p class="sheet-section-description">{{ detail.sectionDescription }}</p>{% endif %}
 							</div>
-							<dl class="sheet-facts"><dt>Kdy</dt><dd>{{ detail.when }}</dd>{% if detail.location %}<dt>Kde</dt><dd>{% if detail.placeHref %}<a class="place-pin" href="{{ detail.placeHref }}" data-deep-link><i class="fas fa-map-marker-alt" aria-hidden="true"></i> {{ detail.location }}</a>{% else %}{{ detail.location }}{% endif %}</dd>{% endif %}{% if detail.audience %}<dt>Pro</dt><dd>{{ detail.audience }}</dd>{% endif %}</dl>
+							{# Místa is true only at the moment of the read: its label and value hide offline and
+							   on an old copy (data-places, shell.css). Both are keyed, so a morph never
+							   patches them into another fact, which would keep data-places #}
+							<dl class="sheet-facts"><dt>Kdy</dt><dd>{{ detail.when }}</dd>{% if detail.location %}<dt>Kde</dt><dd>{% if detail.placeHref %}<a class="place-pin" href="{{ detail.placeHref }}" data-deep-link><i class="fas fa-map-marker-alt" aria-hidden="true"></i> {{ detail.location }}</a>{% else %}{{ detail.location }}{% endif %}</dd>{% endif %}{% if detail.audience %}<dt>Pro</dt><dd>{{ detail.audience }}</dd>{% endif %}{% if detail.places %}<dt data-key="places-label" data-places>Místa</dt><dd data-key="places" data-places>{{ detail.places }}</dd>{% endif %}</dl>
 							{% if detail.registered %}<p class="sheet-mine"><i class="fas fa-star" aria-hidden="true"></i> Tvůj program</p>{% endif %}
 							{% if detail.messages %}
 								<div class="sheet-messages">
@@ -236,12 +282,14 @@
 								{%- if detail.footer -%}
 									{%- if detail.footer.state == 'unpaired' -%}
 										<a class="btn" href="{{ url_for('profile', {}, {program: detail.id}) }}" data-key="unpaired">Pro zápis na programy se přihlas kódem z KissJ</a>
-									{%- elseif detail.footer.state in ['before', 'after', 'none'] -%}
+									{%- elseif detail.footer.state in ['before', 'after', 'none', 'started'] -%}
 										<p class="sheet-line" data-key="{{ detail.footer.state }}">{{ detail.footer.line }}</p>
 									{%- elseif detail.footer.state == 'register' -%}
 										{%- include '_sheet_form.twig' with {state: 'register', action: url_for('program-register', {id: detail.id}), view: view} only -%}
 									{%- elseif detail.footer.state == 'unregister' -%}
 										{%- include '_sheet_form.twig' with {state: 'unregister', action: url_for('program-unregister', {id: detail.id}), view: view} only -%}
+									{%- elseif detail.footer.state == 'swap' -%}
+										{%- include '_sheet_form.twig' with {state: 'swap', action: url_for('program-swap', {id: detail.id}), view: view, line: detail.footer.line, swapIds: detail.footer.swapIds} only -%}
 									{%- endif -%}
 								{%- endif -%}
 							</div>
@@ -250,7 +298,7 @@
 				</div>
 				<a class="sheet-close" href="{{ pageAddress }}#zavrit" data-pg-close>✕ Zavřít</a>
 			</div>
-			{# both footer forms, which www/js/shell/write.js switches a footer to after a write made in place #}
+			{# the two footer forms that www/js/shell/write.js switches a footer to after a write made in place #}
 			{% if isLogged %}<template data-pg-sheet-forms data-key="sheet-forms">{% include '_sheet_form.twig' with {state: 'register', action: '', view: view} only %}{% include '_sheet_form.twig' with {state: 'unregister', action: '', view: view} only %}</template>{% endif %}
 		</div>
 	</div>

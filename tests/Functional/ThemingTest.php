@@ -882,7 +882,7 @@ final class ThemingTest extends AppTestCase
     }
 
     /**
-     * A dimmed programme steps back but stays readable: Přehled's row is on-ground ink on
+     * A dimmed programme steps back but stays readable: Seznam's row is on-ground ink on
      * the ground, and the timeline's card is its own ink on its own fill over the grid,
      * both seen through the dimming's opacity. Composited the way the browser blends a
      * group, each owes AA in every set; at 0.45 obrok19's light row was 2.3:1.
@@ -905,7 +905,7 @@ final class ThemingTest extends AppTestCase
                 self::assertGreaterThanOrEqual(
                     4.5,
                     self::contrast(self::blend($set['on-ground'], $set['ground'], $alpha), $set['ground']),
-                    sprintf('%s/%s: a dimmed Přehled row at %s', $slug, $mode, $alpha),
+                    sprintf('%s/%s: a dimmed Seznam row at %s', $slug, $mode, $alpha),
                 );
                 if (isset($set['grid'], $set['grid-structure'], $set['on-grid-structure'])) {
                     $alpha = $opacities['.tl-card.is-dimmed'];

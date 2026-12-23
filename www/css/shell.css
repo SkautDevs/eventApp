@@ -214,6 +214,15 @@ main > .screen[hidden] {
 	margin: 16px 0;
 }
 
+/* The free places are true only at the moment they were read, so no old copy shows them: one
+   the server served because kissj failed (data-stale), any copy offline, and any older than
+   ten minutes (the root's marks, www/js/shell/netstate.js). */
+.screen[data-stale] [data-places],
+:root[data-offline] [data-places],
+:root[data-outdated] [data-places] {
+	display: none;
+}
+
 /* --- the network banner and the toast ------------------------------------ */
 
 /* "Jsi offline. Data byla naposledy aktualizována v …" — once per document, docked right
@@ -638,16 +647,60 @@ div.news {
 	background-color: var(--state);
 }
 
-/* The Program screen's pill has three segments — Přehled, Harmonogram, Moje — and
-   three equal thirds cut "Harmonogram" short on a 390px phone. So each segment's share
-   follows its label, still in percent of the bar: Harmonogram takes the most, Moje the
-   least, and all three labels fit whole down to 320px in every event's fonts, each
-   with about the same 13 to 15px to spare there (tests/Browser/ViewPillTest). The indicator moves by left and width rather than by a
+/* The Program screen's pill has three segments (Seznam, Harmonogram, Moje) and, on an
+   event with blocks, a fourth (Výběr, .tabs-four). Equal shares cut "Harmonogram" short on
+   a 390px phone, so each segment's share follows its label, still in percent of the bar:
+   the three labels fit whole down to 320px in every event's fonts, the four down to 375px
+   (tests/Browser/ViewPillTest). The indicator moves by left and width rather than by a
    translate, because the segments it travels between are no longer one size. */
 .pg .tabs {
 	--pill-overview: 30%;
 	--pill-timeline: 46%;
+	--pill-choice: 0%;
 	--pill-list: 24%;
+}
+
+.pg .tabs-four {
+	--pill-overview: 24.2%;
+	--pill-timeline: 36.8%;
+	--pill-choice: 20.8%;
+	--pill-list: 18.2%;
+}
+
+/* Under 375px (in em, so a larger browser font counts too) the four labels do not fit:
+   the shown view's pill keeps its label and the others are icons, their labels hidden as
+   .sr-only hides, so every pill keeps its name. 18% is 57px on a 320px phone. */
+@media (max-width: 23.4em) {
+	.pg .tabs-four {
+		--pill-overview: 18%;
+		--pill-timeline: 18%;
+		--pill-choice: 18%;
+		--pill-list: 18%;
+	}
+
+	.pg[data-view="overview"] .tabs-four {
+		--pill-overview: 46%;
+	}
+
+	.pg[data-view="timeline"] .tabs-four {
+		--pill-timeline: 46%;
+	}
+
+	.pg[data-view="choice"] .tabs-four {
+		--pill-choice: 46%;
+	}
+
+	.pg[data-view="list"] .tabs-four {
+		--pill-list: 46%;
+	}
+
+	.tabs-four .tabs-tab:not([aria-selected="true"]) .tabs-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		clip-path: inset(50%);
+	}
 }
 
 .pg .tabs-tab {
@@ -663,6 +716,10 @@ div.news {
 	flex: 0 0 var(--pill-timeline);
 }
 
+.pg .tabs-tab[data-pg-view="choice"] {
+	flex: 0 0 var(--pill-choice);
+}
+
 .pg .tabs-tab[data-pg-view="list"] {
 	flex: 0 0 var(--pill-list);
 }
@@ -676,8 +733,13 @@ div.news {
 	width: var(--pill-timeline);
 }
 
-.pg[data-view="list"] .tabs-indicator {
+.pg[data-view="choice"] .tabs-indicator {
 	left: calc(var(--pill-overview) + var(--pill-timeline));
+	width: var(--pill-choice);
+}
+
+.pg[data-view="list"] .tabs-indicator {
+	left: calc(var(--pill-overview) + var(--pill-timeline) + var(--pill-choice));
 	width: var(--pill-list);
 }
 

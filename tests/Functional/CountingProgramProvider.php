@@ -25,7 +25,7 @@ final class CountingProgramProvider implements ProgramProviderInterface
 
     public int $revokes = 0;
 
-    /** @var list<array{string, int}> register and unregister calls, as [kind, programme id] */
+    /** @var list<array{string, int}> register, unregister and swap calls, as [kind, programme id] */
     public array $writes = [];
 
     public function __construct(private readonly ProgramProviderInterface $inner) {}
@@ -81,6 +81,11 @@ final class CountingProgramProvider implements ProgramProviderInterface
         return $this->inner->getSubcampGroups();
     }
 
+    public function getOccupancy(): array
+    {
+        return $this->inner->getOccupancy();
+    }
+
     public function startPairing(string $deviceId): Pairing
     {
         $this->pairingStarts++;
@@ -105,6 +110,12 @@ final class CountingProgramProvider implements ProgramProviderInterface
     {
         $this->writes[] = ['unregister', $programmeId];
         $this->inner->unregister($sessionToken, $programmeId);
+    }
+
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+    {
+        $this->writes[] = ['swap', $programmeId];
+        $this->inner->swap($sessionToken, $programmeId, $withdrawFrom);
     }
 
     public function revokeSession(string $sessionToken): void

@@ -22,7 +22,7 @@
  * other module draws into that screen: a later revalidation compares against this copy.
  *
  * One screen can have several addresses: a tab's data-screen-aliases are the paths of
- * its screen's views (Program's /programy/prehled and /programy/moje). Every map,
+ * its screen's views (Program's /programy/seznam and /programy/moje, among others). Every map,
  * comparison and fetch here is keyed by the screen (screenOf()), while the history
  * entries carry the real address, and a tab tap returns to the address its screen was
  * last on.
@@ -775,7 +775,7 @@ function onClick(event) {
 
 			return;
 		}
-		// Another address of this screen (a link to Přehled while on Moje): the entry is
+		// Another address of this screen (a link to Seznam while on Moje): the entry is
 		// pushed and announced as Back would announce it, and the screen's own popstate
 		// listener switches the view.
 		history.pushState({screen: currentPath}, '', url.pathname);

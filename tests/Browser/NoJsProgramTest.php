@@ -23,10 +23,15 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('browser')]
 final class NoJsProgramTest extends NoJsTestCase
 {
-    /** Each view's address under the event, in the pill's order. */
-    private const array VIEWS = ['overview' => '/programy/prehled', 'timeline' => '/programy', 'list' => '/programy/moje'];
+    /** Each view's address under the event, in the pill's order; Výběr only on obrok27, which has blocks. */
+    private const array VIEWS = [
+        'overview' => '/programy/seznam',
+        'timeline' => '/programy/harmonogram',
+        'choice' => '/programy/vyber',
+        'list' => '/programy/moje',
+    ];
 
-    /** Where each view's programme links are: Přehled's rows, the timeline's cards on the page on show. */
+    /** Where each view's programme links are: Seznam's rows, the timeline's cards on the page on show. */
     private const array OPENERS = [
         'overview' => '#pg-view-overview a.pl-open',
         'timeline' => '#pg-view-timeline .tl-page.is-active a.tl-card',
@@ -48,20 +53,94 @@ final class NoJsProgramTest extends NoJsTestCase
     }
 
     #[DataProvider('events')]
-    public function testEveryViewOpensByItsPill(string $slug): void
+    public function testEveryPillIsALinkToItsView(string $slug): void
     {
+        $views = self::VIEWS;
+        if ($slug === 'obrok19') {
+            unset($views['choice']);
+        }
         self::visit('/' . $slug . '/programy');
+        self::assertCount(count($views), self::$browser->findElements(WebDriverBy::cssSelector('.tabs-tab')), $slug);
 
-        foreach (self::VIEWS as $view => $path) {
+        foreach ($views as $view => $path) {
             self::follow('.tabs-tab[data-pg-view="' . $view . '"]');
 
             self::assertSame('/' . $slug . $path, self::path(), $slug . ': the ' . $view . ' pill is a link to its address');
             self::assertSame($view, self::attribute('.pg', 'data-view'), $slug . ': the page paints the view it names');
             self::assertSame('page', self::attribute('.tabs-tab[data-pg-view="' . $view . '"]', 'aria-current'), $slug . ': ' . $view);
-            foreach (array_keys(self::VIEWS) as $other) {
+            foreach (array_keys($views) as $other) {
                 self::assertSame($other === $view, self::displayed('#pg-view-' . $other), $slug . ' on ' . $view . ': the ' . $other . ' view');
             }
         }
+    }
+
+    /** The screen's own address opens on Výběr until obrok27 starts, and on Harmonogram from then on. */
+    public function testTheScreensOwnAddressFollowsTheEvent(): void
+    {
+        foreach (['2027-05-18T23:59:59+02:00' => 'choice', '2027-05-19T00:00:00+02:00' => 'timeline'] as $at => $view) {
+            self::freezeServerClock($at);
+            self::visit('/obrok27/programy');
+
+            self::assertSame($view, self::attribute('.pg', 'data-view'), $at);
+            self::assertTrue(self::displayed('#pg-view-' . $view), $at);
+            self::assertSame('page', self::attribute('.tabs-tab[data-pg-view="' . $view . '"]', 'aria-current'), $at);
+        }
+    }
+
+    /**
+     * Výběr with scripts off, for a paired reader while obrok27's window is open: a block's
+     * row unfolds it, a card's name is a link to its sheet, on Výběr, with the form in it.
+     */
+    public function testVyberWorksWithoutScript(): void
+    {
+        self::freezeServerClock('2027-04-01T12:00:00+02:00');
+        self::resetStubState('obrok27');
+        self::pairWithoutScript('obrok27');
+        self::visit('/obrok27/programy/vyber');
+        $blocks = self::$browser->findElements(WebDriverBy::cssSelector('.vb-block'));
+        self::assertCount(9, $blocks);
+        $block = '#' . $blocks[1]->getAttribute('id');
+        self::assertFalse(self::displayed($block . ' .vb-card'), 'the block is folded');
+
+        self::$browser->findElement(WebDriverBy::cssSelector($block . ' > summary'))->click();
+
+        self::assertTrue(self::displayed($block . ' .vb-card'), 'its row unfolds it');
+        self::assertTrue(self::displayed($block . ' [data-places]'), 'and shows the places');
+        $id = (string) self::attribute($block . ' .vb-card:not(:has(.pl-tag)) .pl-open', 'data-pg-open');
+
+        self::follow($block . ' .pl-open[data-pg-open="' . $id . '"]');
+
+        self::assertMatchesRegularExpression('~^/obrok27/programy/vyber#section-\d+-program-' . $id . '$~', self::path());
+        self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet it names');
+        self::assertSame($id, self::attribute('.sheet-body:target', 'data-pg-detail'));
+        self::assertTrue(self::displayed('.sheet-body:target .sheet-footer form button'), 'with its form');
+
+        self::follow('.sheet-close');
+
+        self::assertSame('/obrok27/programy/vyber#zavrit', self::path());
+        self::assertTrue(self::displayed($block . ' .vb-card'), 'the block is still open');
+    }
+
+    /** On the `blocks` fixture event: the sheet says what a swap gives up, and its one plain POST moves the pick. */
+    public function testASwapWorksWithoutScript(): void
+    {
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::resetStubState('blocks');
+        self::pairWithoutScript('blocks');
+        self::visit('/blocks/programy/vyber');
+        self::$browser->findElement(WebDriverBy::cssSelector('.vb-block > summary'))->click();
+        self::follow('.vb-block .pl-open[data-pg-open="11"]');
+        self::assertSame('Máš zapsáno: Lezení. Přihlášením sem se z něj odhlásíš.', self::text('.sheet-body:target .sheet-footer .sheet-line'));
+        self::assertSame('Vyměnit program', self::text('.sheet-body:target .sheet-footer button'));
+        self::assertSame('Volno 1 z 2', self::text('.sheet-body:target dd[data-places]'));
+
+        self::follow('.sheet-body:target .sheet-footer button');
+
+        self::assertSame('/blocks/programy/vyber#section-3-program-11', self::path(), 'the swap lands on the sheet, on Výběr');
+        self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open again');
+        self::assertSame('Zapsáno: Keramika', self::text('[data-toast] strong'));
+        self::assertSame('Zrušit zápis', self::text('.sheet-body:target .sheet-footer button'));
+        self::assertSame('Zapsáno: Keramika', self::text('.vb-block .vb-picked'));
     }
 
     #[DataProvider('events')]
@@ -136,12 +215,12 @@ final class NoJsProgramTest extends NoJsTestCase
     #[DataProvider('events')]
     public function testAHarmonogramDayOpensByItsChip(string $slug): void
     {
-        self::visit('/' . $slug . '/programy');
+        self::visit('/' . $slug . '/programy/harmonogram');
         $date = self::timelineDate(1);
 
         self::follow('.day-chip[data-pg-kind="timeline"][data-pg-page="page-' . $date . '"]');
 
-        self::assertSame('/' . $slug . '/programy?den=' . $date, self::path(), $slug . ': the chip links its day');
+        self::assertSame('/' . $slug . '/programy/harmonogram?den=' . $date, self::path(), $slug . ': the chip links its day');
         self::assertTrue(self::displayed('.tl-page[data-key="page-' . $date . '"]'), $slug . ': the chip\'s page is on show');
         self::assertFalse(self::displayed('.tl-page[data-key="page-' . self::timelineDate(0) . '"]'), $slug . ': the first page is not');
         self::assertSame('true', self::attribute('.day-chip[data-pg-kind="timeline"][data-pg-page="page-' . $date . '"]', 'aria-current'), $slug);
@@ -151,7 +230,7 @@ final class NoJsProgramTest extends NoJsTestCase
     #[DataProvider('events')]
     public function testAListDayScrollsByItsChip(string $slug): void
     {
-        self::visit('/' . $slug . '/programy/prehled');
+        self::visit('/' . $slug . '/programy/seznam');
         $chips = self::$browser->findElements(WebDriverBy::cssSelector('.day-chip[data-pg-kind="overview"]'));
         self::assertGreaterThan(1, count($chips), $slug . ': more than one day');
         $key = (string) end($chips)->getAttribute('data-pg-page');
@@ -159,7 +238,7 @@ final class NoJsProgramTest extends NoJsTestCase
 
         self::follow('.day-chip[data-pg-kind="overview"][data-pg-page="' . $key . '"]');
 
-        self::assertSame('/' . $slug . '/programy/prehled#den-' . $date[1], self::path(), $slug . ': the chip links its day');
+        self::assertSame('/' . $slug . '/programy/seznam#den-' . $date[1], self::path(), $slug . ': the chip links its day');
         // the day's top, against the window's scroll and height: docked under the app bar
         // and the strip (52 + 48 px, no inset in this Chrome), so its heading is in view
         $top = self::$browser->findElement(WebDriverBy::id('den-' . $date[1]))->getLocation()->getY() - self::scrollY();
@@ -176,9 +255,9 @@ final class NoJsProgramTest extends NoJsTestCase
     #[DataProvider('events')]
     public function testClosingASheetKeepsTheDay(string $slug): void
     {
-        self::visit('/' . $slug . '/programy');
+        self::visit('/' . $slug . '/programy/harmonogram');
         $date = self::timelineDate(1);
-        $address = '/' . $slug . '/programy?den=' . $date;
+        $address = '/' . $slug . '/programy/harmonogram?den=' . $date;
         self::follow('.day-chip[data-pg-kind="timeline"][data-pg-page="page-' . $date . '"]');
         $card = array_values(array_filter(
             self::$browser->findElements(WebDriverBy::cssSelector(self::OPENERS['timeline'])),
@@ -206,6 +285,8 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testMojeOpensByItsPillAndARowOpensItsSheet(): void
     {
+        // a started programme has no button
+        self::freezeServerClock(self::BEFORE_KORBO);
         self::pairWithoutScript('korbo26');
         self::visit('/korbo26/programy');
 
@@ -244,14 +325,15 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testRegisterAndUnregisterFromASheetLandWithTheSheetOpen(): void
     {
+        self::freezeServerClock(self::BEFORE_KORBO);
         self::pairWithoutScript('korbo26');
-        self::visit('/korbo26/programy/prehled');
+        self::visit('/korbo26/programy/seznam');
         self::follow('#pg-view-overview a.pl-open[data-pg-open="' . self::VOLEJBAL . '"]');
         self::assertSame('Zapsat program', self::text('.sheet-body:target .sheet-footer button'));
 
         self::follow('.sheet-body:target .sheet-footer button');
 
-        self::assertSame('/korbo26/programy/prehled#section-1-program-1', self::path(), 'the register lands on the sheet, on Přehled');
+        self::assertSame('/korbo26/programy/seznam#section-1-program-1', self::path(), 'the register lands on the sheet, on Seznam');
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open again');
         self::assertSame(self::VOLEJBAL, self::attribute('.sheet-body:target', 'data-pg-detail'));
         self::assertSame('Zrušit zápis', self::text('.sheet-body:target .sheet-footer button'));
@@ -260,7 +342,7 @@ final class NoJsProgramTest extends NoJsTestCase
         // one tap: without a script nothing asks first, the form posts
         self::follow('.sheet-body:target .sheet-footer button');
 
-        self::assertSame('/korbo26/programy/prehled#section-1-program-1', self::path(), 'the unregister lands on the sheet too');
+        self::assertSame('/korbo26/programy/seznam#section-1-program-1', self::path(), 'the unregister lands on the sheet too');
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open again');
         self::assertSame('Zápis zrušen: Volejbal', self::text('[data-toast] strong'));
         self::assertSame('Zapsat program', self::text('.sheet-body:target .sheet-footer button'));
@@ -273,6 +355,7 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testRegisterThenBackKeepsTodaysBehaviour(): void
     {
+        self::freezeServerClock(self::BEFORE_KORBO);
         self::pairWithoutScript('korbo26');
         self::visit('/korbo26/programy');
         self::follow(self::OPENERS['timeline'] . '[data-pg-open="' . self::VOLEJBAL . '"]');
@@ -311,11 +394,11 @@ final class NoJsProgramTest extends NoJsTestCase
 
     /**
      * A row of a programme with photos shows its thumbnail without a script: korbo26's
-     * Vzduchovky in Přehled, loaded once scrolled to (it is lazy).
+     * Vzduchovky in Seznam, loaded once scrolled to (it is lazy).
      */
     public function testARowShowsItsThumbnail(): void
     {
-        self::visit('/korbo26/programy/prehled');
+        self::visit('/korbo26/programy/seznam');
         $css = '#pg-view-overview .pl-item[data-key="13"] .pl-thumb';
         $thumb = self::$browser->findElement(WebDriverBy::cssSelector($css));
         $thumb->getLocationOnScreenOnceScrolledIntoView();
@@ -333,10 +416,10 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testThePinOpensThePlanOnThePlaceAndBackReturnsToTheSheet(): void
     {
-        self::visit('/obrok27/programy/prehled');
+        self::visit('/obrok27/programy/seznam');
         $sheet = (string) self::attribute('.sheet-body[data-pg-detail="11"]', 'id');
         self::assertNotSame('', $sheet);
-        self::visit('/obrok27/programy/prehled#' . $sheet);
+        self::visit('/obrok27/programy/seznam#' . $sheet);
         self::assertTrue(self::displayed('.sheet-body:target .place-pin'), 'the sheet shows its pin');
         parse_str((string) parse_url((string) self::attribute('.sheet-body:target .place-pin', 'href'), PHP_URL_QUERY), $query);
         $place = $query['misto'] ?? null;
@@ -351,7 +434,7 @@ final class NoJsProgramTest extends NoJsTestCase
 
         self::$browser->back();
 
-        self::assertSame('/obrok27/programy/prehled#' . $sheet, self::path());
+        self::assertSame('/obrok27/programy/seznam#' . $sheet, self::path());
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open again');
     }
 
@@ -359,7 +442,7 @@ final class NoJsProgramTest extends NoJsTestCase
     #[DataProvider('events')]
     public function testZoomIsHidden(string $slug): void
     {
-        self::visit('/' . $slug . '/programy');
+        self::visit('/' . $slug . '/programy/harmonogram');
 
         self::assertFalse(self::displayed('.pager-zoom'), $slug);
     }

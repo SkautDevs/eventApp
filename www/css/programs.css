@@ -4,8 +4,9 @@
 /* ---------------------------------------------------------------------------
    Program screen (/programy)
 
-   Two views live in the same page — a Gantt-style timeline of everything and a
-   personal list — and a segmented switcher docked above the tab bar picks one.
+   The views live in the same page (Seznam and Moje, two lists; Harmonogram, a
+   Gantt-style timeline of everything; Výběr, the blocks, on an event that has
+   some) and a segmented switcher docked above the tab bar picks one.
    The timeline is the only part of the app allowed to scroll sideways; it does
    that inside .tl-scroll, with the hour ruler stuck to the top of that box and
    the stage column stuck to its left edge, so the body never moves in either
@@ -206,6 +207,7 @@
 
 .view-overview,
 .view-timeline,
+.view-choice,
 .view-list,
 .pg:not([data-view="overview"]) [data-pg-pager="overview"],
 .pg:not([data-view="timeline"]) [data-pg-pager="timeline"],
@@ -216,13 +218,15 @@
 /* the active view takes whatever the day strip and the switcher leave it */
 .pg[data-view="overview"] .view-overview,
 .pg[data-view="timeline"] .view-timeline,
+.pg[data-view="choice"] .view-choice,
 .pg[data-view="list"] .view-list {
 	display: block;
 	flex: 1 0 auto;
 }
 
-/* logged out, Moje holds Domů's login card (its look is in home.css), in the 8px gutter */
-.view-list > .pair-card {
+/* logged out, Moje and Výběr hold Domů's login card (its look is in home.css), in the 8px gutter */
+.view-list > .pair-card,
+.view-choice > .pair-card {
 	margin: 16px 8px;
 }
 
@@ -522,7 +526,7 @@
 }
 
 /* logged in, everything you are not registered for steps back — opacity, never a colour;
-   Přehled's rows the same way, and only there. Stepping back is not fading out: 0.75 keeps
+   Seznam's rows the same way, and only there. Stepping back is not fading out: 0.75 keeps
    body ink at AA on its ground in every shipped set (obrok19's light grey ink is the
    tightest, 4.6:1 composited; ThemingTest measures it), where 0.45 left it at 2.3:1. */
 .tl-card.is-dimmed,
@@ -535,7 +539,7 @@
 	box-shadow: inset 0 0 0 5px var(--ground);
 }
 
-/* --- the list: Přehled and Moje ------------------------------------------ */
+/* --- the list: Seznam and Moje ------------------------------------------ */
 
 /* One continuous scroll over the whole event, in each of the two list views. The
    strip above only marks where the reader is; it is the day headings inside the
@@ -740,6 +744,96 @@
 	line-height: 1.35;
 	white-space: pre-line;
 	overflow-wrap: anywhere;
+}
+
+/* --- Výběr: the time blocks --------------------------------------------- */
+
+/* One <details> per block, folded: its row is the day and time over what the reader holds
+   in it, with a chevron at the right; the programmes inside are rows like the lists', set in
+   from the block's own edge. */
+.vb-notice {
+	margin: 0;
+	padding: 14px;
+	border-bottom: 1px solid var(--edge);
+	font-weight: 700;
+}
+
+.vb-block {
+	border-bottom: 1px solid var(--edge);
+	/* a link to a block (#blok-…) puts its row under the app bar, not behind it */
+	scroll-margin-top: calc(var(--appbar-height) + var(--appbar-inset));
+}
+
+.vb-head {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: 14px;
+	align-items: center;
+	min-height: 64px;
+	align-content: center;
+	padding: 10px 18px 10px 14px;
+	/* the chevron below replaces the browser's own marker */
+	list-style: none;
+	cursor: pointer;
+}
+
+.vb-head::-webkit-details-marker {
+	display: none;
+}
+
+.vb-head::after {
+	content: "";
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	width: 9px;
+	height: 9px;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: translateY(-2px) rotate(45deg);
+}
+
+.vb-block[open] > .vb-head::after {
+	transform: translateY(2px) rotate(225deg);
+}
+
+.vb-head:focus-visible {
+	outline-offset: -2px;
+	box-shadow: inset 0 0 0 4px var(--ground);
+}
+
+.vb-when,
+.vb-picked {
+	grid-column: 1;
+	margin: 0;
+}
+
+.vb-when {
+	font-size: var(--fs-lg);
+	line-height: 1.3;
+}
+
+.vb-picked {
+	font-size: var(--fs-sm);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.vb-picked.is-picked {
+	font-weight: 700;
+}
+
+.vb-card {
+	display: grid;
+	margin-left: 14px;
+	padding: 12px 14px;
+	border-top: 1px solid var(--edge);
+	cursor: pointer;
+}
+
+.vb-places {
+	margin: 0;
+	font-size: var(--fs-sm);
+	font-weight: 700;
 }
 
 /* --- programme detail, as a bottom sheet --------------------------------- */
@@ -1029,6 +1123,12 @@
 .sheet-line {
 	margin: 0;
 	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+/* a swap's: what the button under it gives up */
+.sheet-footer form .sheet-line {
+	margin-bottom: 12px;
 }
 
 /* Figma paints this row a coral that belonged to no event's palette and to no

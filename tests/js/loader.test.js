@@ -61,7 +61,7 @@ test('syncFreshness reports a bubbling event', () => {
 });
 
 test('parseAliases reads the space-separated paths', () => {
-	assert.deepEqual(parseAliases('/k/programy/prehled  /k/programy/moje', 'http://x/k/'), ['/k/programy/prehled', '/k/programy/moje']);
+	assert.deepEqual(parseAliases('/k/programy/seznam  /k/programy/moje', 'http://x/k/'), ['/k/programy/seznam', '/k/programy/moje']);
 	assert.deepEqual(parseAliases('', 'http://x/k/'), []);
 });
 

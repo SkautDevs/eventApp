@@ -22,6 +22,15 @@ use Psr\Clock\ClockInterface;
  * the wrong shape (or a file that is not JSON or has no `fetchedAt`) counts as missing, and
  * a failed write is reported, not thrown.
  *
+ * The `occupancy` entry follows two rules of its own: it is fresh for OCCUPANCY_TTL seconds
+ * whatever $ttl is, and it is never served past them (read()'s $failedKey): free places
+ * from a minute ago mislead, so while kissj fails or the breaker is open the read throws and
+ * the screen shows no numbers. It is one entry for the whole event, so no write waits for its
+ * lock or stops a fetch under way from being stored: the numbers may predate a write by those
+ * seconds. And it is optional, so an error answered by its endpoint alone (an HTTP status, or
+ * nonsense) is not kissj being down: only no answer at all opens the breaker. OCCUPANCY_FAILED_KEY
+ * then tells the requests waiting for that fetch, which throw rather than ask in turn.
+ *
  * Within a request the decorator memoises every resolved read (keyed by
  * `Freshness::generation()`) and remembers the inner provider's first failure, after which
  * an expired entry is served stale and a missing one rethrows that failure without asking
@@ -53,15 +62,18 @@ use Psr\Clock\ClockInterface;
  * The pairing calls, the revoke, a programme's participants, the roles and the subcamp groups
  * are never cached (the roles and the subcamps are not asked for while kissj is known to be
  * down, see getRoles()). A
- * register or unregister that succeeds deletes the session's entry and this request's
- * memo of it, so the very next read — the redirect after the write — asks kissj again.
- * The delete first rewrites the entry's write marker (`written-<key>`, a random value,
+ * register, unregister or swap that succeeds deletes the session's entry, the `occupancy`
+ * entry and this request's memos of them, so the very next read — the redirect after the
+ * write — asks kissj again. The session entry's delete first rewrites the entry's write marker (`written-<key>`, a random value,
  * WRITTEN_PREFIX) and then waits for the entry's lock, so a read that was already asking
  * kissj meanwhile does not store its answer from before the write (forgetChanged()).
- * A refusal changed nothing and keeps both, except `alreadyRegistered`/`notRegistered`
+ * A refusal changed nothing and keeps both, except `alreadyRegistered`/`notRegistered`/`conflict`
  * (STALE_REFUSALS: the cached participant is not what kissj holds, so the session entry
- * goes the same way) and `notFound`/`closed`/`notPossible` (STALE_LIST_REFUSALS: the
- * cached list is out of date, so the `list` entry goes); an outage keeps the entry.
+ * goes the same way, and the occupancy with it), `full` (the occupancy goes, the session
+ * entry stays) and `notFound`/`closed`/`notPossible`/`started`/`conflict` (STALE_LIST_REFUSALS:
+ * the cached list is out of date, so the `list` entry goes). `conflict` is in both: the sheet
+ * offers a swap for every overlap it knows of (Programs\SheetBuilder::swapFrom()), so one it
+ * did not foresee is a pick made elsewhere, or a changed time or section. An outage keeps every entry.
  *
  * Installed by Kernel around KissjProgramProvider only: the stub's fixture files are
  * already a local copy.
@@ -71,18 +83,31 @@ final class CachingProgramProvider implements ProgramProviderInterface
     /** sections, programmes, the registration window, the places and the subcamp names together, as one list response brings them */
     public const string LIST_KEY = 'list';
 
+    /** every programme's capacity and enrolments, a list of `{id, capacity, enrolled}` in kissj's order */
+    public const string OCCUPANCY_KEY = 'occupancy';
+
+    /** when the occupancy read last failed with kissj up: its fetchedAt; a success keeps it */
+    public const string OCCUPANCY_FAILED_KEY = 'occupancy-failed';
+
+    /** seconds the occupancy is served without asking, and at all */
+    public const int OCCUPANCY_TTL = 15;
+
     /** how long after a failure an expired entry is served without asking kissj */
     public const int BREAKER_SECONDS = 60;
 
-    /** refusals that prove the cached participant stale: kissj's list differs from ours */
-    private const array STALE_REFUSALS = ['alreadyRegistered', 'notRegistered'];
+    /**
+     * refusals that prove the cached participant stale: kissj's list differs from ours, or may
+     * (`conflict`, which the cached list may be to blame for as well)
+     */
+    private const array STALE_REFUSALS = ['alreadyRegistered', 'notRegistered', 'conflict'];
 
     /**
      * refusals that prove the cached list stale: the programme is gone (`notFound`), the
-     * window is not what we show (`closed`), or the programme became preregistered
-     * (`notPossible`) — the codes of kissj's API contract 3.0
+     * window is not what we show (`closed`), the programme became preregistered
+     * (`notPossible`), or its start (`started`), or a time or an exclusive section
+     * (`conflict`), is not what the sheet was drawn from — the codes of kissj's API contract 6.0
      */
-    private const array STALE_LIST_REFUSALS = ['notFound', 'closed', 'notPossible'];
+    private const array STALE_LIST_REFUSALS = ['notFound', 'closed', 'notPossible', 'started', 'conflict'];
 
     /**
      * The prefix of an entry's write marker: a random value rewritten whenever the entry is
@@ -298,6 +323,38 @@ final class CachingProgramProvider implements ProgramProviderInterface
         return Tracer::span('program.cache', $what, $call, ['cache.result' => 'bypass']);
     }
 
+    /** An entry of its own, fresh for OCCUPANCY_TTL seconds and never served past them. */
+    public function getOccupancy(): array
+    {
+        $rows = $this->read(
+            self::OCCUPANCY_KEY,
+            function (): array {
+                $rows = [];
+                foreach ($this->inner->getOccupancy() as $id => $occupancy) {
+                    $rows[] = ['id' => $id, 'capacity' => $occupancy->capacity, 'enrolled' => $occupancy->enrolled];
+                }
+
+                return $rows;
+            },
+            static fn(mixed $data): bool => is_array($data) && array_is_list($data)
+                && array_all($data, static fn(mixed $row): bool => is_array($row)
+                    && is_int($row['id'] ?? null) && is_int($row['capacity'] ?? null) && is_int($row['enrolled'] ?? null)),
+            self::OCCUPANCY_TTL,
+            self::OCCUPANCY_FAILED_KEY,
+        );
+        $occupancy = [];
+        foreach ($rows as $row) {
+            // the usable check above, or the fetch that built the rows
+            \assert(
+                is_array($row) && is_int($row['id'] ?? null) && is_int($row['capacity'] ?? null) && is_int($row['enrolled'] ?? null),
+                'the entry was checked as usable',
+            );
+            $occupancy[$row['id']] = new Occupancy($row['capacity'], $row['enrolled']);
+        }
+
+        return $occupancy;
+    }
+
     /** A pairing is a conversation with kissj: every start reaches it. */
     public function startPairing(string $deviceId): Pairing
     {
@@ -320,6 +377,11 @@ final class CachingProgramProvider implements ProgramProviderInterface
         $this->write($sessionToken, fn() => $this->inner->unregister($sessionToken, $programmeId));
     }
 
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+    {
+        $this->write($sessionToken, fn() => $this->inner->swap($sessionToken, $programmeId, $withdrawFrom));
+    }
+
     /** The session ends whatever kissj answers, so its entry and memo go either way. */
     public function revokeSession(string $sessionToken): void
     {
@@ -331,11 +393,11 @@ final class CachingProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * A write passes through. Its success changes the participant's programmes, so their
-     * entry and this request's memo go and the next read asks kissj; a refusal changed
-     * nothing and keeps both — except alreadyRegistered and notRegistered, which say the
-     * cached list is not what kissj holds, so it goes too, and notFound, closed and
-     * notPossible, which say the same of the programme list, so the list goes; a session kissj no longer knows
+     * A write passes through. Its success changes the participant's programmes and the free
+     * places, so both entries and this request's memos go and the next read asks kissj; a refusal changed
+     * nothing and keeps both — except STALE_REFUSALS, which say the cached participant is not
+     * what kissj holds, so both go too, STALE_LIST_REFUSALS, which say the same of the
+     * programme list, so the list goes, and full, which says it of the occupancy alone; a session kissj no longer knows
      * goes as on a read. An outage keeps the entry: whether the write landed is unknown,
      * and the entry expires anyway.
      *
@@ -352,6 +414,10 @@ final class CachingProgramProvider implements ProgramProviderInterface
         } catch (RegistrationRefusedException $e) {
             if (in_array($e->refusal, self::STALE_REFUSALS, true)) {
                 $this->forgetChanged($key);
+                $this->forget(self::OCCUPANCY_KEY);
+            }
+            if ($e->refusal === 'full') {
+                $this->forget(self::OCCUPANCY_KEY);
             }
             if (in_array($e->refusal, self::STALE_LIST_REFUSALS, true)) {
                 $this->forgetChanged(self::LIST_KEY);
@@ -359,6 +425,8 @@ final class CachingProgramProvider implements ProgramProviderInterface
             throw $e;
         }
         $this->forgetChanged($key);
+        // everybody's entry: not forgetChanged(), which would wait for a reader's fetch
+        $this->forget(self::OCCUPANCY_KEY);
     }
 
     /** Drops an entry and this request's memo of it. */
@@ -465,6 +533,7 @@ final class CachingProgramProvider implements ProgramProviderInterface
      * before either, without the key, stays usable and has none, so a stale copy served
      * during an outage still shows the programme. A `places` that is there must be a list of
      * rows (Place::toArray()), a `subcamps` a list of `{code, name}` strings, kissj's order.
+     * A section row's `exclusive` (contract 6.0) is required: an entry without it is missing.
      *
      * @return array{sections: array<mixed>, programmes: mixed, registration: array{start: ?string, end: ?string}, places: array<mixed>, subcamps: array<mixed>}
      */
@@ -495,7 +564,7 @@ final class CachingProgramProvider implements ProgramProviderInterface
             },
             static fn(mixed $data): bool => is_array($data)
                 && is_array($data['sections'] ?? null)
-                && array_all($data['sections'], static fn(mixed $row): bool => is_array($row))
+                && array_all($data['sections'], static fn(mixed $row): bool => is_array($row) && is_bool($row['exclusive'] ?? null))
                 && is_array($data['programmes'] ?? null) && self::programmeRows($data['programmes'])
                 && is_array($data['registration'] ?? null)
                 && array_key_exists('start', $data['registration']) && self::storedInstant($data['registration']['start'])
@@ -533,17 +602,21 @@ final class CachingProgramProvider implements ProgramProviderInterface
     /**
      * @param \Closure(): array<mixed> $fetch the inner call
      * @param \Closure(mixed): bool $usable whether a stored entry has the shape this key promises
+     * @param int|null $ttl seconds the entry is fresh; null: the provider's $ttl
+     * @param string|null $failedKey given for an optional read, one the screen does without: an
+     *        expired entry then counts as missing, an open breaker throws, and a failure kissj
+     *        answered with is marked under this key instead of as an outage
      *
      * @return array<mixed>
      */
-    private function read(string $key, \Closure $fetch, \Closure $usable): array
+    private function read(string $key, \Closure $fetch, \Closure $usable, ?int $ttl = null, ?string $failedKey = null): array
     {
         $memo = $this->memo[$key] ?? null;
         if ($memo !== null && $memo['generation'] === $this->freshness->generation()) {
             return $memo['data'];
         }
 
-        $outcome = Tracer::span('program.cache', $key, fn(): array => $this->resolve($key, $fetch, $usable), [
+        $outcome = Tracer::span('program.cache', $key, fn(): array => $this->resolve($key, $fetch, $usable, $ttl ?? $this->ttl, $failedKey), [
             Tracer::FROM_RESULT => static fn(array $outcome): array => array_filter(
                 ['cache.result' => $outcome['result'], 'cache.age' => $outcome['age']],
                 static fn(mixed $value): bool => $value !== null,
@@ -561,11 +634,12 @@ final class CachingProgramProvider implements ProgramProviderInterface
      *
      * @return array{data: array<mixed>, result: 'hit'|'miss'|'stale'|'locked', age: ?int, fetchedAt: \DateTimeImmutable, stale: bool}
      */
-    private function resolve(string $key, \Closure $fetch, \Closure $usable): array
+    private function resolve(string $key, \Closure $fetch, \Closure $usable, int $ttl, ?string $failedKey): array
     {
         $now = $this->clock->now();
-        $entry = $this->usableEntry($key, $usable);
-        if ($entry !== null && $entry->isFresh($this->ttl, $now)) {
+        $freshFor = $failedKey === null ? null : $ttl;
+        $entry = $this->usableEntry($key, $usable, $freshFor);
+        if ($entry !== null && $entry->isFresh($ttl, $now)) {
             return self::served($entry, 'hit', $now);
         }
 
@@ -578,6 +652,10 @@ final class CachingProgramProvider implements ProgramProviderInterface
         // served as it is rather than costing this request a timeout too. A missing one asks.
         if ($entry !== null && $this->breakerOpen($now)) {
             return self::served($entry, 'stale', $now);
+        }
+        // unless the read is optional: it is not worth the timeout
+        if ($failedKey !== null && $this->breakerOpen($now)) {
+            throw new ProgramUnavailableException(sprintf('kissj is marked down: the %s was not asked for', $key));
         }
 
         $release = $this->cache->tryLock($key);
@@ -593,14 +671,17 @@ final class CachingProgramProvider implements ProgramProviderInterface
         }
 
         try {
-            $current = $this->usableEntry($key, $usable);
+            $current = $this->usableEntry($key, $usable, $freshFor);
             // the request we waited for, or one that finished between our read and our lock
             // (only a request with no entry waits, so after a wait any entry is the holder's)
-            if ($current !== null && ($waitedSince !== null || $current->isFresh($this->ttl, $now))) {
+            if ($current !== null && ($waitedSince !== null || $current->isFresh($ttl, $now))) {
                 return self::served($current, 'hit', $now);
             }
             // the request we waited for failed: one timeout per cold entry, not one per waiter
-            if ($waitedSince !== null && $this->failedSince($waitedSince)) {
+            if ($waitedSince !== null && $failedKey !== null && $this->failedSince($waitedSince, $failedKey)) {
+                throw new ProgramUnavailableException(sprintf('The %s failed for the request this one waited for', $key));
+            }
+            if ($waitedSince !== null && $this->failedSince($waitedSince, self::DOWN_KEY)) {
                 $this->failure = [
                     'generation' => $generation,
                     'error' => new ProgramUnavailableException('kissj failed for the request this one waited for'),
@@ -617,8 +698,12 @@ final class CachingProgramProvider implements ProgramProviderInterface
                 $data = $fetch();
             } catch (ProgramUnavailableException|ProgramDataException $e) {
                 // SessionExpiredException is an answer and passes by without tripping this
+                if ($failedKey !== null && self::answered($e)) {
+                    $this->mark($failedKey);
+                    throw $e;
+                }
                 $this->failure = ['generation' => $generation, 'error' => $e, 'reported' => false];
-                $this->markDown();
+                $this->mark(self::DOWN_KEY);
 
                 return $this->fallBack($current ?? $entry, $now);
             }
@@ -639,12 +724,21 @@ final class CachingProgramProvider implements ProgramProviderInterface
         }
     }
 
-    /** @param \Closure(mixed): bool $usable */
-    private function usableEntry(string $key, \Closure $usable): ?CacheEntry
+    /**
+     * The stored entry, or null for a missing one and one of the wrong shape.
+     *
+     * @param \Closure(mixed): bool $usable
+     * @param int|null $freshFor when given, an entry older than this many seconds is null too,
+     *                           by the clock of this moment: a wait for the lock takes time
+     */
+    private function usableEntry(string $key, \Closure $usable, ?int $freshFor): ?CacheEntry
     {
         $entry = $this->cache->get($key);
+        if ($entry === null || !$usable($entry->data)) {
+            return null;
+        }
 
-        return $entry !== null && $usable($entry->data) ? $entry : null;
+        return $freshFor === null || $entry->isFresh($freshFor, $this->clock->now()) ? $entry : null;
     }
 
     private function breakerOpen(\DateTimeImmutable $now): bool
@@ -653,17 +747,24 @@ final class CachingProgramProvider implements ProgramProviderInterface
     }
 
     /** Whether a failure was marked at or after $since (whole seconds, as the marker keeps them). */
-    private function failedSince(\DateTimeImmutable $since): bool
+    private function failedSince(\DateTimeImmutable $since, string $marker): bool
     {
-        $down = $this->cache->get(self::DOWN_KEY);
+        $down = $this->cache->get($marker);
 
         return $down !== null && $down->fetchedAt->getTimestamp() >= $since->getTimestamp();
     }
 
-    private function markDown(): void
+    /** Whether kissj did answer, only with an error or nonsense: its endpoint fails, not kissj. */
+    private static function answered(ProgramUnavailableException|ProgramDataException $e): bool
+    {
+        return $e instanceof ProgramDataException || ($e instanceof KissjTransferException && $e->status !== null);
+    }
+
+    /** Writes a failure's marker: DOWN_KEY or an optional read's own. */
+    private function mark(string $key): void
     {
         try {
-            $this->cache->set(self::DOWN_KEY, null);
+            $this->cache->set($key, null);
         } catch (\RuntimeException) {
             // an unwritable cache directory: the breaker simply stays shut
         }

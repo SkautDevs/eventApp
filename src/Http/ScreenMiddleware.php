@@ -51,14 +51,21 @@ final readonly class ScreenMiddleware implements MiddlewareInterface
         private ClockInterface $clock,
     ) {}
 
+    /** The address the page is served for, path and query: what a link to a hash on it starts with. */
+    public static function pageAddress(ServerRequestInterface $request): string
+    {
+        $uri = $request->getUri();
+        $query = $uri->getQuery();
+
+        return $uri->getPath() . ($query === '' ? '' : '?' . $query);
+    }
+
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $env = $this->twig->getEnvironment();
         $env->addGlobal('fragment', $request->getHeaderLine('X-Screen') === '1');
-        $uri = $request->getUri();
-        $env->addGlobal('screenPath', $uri->getPath());
-        $query = $uri->getQuery();
-        $env->addGlobal('pageAddress', $uri->getPath() . ($query === '' ? '' : '?' . $query));
+        $env->addGlobal('screenPath', $request->getUri()->getPath());
+        $env->addGlobal('pageAddress', self::pageAddress($request));
         // Request-scoped: in a long-lived app the container, and this one instance with
         // it, outlives the request, and a stale flag must not leak into the next screen.
         $this->freshness->reset($this->clock->now());

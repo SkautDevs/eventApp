@@ -194,7 +194,7 @@ final class ProgramsModuleTest extends TestCase
     /**
      * kissj's personal list holds real registrations only: a preregistered programme
      * belongs to a role eventApp does not know, so it is never "not yours" — not dimmed in
-     * Přehled nor on the timeline — and, absent from that list, not in Moje either.
+     * Seznam nor on the timeline — and, absent from that list, not in Moje either.
      */
     public function testAPreregisteredProgrammeIsNeverDimmed(): void
     {
@@ -219,7 +219,7 @@ final class ProgramsModuleTest extends TestCase
     }
 
     /**
-     * Přehled is every programme of the event, by day, with the participant's own marked and
+     * Seznam is every programme of the event, by day, with the participant's own marked and
      * the rest dimmed; Moje (`days`) is the participant's alone. Measured on korbo26's fixtures.
      */
     public function testTheOverviewHoldsEveryProgrammeAndTheListOnlyTheParticipants(): void

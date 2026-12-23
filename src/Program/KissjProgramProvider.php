@@ -8,20 +8,21 @@ use App\Telemetry\Tracer;
 use App\Time\Zone;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Exception\TransferException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Talks to kissj's programme and device API, as kissj's API contract 4.3 describes it: the
+ * Talks to kissj's programme and device API, as kissj's API contract 6.0 describes it: the
  * list (with its places and subcamp names), the device pairing, the participant behind a
- * device session (with their role and subcamp), the event's roles and subcamps, the write
- * endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
+ * device session (with their role and subcamp), the event's roles and subcamps, the
+ * programmes' occupancy, the write endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
  * register() and unregister(), its `enrolment` window the RegistrationWindow, its
  * `isAutoenrolled` a programme's `preregistered`, and its refusals `alreadyEnrolled` and
  * `notEnrolled` are `alreadyRegistered` and `notRegistered` (REFUSALS). Everything that
  * arrives is validated here rather than trusted: the 3.0 fields strict, the 3.1 additions
- * lenient. A list without `places`, `placeId` or `images` reads without them. The 4.2
+ * lenient, and a section's `isExclusive` (6.0) required: an older kissj is not read. A list without `places`, `placeId` or `images` reads without them. The 4.2
  * additions (`targetRoles`, `targetSubcamps`, the participant's `subcamp`) read as none
  * when missing and are strict when sent: a malformed one fails the answer. The 4.3
  * `subcamps` names are lenient, as `places` are (subcampNames()). A
@@ -32,8 +33,8 @@ use Psr\Log\NullLogger;
  * `kissj.images-dropped`, with the count and the first one's origin, never a URL.
  *
  * Failures: a `401` with an empty body on a call that carries a device session is
- * SessionExpiredException; a `400` with the contract's `{"error": code}` on enrol or
- * withdraw is RegistrationRefusedException; every other non-200, and a kissj that never
+ * SessionExpiredException; a `400` with the contract's `{"error": code}` on enrol,
+ * withdraw or swap is RegistrationRefusedException; every other non-200, and a kissj that never
  * answers, is a KissjTransferException that names the endpoint in words and chains nothing,
  * so neither a token nor Guzzle's message (which names the URI and quotes the body)
  * reaches logs or Sentry.
@@ -195,6 +196,42 @@ final class KissjProgramProvider implements ProgramProviderInterface
         );
     }
 
+    /** Contract 6.0's read of its own, validated as a whole: one malformed row fails the answer. */
+    public function getOccupancy(): array
+    {
+        $where = 'the occupancy endpoint';
+        $rows = $this->request(
+            'GET',
+            'v3/programme/occupancy',
+            [],
+            null,
+            'kissj.occupancy',
+            'GET v3/programme/occupancy',
+            $where,
+        )['programmes'] ?? null;
+        if (!is_array($rows) || !array_is_list($rows)) {
+            throw new ProgramDataException(sprintf('kissj sent no list of programmes for %s', $where));
+        }
+        $occupancy = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                throw new ProgramDataException(sprintf('kissj sent a programme that is not an object for %s', $where));
+            }
+            $id = $row['id'] ?? null;
+            if (!is_int($id) || $id < 1) {
+                throw new ProgramDataException(sprintf('kissj sent a programme without a positive integer id for %s', $where));
+            }
+            $capacity = $row['capacity'] ?? null;
+            $enrolled = $row['enrolled'] ?? null;
+            if (!is_int($capacity) || $capacity < 0 || !is_int($enrolled) || $enrolled < 0) {
+                throw new ProgramDataException(sprintf('kissj sent a programme without a usable capacity and enrolled for %s', $where));
+            }
+            $occupancy[$id] = new Occupancy($capacity, $enrolled);
+        }
+
+        return $occupancy;
+    }
+
     /**
      * One of the participant reads grouped by a code (`{"<list>": [{"<field>": code,
      * "participantIds": [...]}]}`), validated as a whole. The messages name the endpoint and
@@ -310,6 +347,11 @@ final class KissjProgramProvider implements ProgramProviderInterface
         $this->write('withdraw', $sessionToken, $programmeId);
     }
 
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+    {
+        $this->write('swap', $sessionToken, $programmeId, ['withdrawFrom' => $withdrawFrom]);
+    }
+
     public function revokeSession(string $sessionToken): void
     {
         $where = 'the revoke endpoint';
@@ -325,15 +367,18 @@ final class KissjProgramProvider implements ProgramProviderInterface
         self::requireOk($data, $where);
     }
 
-    /** @param 'enrol'|'withdraw' $verb kissj's name of the write */
-    private function write(string $verb, string $sessionToken, int $programmeId): void
+    /**
+     * @param 'enrol'|'withdraw'|'swap' $verb kissj's name of the write
+     * @param array<string, mixed>|null $json the JSON body; null sends none
+     */
+    private function write(string $verb, string $sessionToken, int $programmeId, ?array $json = null): void
     {
         $where = sprintf('the %s endpoint', $verb);
         $data = $this->request(
             'POST',
             sprintf('v3/programme/%d/%s', $programmeId, $verb),
             [self::SESSION_HEADER => $sessionToken],
-            null,
+            $json,
             'kissj.' . $verb,
             sprintf('POST v3/programme/{id}/%s', $verb),
             $where,
@@ -510,7 +555,9 @@ final class KissjProgramProvider implements ProgramProviderInterface
         try {
             $body = Tracer::span($op, $description, fn(): string => (string) $this->http->request($method, $path, $options)->getBody());
         } catch (TransferException $e) {
-            $response = $e instanceof ResponseException ? $e->getResponse() : null;
+            // headers whose body stalled or was cut short are no answer: Guzzle hands over the partial
+            // response, whose empty body would pass for "session gone" and its 200 for a kissj that is up
+            $response = $e instanceof ResponseException && !$e instanceof ResponseTransferException ? $e->getResponse() : null;
             $status = $response?->getStatusCode();
             $answer = $response !== null ? (string) $response->getBody() : '';
             // the contract's "session gone" is an empty 401; a rejected API key is a 401 with

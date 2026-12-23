@@ -1,14 +1,14 @@
 /**
- * Writes replace their history entry. A form carrying data-write (the register and
- * unregister in a programme's sheet, Profil's pairing start and logout) is sent here with
+ * Writes replace their history entry. A form carrying data-write (the register,
+ * unregister and swap in a programme's sheet, Profil's pairing start and logout) is sent here with
  * `X-Write: 1`; the server answers `{"next": "<address>"}` (App\Http\WriteResponse) where a
  * plain form would get a redirect, and the page lands there with location.replace(): Back
  * then goes to what was under the entry the write was sent from, never to a page from
  * before the write. The worker still sees the POST and purges its stored pages first.
  *
- * A register or unregister is answered `{"next", "ok"}` and lands nowhere: with `ok` the
- * footer switches to the other form at once, without it a fresh copy of the same form takes
- * its place, and either way the loader refreshes every screen in place (refreshAll()), the
+ * A register, unregister or swap is answered `{"next", "ok"}` and lands nowhere: with `ok` the
+ * footer switches to the form that undoes it at once, without it the same form comes back
+ * fresh, and either way the loader refreshes every screen in place (refreshAll()), the
  * sheet staying open and the toast arriving with the refreshed screen. Only a refresh that
  * fails, or a page without the loader, lands on `next` as any other write does.
  *
@@ -29,8 +29,8 @@ import {removeToasts, showOfflineToast} from './toast.js';
 /** A programme sheet's hash, as programs/maths.js's hashTarget() reads it. */
 const PROGRAMME_HASH = /^#section-\d+-program-\d+$/;
 
-/** The register and unregister routes (program-register, program-unregister). */
-const PROGRAMME_WRITE = /\/programy\/\d+\/(prihlasit|odhlasit)$/;
+/** The register, unregister and swap routes (program-register, program-unregister, program-swap). */
+const PROGRAMME_WRITE = /\/programy\/\d+\/(prihlasit|odhlasit|vymenit)$/;
 
 /** The answer's `next` resolved against `base`, when it is a string on `origin`; else null. */
 export function nextOf(body, origin, base) {
@@ -95,39 +95,55 @@ export function follow(next) {
 	location.replace(next);
 }
 
-/** Whether `form` is a register or an unregister in a programme's sheet. */
+/** Whether `form` is a register, an unregister or a swap in a programme's sheet. */
 export function isProgrammeWrite(form) {
 	return PROGRAMME_WRITE.test(new URL(form.action, location.href).pathname);
 }
 
+/** Whether `form` takes its programme (a register, a swap) rather than leaves it. */
+function takes(form) {
+	return !/\/odhlasit$/.test(form.getAttribute('action'));
+}
+
 /**
  * Puts the other footer form of `template` (the sheet's `template[data-pg-sheet-forms]`, which
- * templates/_sheet_form.twig renders, as it renders every footer) in place of `form`, a
- * register for an unregister and the other way round, posting to the other verb of the same
- * programme. Returns the form now in place; the refresh's morph, which matches it by its
+ * templates/_sheet_form.twig renders, as it renders every footer) in place of `form`, an
+ * unregister for a register or a swap (whose line and ids go with it) and a register for an
+ * unregister, posting to its verb of the same programme. Returns the form now in place; the refresh's morph, which matches it by its
  * data-key, then finds it as the server has it.
  */
 export function switchForm(form, template) {
-	return placeForm(form, template, /\/prihlasit$/.test(form.getAttribute('action')) === false);
+	return placeForm(form, template, !takes(form));
 }
 
-/** Puts a fresh copy of the same footer form from `template` in place of `form`, without what a tap left on it. */
+/**
+ * Puts a fresh copy of the same footer form from `template` in place of `form`, without what a
+ * tap left on it. A swap's ids and line are the programme's own, so the template has none: it
+ * stays, and its button, which asks no question, is only enabled again.
+ */
 export function renewForm(form, template) {
-	return placeForm(form, template, /\/prihlasit$/.test(form.getAttribute('action')));
+	if (/\/vymenit$/.test(form.getAttribute('action'))) {
+		setButtons(form, false);
+
+		return form;
+	}
+
+	return placeForm(form, template, takes(form));
 }
 
 function placeForm(form, template, register) {
 	const fresh = document.importNode(template.content.querySelector('form[data-key="' + (register ? 'register' : 'unregister') + '"]'), true);
-	fresh.setAttribute('action', form.getAttribute('action').replace(/\/(prihlasit|odhlasit)$/, register ? '/prihlasit' : '/odhlasit'));
+	fresh.setAttribute('action', form.getAttribute('action').replace(/\/(prihlasit|odhlasit|vymenit)$/, register ? '/prihlasit' : '/odhlasit'));
 	form.replaceWith(fresh);
 
 	return fresh;
 }
 
 /**
- * The answer to a register or unregister, in place. `ok`: the footer switches to the other
- * form and the programme's cards take or lose the registered look at once; otherwise a fresh
- * copy of the same form comes back, without the flag of a confirmed unregister. Either way
+ * The answer to a register, unregister or swap, in place. `ok`: the footer switches to the
+ * other form and the programme's cards take or lose the registered look at once (the ones a
+ * swap gave up lose it with the refresh); otherwise the same form comes back, without the
+ * flag of a confirmed unregister. Either way
  * the button stays disabled, without the busy ring and marked data-write-pending, until the
  * refresh is in: a tap before it would meet the morph (a question asked and then wiped while
  * its flag stays, a write sent from a form the morph replaces). The refresh fetches the
@@ -141,7 +157,7 @@ function answerInPlace(form, ok) {
 	const id = form.closest('[data-pg-detail]').getAttribute('data-pg-detail');
 	const template = root.querySelector('template[data-pg-sheet-forms]');
 	if (ok) {
-		const registered = /\/prihlasit$/.test(form.getAttribute('action'));
+		const registered = takes(form);
 		root.querySelectorAll('.tl-card[data-pg-open="' + id + '"], .pl-item[data-pg-open="' + id + '"]').forEach(element => {
 			element.classList.toggle('is-registered', registered);
 		});

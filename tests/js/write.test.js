@@ -1,5 +1,5 @@
 import {refreshAll} from '/js/loader/loader.js';
-import {isProgrammeWrite, nextOf, reloadState, sameDocument, switchForm} from '/js/shell/write.js';
+import {isProgrammeWrite, nextOf, reloadState, renewForm, sameDocument, setButtons, switchForm} from '/js/shell/write.js';
 import {assert, test} from './harness.js';
 
 const holder = html => {
@@ -32,9 +32,10 @@ test('reloadState keeps the sheet entry for a programme next and drops it otherw
 	assert.equal(reloadState('http://x/k/profil#offline', null), null);
 });
 
-test('isProgrammeWrite is a register or an unregister and no other write', () => {
+test('isProgrammeWrite is a register, an unregister or a swap and no other write', () => {
 	assert.ok(isProgrammeWrite(form('/korbo26/programy/1/prihlasit')));
 	assert.ok(isProgrammeWrite(form('/korbo26/programy/1/odhlasit')));
+	assert.ok(isProgrammeWrite(form('/x/programy/11/vymenit')));
 	assert.ok(!isProgrammeWrite(form('/korbo26/profil/odpojit')));
 	assert.ok(!isProgrammeWrite(form('/korbo26/profil/odhlasit-zarizeni')));
 	assert.ok(!isProgrammeWrite(form('/korbo26/zpravy/odeslat')));
@@ -60,6 +61,35 @@ test('switchForm puts the other form from the template in place of the footer fo
 	assert.equal(register.getAttribute('action'), '/k/programy/7/prihlasit');
 	// the template keeps both forms for the next switch
 	assert.equal(template.content.querySelectorAll('form').length, 2);
+});
+
+const swapBox = () =>
+	holder(
+		'<form action="/k/programy/11/vymenit" data-key="swap"><p>L</p><input type="hidden" name="misto[]" value="10"><button>S</button></form>' +
+			'<template><form action="" data-key="register"><button>R</button></form><form action="" data-key="unregister"><button>U</button></form></template>',
+	);
+
+test('switchForm makes a swap the unregister form, its warning gone', () => {
+	const box = swapBox();
+
+	const unregister = switchForm(box.firstChild, box.querySelector('template'));
+	assert.equal(box.firstChild, unregister);
+	assert.equal(unregister.getAttribute('data-key'), 'unregister');
+	assert.equal(unregister.getAttribute('action'), '/k/programy/11/odhlasit');
+	assert.equal(box.querySelectorAll('p, input').length, 0);
+});
+
+test('renewForm leaves a refused swap in place, with its ids and its button back', () => {
+	const box = swapBox();
+	const swap = box.firstChild;
+	setButtons(swap, true);
+
+	assert.equal(renewForm(swap, box.querySelector('template')), swap);
+	assert.equal(box.firstChild, swap);
+	assert.equal(swap.getAttribute('action'), '/k/programy/11/vymenit');
+	assert.equal(swap.querySelector('input').value, '10');
+	assert.ok(!swap.querySelector('button').disabled);
+	assert.ok(!swap.querySelector('button').hasAttribute('aria-busy'));
 });
 
 test('refreshAll rejects when the loader is not running', () =>

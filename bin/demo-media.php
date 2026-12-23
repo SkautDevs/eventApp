@@ -1,15 +1,18 @@
 <?php
 
-// Puts a demo event's places and photos into its kissj fixtures, from the committed overlay
-// tests/fixtures/kissj/<slug>/demo.json (Tools\Fixtures\DemoMedia), and draws the photos
-// that are missing under www/events/<slug>/demo/ (Tools\Fixtures\DemoPhoto, needs GD with WebP):
+// Puts a demo event's places, photos, exclusive and auto-enrolled sections and capacities into
+// its kissj fixtures, from the committed overlay tests/fixtures/kissj/<slug>/demo.json
+// (Tools\Fixtures\DemoMedia), and draws the photos that are missing under
+// www/events/<slug>/demo/ (Tools\Fixtures\DemoPhoto, needs GD with WebP; when no
+// photo is missing, the stock image is enough):
 //
 //   docker run --rm -v "$PWD":/app -w /app php:8.5-alpine sh -c 'apk add --no-cache libwebp-dev libpng-dev libjpeg-turbo-dev >/dev/null && docker-php-ext-configure gd --with-webp --with-jpeg >/dev/null && docker-php-ext-install gd >/dev/null && php bin/demo-media.php <slug>'
 //
 // The converters write contract 3.0, so the order is: converter, then this, then
 // bin/kissj-fixtures.php <slug>. programme-list.json and participant.json are rewritten in
-// place; an existing photo is never redrawn (files under www/events/ are cached as
-// immutable, so a changed photo ships under a new name). Files written as root need a chown.
+// place, and occupancy.json (kissj's occupancy answer) is written beside them, or removed when
+// the overlay has no `capacities`; an existing photo is never
+// redrawn (files under www/events/ are cached as immutable, so a changed photo ships under a new name). Files written as root need a chown.
 
 declare(strict_types=1);
 
@@ -49,6 +52,12 @@ $demo = $read('demo.json');
 $list = DemoMedia::apply($read('programme-list.json'), $demo, $slug);
 $write('programme-list.json', $list);
 $write('participant.json', DemoMedia::applyToParticipant($read('participant.json'), $list));
+$occupancy = DemoMedia::occupancy($list, $demo);
+if ($occupancy !== null) {
+    $write('occupancy.json', $occupancy);
+} elseif (is_file($source . '/occupancy.json') && !unlink($source . '/occupancy.json')) {
+    throw new RuntimeException(sprintf('Cannot remove %s/occupancy.json', $source));
+}
 
 $drawn = 0;
 $names = DemoMedia::imageNames($demo);
@@ -60,11 +69,12 @@ foreach ($names as $name) {
 }
 
 printf(
-    "%d places (%d with GPS), %d programmes with photos, %d photo files (%d drawn) → %s\n",
+    "%d places (%d with GPS), %d programmes with photos, %d photo files (%d drawn), %d with a capacity → %s\n",
     count($list['places']),
     count(array_filter($list['places'], static fn(array $place): bool => $place['lat'] !== null)),
     count(array_filter($list['programmes'], static fn(array $programme): bool => $programme['images'] !== [])),
     count($names),
     $drawn,
+    count($occupancy['programmes'] ?? []),
     $source,
 );

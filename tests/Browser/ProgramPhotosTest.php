@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\Group;
  * A programme's photos in its sheet, on korbo26's demo photos: the gallery loads only once
  * its sheet opens (each photo `loading="lazy"` inside a body that is `display: none` while
  * closed), a loaded photo is marked `is-loaded`, the dots follow the strip's scroll, and a
- * revalidation morph keeps a loaded photo loaded (`data-morph-keep="class"`). Přehled's and
+ * revalidation morph keeps a loaded photo loaded (`data-morph-keep="class"`). Seznam's and
  * Moje's rows of a programme with photos carry the first one's thumbnail beside the name,
  * which leaves the time and the name where every other row has them, keeps clear of the
  * `probíhá` chip, and stays loaded through a morph too.
@@ -47,7 +47,7 @@ final class ProgramPhotosTest extends BrowserTestCase
 
     private static function openOverview(): void
     {
-        self::visit('/korbo26/programy/prehled');
+        self::visit('/korbo26/programy/seznam');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"][data-view="overview"]\') !== null;');
     }
 
@@ -159,7 +159,7 @@ final class ProgramPhotosTest extends BrowserTestCase
 
     /**
      * Only the rows of programmes with photos carry a frame: korbo26's demo data gives
-     * Volejbal, Speed dating, Matrix and Vzduchovky photos, all listed in Přehled. Every
+     * Volejbal, Speed dating, Matrix and Vzduchovky photos, all listed in Seznam. Every
      * thumbnail loads once it is scrolled to.
      */
     public function testOnlyRowsWithPhotosHaveThumbnails(): void
@@ -239,7 +239,7 @@ final class ProgramPhotosTest extends BrowserTestCase
 
     /**
      * Review Focus 2's thumbnail half, as testAMorphKeepsLoadedPhotosVisible: a loaded
-     * thumbnail in Přehled, a morph forced by pairing behind the screen's back (Moje's strip
+     * thumbnail in Seznam, a morph forced by pairing behind the screen's back (Moje's strip
      * arrives with it), and the thumbnail keeps `is-loaded` throughout and stays the same
      * element.
      */

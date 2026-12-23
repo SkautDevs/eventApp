@@ -55,7 +55,7 @@ final class DayChipsTest extends BrowserTestCase
         self::assertSame(1, self::script('return document.querySelectorAll(\'.day-chip[data-pg-kind="list"][aria-current="true"]\').length;'));
     }
 
-    /** Přehled is the same list component: a chip tap scrolls to its day, and the chip follows. */
+    /** Seznam is the same list component: a chip tap scrolls to its day, and the chip follows. */
     public function testTappingAnOverviewChipScrollsToItsDay(): void
     {
         self::openProgramScreen();

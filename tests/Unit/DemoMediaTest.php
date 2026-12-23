@@ -89,9 +89,89 @@ final class DemoMediaTest extends TestCase
         }
     }
 
+    /** Two sections and four programmes, in no id order: 4 and 7 of section A, 2 and 9 of section B. */
+    private static function sectionedList(): array
+    {
+        $list = self::list();
+        $list['sections'] = [['id' => 1, 'name' => 'A', 'description' => null], ['id' => 2, 'name' => 'B', 'description' => null]];
+        $list['programmes'] = [
+            self::programme(7, 'X'),
+            ['sectionId' => 2] + self::programme(9, 'X'),
+            self::programme(4, 'X'),
+            ['sectionId' => 2] + self::programme(2, 'X'),
+        ];
+
+        return $list;
+    }
+
+    /** The converters write no `isExclusive`, which the provider requires: every section gets one. */
+    public function testEverySectionSaysWhetherItIsExclusive(): void
+    {
+        $flags = static fn(array $demo): array => array_column(
+            DemoMedia::apply(self::sectionedList(), $demo, 'x')['sections'],
+            'isExclusive',
+            'name',
+        );
+
+        self::assertSame(['A' => false, 'B' => true], $flags(['exclusiveSections' => ['B']]));
+        self::assertSame(['A' => false, 'B' => false], $flags([]));
+    }
+
+    public function testEveryProgrammeOfAnAutoenrolledSectionIsAutoenrolled(): void
+    {
+        $list = self::sectionedList();
+        $out = DemoMedia::apply($list, ['autoenrolledSections' => ['B']], 'x');
+
+        self::assertSame([7 => false, 9 => true, 4 => false, 2 => true], array_column($out['programmes'], 'isAutoenrolled', 'id'));
+        $list['programmes'][0]['isAutoenrolled'] = true;
+        self::assertTrue(DemoMedia::apply($list, [], 'x')['programmes'][0]['isAutoenrolled'], 'the overlay names no section: the list decides');
+    }
+
+    public function testTheOccupancyHasARowForEveryProgrammeOfAnExclusiveSection(): void
+    {
+        $demo = ['exclusiveSections' => ['A', 'B'], 'capacities' => [30, 5, 2]];
+        $list = DemoMedia::apply(self::sectionedList(), $demo, 'x');
+
+        // in id order: the capacities cycle, enrolled is (id * 7) % (capacity + 1)
+        self::assertSame(['programmes' => [
+            ['id' => 2, 'capacity' => 30, 'enrolled' => 14],
+            ['id' => 4, 'capacity' => 5, 'enrolled' => 4],
+            ['id' => 7, 'capacity' => 2, 'enrolled' => 1],
+            ['id' => 9, 'capacity' => 30, 'enrolled' => 1],
+        ]], DemoMedia::occupancy($list, $demo));
+
+        $demo['exclusiveSections'] = ['B'];
+        $list = DemoMedia::apply(self::sectionedList(), $demo, 'x');
+        self::assertSame([2, 9], array_column(DemoMedia::occupancy($list, $demo)['programmes'] ?? [], 'id'));
+    }
+
+    public function testAnOverlayWithoutCapacitiesHasNoOccupancy(): void
+    {
+        $demo = ['exclusiveSections' => ['A']];
+
+        self::assertNull(DemoMedia::occupancy(DemoMedia::apply(self::sectionedList(), $demo, 'x'), $demo));
+    }
+
+    public function testASectionTheListDoesNotHaveThrows(): void
+    {
+        foreach (['exclusiveSections', 'autoenrolledSections'] as $key) {
+            try {
+                DemoMedia::apply(self::sectionedList(), [$key => ['Nikde']], 'x');
+                self::fail($key . ': an unknown section name must throw');
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('Nikde', $e->getMessage());
+            }
+        }
+    }
+
     public function testApplyIsIdempotent(): void
     {
-        $demo = ['places' => ['A' => ['lat' => 50.1, 'lng' => 15.2]], 'images' => ['1' => ['a', 'b'], '2' => ['a']]];
+        $demo = [
+            'places' => ['A' => ['lat' => 50.1, 'lng' => 15.2]],
+            'images' => ['1' => ['a', 'b'], '2' => ['a']],
+            'exclusiveSections' => ['S'],
+            'autoenrolledSections' => ['S'],
+        ];
         $once = DemoMedia::apply(self::list(), $demo, 'x');
 
         self::assertSame($once, DemoMedia::apply($once, $demo, 'x'));

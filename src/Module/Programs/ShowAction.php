@@ -7,14 +7,17 @@ namespace App\Module\Programs;
 use App\Auth\Authenticator;
 use App\Auth\CurrentParticipant;
 use App\EventConfig;
+use App\Http\ScreenMiddleware;
 use App\Module\Map\PlaceLinks;
 use App\Module\Programs\View\ProgramsPage;
 use App\Module\Programs\View\Sheet;
 use App\Module\Programs\View\SheetMessage;
 use App\Module\Programs\View\TimelinePage;
 use App\Program\Audience;
+use App\Program\Blocks;
 use App\Program\Place;
 use App\Program\ProgramDataException;
+use App\Program\Programme;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
 use App\Program\RegistrationWindow;
@@ -30,12 +33,13 @@ use Slim\Routing\RouteContext;
 use Slim\Views\Twig;
 
 /**
- * GET /programy, /programy/prehled and /programy/moje: the three views of the programme
- * (ScheduleBuilder), the one the route's `view` argument names painted first, the
- * timeline on the page the query `den` names (a day chip's link) or today's, every
- * sheet with its footer (SheetBuilder::footer()), the organisers' messages about it, its
+ * GET /programy and its four view addresses: the views of the programme
+ * (ScheduleBuilder), the one the route's `view` argument names painted first, or on the
+ * screen's own address the default (DefaultView), the timeline on the page the query `den`
+ * names (a day chip's link) or today's, Výběr's blocks (ChoiceBuilder), the free places
+ * there and in the sheets, every sheet with its footer (SheetBuilder::footer()), the organisers' messages about it, its
  * pin to the place on Místa (placeHref()) and its `Pro` fact (SheetBuilder::audience()),
- * and the toast a register or unregister left.
+ * and the toast a register, unregister or swap left.
  * The paired reader's own programmes are read best effort: a session kissj no longer
  * knows logs the reader out, and this very page says why; an outage leaves a notice.
  * A paired reader whose participant was read sees only the programmes offered to them
@@ -95,6 +99,10 @@ final class ShowAction
             $unavailable = true;
         }
 
+        // the event's blocks, so before the list is narrowed to one reader
+        $hasChoice = DefaultView::hasChoice($all, $sections);
+        $defaultView = DefaultView::of($this->event, $hasChoice, $now);
+
         // only what is offered to the reader's role and subcamp, and their own programmes;
         // a reader who is not paired, or whose participant could not be read, sees everything
         $all = Audience::filter($all, $read->participant);
@@ -152,24 +160,54 @@ final class ShowAction
 
         // asked after the read, which may have logged the reader out
         $paired = $this->auth->isLogged();
+
+        // Výběr: the blocks of what the reader is shown, so none for a reader offered none
+        $blocks = $hasChoice ? Blocks::of(ScheduleBuilder::withUniqueIds($all), $sections) : [];
+        // the free places, for Výběr and the sheets, never an old answer: a failure (or kissj
+        // marked down) shows none. An auto-enrolled programme has no places to read
+        $occupancy = [];
+        if (array_any($schedule->details, static fn(Sheet $detail): bool => !$detail->preregistered)) {
+            try {
+                $occupancy = $provider->getOccupancy();
+            } catch (ProgramUnavailableException|ProgramDataException) {
+                $occupancy = [];
+            }
+        }
+        $address = ScreenMiddleware::pageAddress($request);
+        $choice = ChoiceBuilder::build(
+            $blocks,
+            $sections,
+            array_map(static fn(Programme $programme): int => $programme->id, $mine),
+            $mineRead,
+            $occupancy,
+            // the sheet's hash on this address, as a Seznam row's link has it
+            static fn(Programme $programme): string => sprintf('%s#section-%d-program-%d', $address, $programme->sectionId, $programme->id),
+        );
+        $byId = array_column(ScheduleBuilder::withUniqueIds($all), null, 'id');
         $details = [];
         foreach ($schedule->details as $detail) {
             $details[] = $detail->completed(
                 $messages[$detail->id] ?? [],
                 $window === null && $paired
                     ? null
-                    : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now),
+                    : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now, isset($byId[$detail->id]) ? SheetBuilder::swapFrom($byId[$detail->id], $mine, $sections) : []),
                 $this->placeHref($detail, $places, $routes),
                 SheetBuilder::audience($detail->targetSubcamps, $subcampNames),
+                ChoiceBuilder::places($occupancy[$detail->id] ?? null),
             );
         }
 
-        // what a register or unregister said, on the page or fragment it lands on; taken after
+        // what a register, unregister or swap said, on the page or fragment it lands on; taken after
         // the reads, so a render that fails or is given up on while kissj answers leaves it
         $toast ??= $toasts->take($request);
 
         $page = new ProgramsPage(
-            view: self::view($args),
+            view: self::view($args, $defaultView, $hasChoice),
+            defaultView: $defaultView,
+            hasChoice: $hasChoice,
+            eventStart: DefaultView::eventStart($this->event),
+            choice: $choice,
+            choiceNotice: $paired && $window !== null ? SheetBuilder::closedWindow($window, $now)?->line : null,
             pages: $schedule->pages,
             activePage: self::pageOf($request, $schedule->pages) ?? $schedule->activePage,
             overview: $schedule->overview,
@@ -232,18 +270,21 @@ final class ShowAction
     }
 
     /**
-     * The view the route names (ProgramsModule), Harmonogram for a route that names none.
+     * The view the route names (ProgramsModule); the default for the screen's own route,
+     * which names none, and for Výběr on an event without blocks.
      *
      * @param array<string, string> $args
-     * @return 'overview'|'timeline'|'list'
+     * @param 'choice'|'timeline' $default
+     * @return 'overview'|'timeline'|'choice'|'list'
      */
-    private static function view(array $args): string
+    private static function view(array $args, string $default, bool $hasChoice): string
     {
-        $view = $args['view'] ?? 'timeline';
+        $view = $args['view'] ?? null;
 
         return match ($view) {
-            'overview', 'list' => $view,
-            default => 'timeline',
+            'overview', 'timeline', 'list' => $view,
+            'choice' => $hasChoice ? $view : $default,
+            default => $default,
         };
     }
 }

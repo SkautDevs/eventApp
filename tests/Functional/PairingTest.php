@@ -11,8 +11,10 @@ use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\SessionExpiredException;
 use App\Program\LocalProgramProvider;
+use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
 use Slim\App;
+use Tests\FixedClock;
 
 /**
  * Pairing is the only login: Profil starts it, the page polls eventApp, eventApp asks the
@@ -543,7 +545,7 @@ final class PairingTest extends AppTestCase
         self::assertStringNotContainsString('data-toast', $this->html($app, '/profil'), 'said once, on the landing');
     }
 
-    public function testAReaderWithoutProgrammesLandsOnPrehled(): void
+    public function testAReaderWithoutProgrammesLandsOnSeznam(): void
     {
         $app = $this->korbo(new class ($this->counted()) extends DelegatingProvider {
             public function getParticipant(string $sessionToken): Participant
@@ -553,7 +555,19 @@ final class PairingTest extends AppTestCase
         });
         $this->request($app, 'POST', '/profil/propojit');
 
-        self::assertSame(['status' => 'approved', 'next' => 'programy/prehled'], $this->poll($app));
+        self::assertSame(['status' => 'approved', 'next' => 'programy/seznam'], $this->poll($app));
+    }
+
+    /** While Program opens on Výběr a login lands there; from the event's start on Moje, as before. */
+    public function testALoginBeforeTheStartLandsOnVyber(): void
+    {
+        foreach (['2027-04-01T12:00:00+02:00' => 'programy/vyber', '2027-05-19T00:00:00+02:00' => 'programy/moje'] as $at => $landing) {
+            $_SESSION = [];
+            $app = $this->createApp('blocks', [ClockInterface::class => new FixedClock(new \DateTimeImmutable($at))], fixtureEvent: true);
+            $this->request($app, 'POST', '/profil/propojit');
+
+            self::assertSame(['status' => 'approved', 'next' => $landing], $this->poll($app), $at);
+        }
     }
 
     public function testALoginFromASheetReturnsToIt(): void
@@ -714,13 +728,13 @@ final class PairingTest extends AppTestCase
         $this->startWith($app, '103');
         self::assertSame(['status' => 'approved', 'next' => 'programy/moje'], $this->poll($app));
 
-        // 104 is for `ist` only: participant 3 (`tl`, no programmes) lands on Přehled, here through the check button
+        // 104 is for `ist` only: participant 3 (`tl`, no programmes) lands on Seznam, here through the check button
         $_SESSION = [];
         $app = $this->rolesApprovingAs(3);
         $this->startWith($app, '104');
         $response = $this->request($app, 'POST', '/profil/kontrola');
         self::assertSame(302, $response->getStatusCode());
-        self::assertSame('/roles/programy/prehled', $response->getHeaderLine('Location'));
+        self::assertSame('/roles/programy/seznam', $response->getHeaderLine('Location'));
     }
 
     public function testALoginFromASheetOfferedToTheReaderReturnsToIt(): void
@@ -768,7 +782,7 @@ final class PairingTest extends AppTestCase
     /** A list that cannot be read at the approval is no failed login: the landing counts the enrolments only. */
     public function testAnUnreadableListAtTheApprovalLandsByTheEnrolments(): void
     {
-        foreach ([1 => 'programy/moje', 2 => 'programy/prehled'] as $participantId => $landing) {
+        foreach ([1 => 'programy/moje', 2 => 'programy/seznam'] as $participantId => $landing) {
             $_SESSION = [];
             $local = new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/roles/fixtures', $this->stubState);
             $inner = new class ($local) extends DelegatingProvider {

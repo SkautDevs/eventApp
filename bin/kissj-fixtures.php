@@ -15,7 +15,9 @@
 // root-relative and served from www/ (bin/demo-media.php draws the photos, and runs
 // before this script, after a converter). registration.json is the
 // list's registration window, written when either end is set and removed when
-// it has none (the stub reads a missing file as no window). registered.json gives the
+// it has none (the stub reads a missing file as no window). occupancy.json, kissj's occupancy
+// answer where the fixtures have one, becomes the stub's `{"<id>": {"capacity": …, "enrolled": …}}`
+// and is removed where they have none. registered.json gives the
 // fixture participant, read through the session endpoint from participant.json, the
 // programmes kissj lists for them, keyed by their participant id. participants.json
 // (nicknames), roles.json (each role code with its participant ids) and subcamps.json (each
@@ -26,6 +28,7 @@
 declare(strict_types=1);
 
 use App\Program\KissjProgramProvider;
+use App\Program\Occupancy;
 use App\Program\Programme;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -51,13 +54,16 @@ $read = static function (string $file) use ($source): string {
 $list = $read('programme-list.json');
 $participantBody = $read('participant.json');
 
-// The queue is exactly the two calls below, in this order: the list (programmes, sections
-// and the window come from one response), then the session read.
+$occupancyBody = is_file($source . '/occupancy.json') ? $read('occupancy.json') : null;
+
+// The queue is exactly the calls below, in this order: the list (programmes, sections and the
+// window come from one response), the session read, then the occupancy where there is one.
 $provider = new KissjProgramProvider(
     http: new Client([
         'handler' => HandlerStack::create(new MockHandler([
             new Response(200, ['Content-Type' => 'application/json'], $list),
             new Response(200, ['Content-Type' => 'application/json'], $participantBody),
+            ...($occupancyBody === null ? [] : [new Response(200, ['Content-Type' => 'application/json'], $occupancyBody)]),
         ])),
         'base_uri' => 'https://kissj.example/',
     ]),
@@ -78,6 +84,10 @@ $window = $provider->getRegistrationWindow();
 // the session endpoint is what the provider reads a participant through; the token is a dummy
 $participant = $provider->getParticipant('fixtures');
 $registered = array_map(static fn(Programme $programme): int => $programme->id, $participant->programmes);
+$occupancy = array_map(
+    static fn(Occupancy $places): array => ['capacity' => $places->capacity, 'enrolled' => $places->enrolled],
+    $occupancyBody === null ? [] : $provider->getOccupancy(),
+);
 // the stub reads a missing key as false, so only the true ones are spelled out; a null
 // placeId and an empty images list are left out by Programme::toArray() already
 $programs = array_map(static function (array $program): array {
@@ -121,14 +131,20 @@ if ($window->start !== null || $window->end !== null) {
 } elseif (is_file($target . '/registration.json') && !unlink($target . '/registration.json')) {
     throw new RuntimeException(sprintf('Cannot remove %s/registration.json', $target));
 }
+if ($occupancyBody !== null) {
+    $write('occupancy.json', $occupancy);
+} elseif (is_file($target . '/occupancy.json') && !unlink($target . '/occupancy.json')) {
+    throw new RuntimeException(sprintf('Cannot remove %s/occupancy.json', $target));
+}
 
 printf(
-    "%d programmes, %d sections, %d places (places.json), %d registered for participant %d, registration %s → %s\n",
+    "%d programmes, %d sections, %d places (places.json), %d registered for participant %d, registration %s, %d with a capacity → %s\n",
     count($programs),
     count($sections),
     count($places),
     count($registered),
     $participant->id,
     $window->start === null && $window->end === null ? 'not set' : 'set',
+    count($occupancy),
     $target,
 );

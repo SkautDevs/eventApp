@@ -189,7 +189,7 @@ final class PairingState
 
     /**
      * Where the approval lands for the pending pairing's programme, relative to the event:
-     * `programy#section-<s>-program-<id>`, its sheet on Harmonogram; null when there is
+     * `programy#section-<s>-program-<id>`, its sheet on the default view; null when there is
      * none or it is malformed.
      */
     public function returnTarget(): ?string

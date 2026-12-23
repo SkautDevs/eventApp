@@ -8,6 +8,8 @@ declare(strict_types=1);
  * harness and the *.test.js files), served with its type and never cached; everything
  * else is the app, exactly as bin/router.php serves it. The test files import the code
  * under test by its unversioned URL, /js/<path>, which is the plain file www/js/<path>.
+ * The `blocks` fixture event (tests/fixtures/events/blocks) is served under /blocks/ as a
+ * shipped event is; it has no files under www/events/, so its worker never installs.
  * Test only: no server outside BrowserTestCase ever runs this.
  */
 $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
@@ -24,6 +26,13 @@ if (str_starts_with($path, '/__tests__/')) {
     header('Content-Type: ' . ($types[pathinfo($file, PATHINFO_EXTENSION)] ?? 'text/plain') . '; charset=utf-8');
     header('Cache-Control: no-store');
     readfile($file);
+
+    return true;
+}
+
+if (str_starts_with($path, '/blocks/')) {
+    require dirname(__DIR__, 2) . '/vendor/autoload.php';
+    App\Kernel::boot((string) $_SERVER['REQUEST_URI'], dirname(__DIR__) . '/fixtures/events')->run();
 
     return true;
 }

@@ -7,10 +7,15 @@ namespace Tests\Functional;
 use App\Module\Programs\View\Sheet;
 use App\Program\LocalProgramProvider;
 use App\Program\Participant;
+use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
+use App\Program\ProgramUnavailableException;
 use App\Program\Programme;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Clock\ClockInterface;
 use Tests\CoreStylesheet;
+use Tests\FixedClock;
 
 final class ProgramsTest extends AppTestCase
 {
@@ -131,7 +136,7 @@ final class ProgramsTest extends AppTestCase
     {
         $html = (string) $this->request($this->createApp('programs', fixtureEvent: true), 'GET', '/programy')->getBody();
 
-        // one card on the timeline, one row in Přehled, one sheet
+        // one card on the timeline, one row in Seznam, one sheet
         self::assertSame(1, preg_match_all('/<a class="tl-card[^"]*" href="[^"]*" data-key="2"/', $html));
         self::assertSame(1, preg_match_all('/<article class="pl-item[^"]*" data-key="2"/', $html));
         self::assertSame(1, substr_count($html, 'data-pg-detail="2"'));
@@ -246,6 +251,11 @@ final class ProgramsTest extends AppTestCase
                 return [];
             }
 
+            public function getOccupancy(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 throw new \LogicException('not used by this test');
@@ -266,6 +276,11 @@ final class ProgramsTest extends AppTestCase
                 throw new \LogicException('not used by this test');
             }
 
+            public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+            {
+                throw new \LogicException('not used by this test');
+            }
+
             public function revokeSession(string $sessionToken): void
             {
                 throw new \LogicException('not used by this test');
@@ -279,20 +294,339 @@ final class ProgramsTest extends AppTestCase
         )->getBody();
     }
 
-    /** The three views are named for what they are to a reader: the whole list, the schedule, and theirs. */
-    public function testTheViewTabsAreNamedPrehledHarmonogramAndMoje(): void
+    /** The views are named for what they are to a reader: the whole list, the schedule, and theirs. */
+    public function testTheViewTabsAreNamedSeznamHarmonogramAndMoje(): void
     {
         $html = (string) $this->request($this->createApp(), 'GET', '/programy')->getBody();
 
-        self::assertStringContainsString('<span class="tabs-label">Přehled</span>', $html);
+        self::assertStringContainsString('<span class="tabs-label">Seznam</span>', $html);
         self::assertStringContainsString('<span class="tabs-label">Harmonogram</span>', $html);
         self::assertStringContainsString('<span class="tabs-label">Moje</span>', $html);
         self::assertStringNotContainsString('>Timeline<', $html);
-        self::assertStringNotContainsString('>Seznam<', $html);
+        self::assertStringNotContainsString('>Přehled<', $html);
         // the keys the script and the stylesheet read are not copy, and stay
         self::assertStringContainsString('data-pg-view="overview"', $html);
         self::assertStringContainsString('data-pg-view="timeline"', $html);
         self::assertStringContainsString('data-pg-view="list"', $html);
+    }
+
+    /**
+     * The blocks fixture event's Program at $path, its clock at $at, for a logged-out reader
+     * or the participant $reader.
+     *
+     * @param array<string, mixed> $services
+     */
+    private function blocks(string $path, string $at, ?int $reader = null, array $services = []): string
+    {
+        $app = $this->createApp(
+            'blocks',
+            [ClockInterface::class => new FixedClock(new \DateTimeImmutable($at, new \DateTimeZone('Europe/Prague'))), ...$services],
+            fixtureEvent: true,
+        );
+        if ($reader !== null) {
+            $this->loginAs($app, $reader);
+        }
+        $response = $this->request($app, 'GET', $path);
+        self::assertSame(200, $response->getStatusCode(), $path);
+
+        return (string) $response->getBody();
+    }
+
+    /** The opening tag of the Program root. */
+    private static function root(string $html): string
+    {
+        self::assertSame(1, preg_match('/<div class="pg"[^>]*>/', $html, $root));
+
+        return $root[0];
+    }
+
+    public function testTheBarePathShowsVyberBeforeTheEventStarts(): void
+    {
+        foreach (['2027-04-01 12:00', '2027-05-18 23:59:59'] as $at) {
+            $html = $this->blocks('/programy', $at);
+            $root = self::root($html);
+
+            self::assertStringContainsString(' data-view="choice"', $root, $at);
+            self::assertStringContainsString(' data-default-view="choice"', $root, $at);
+            self::assertStringContainsString(' data-event-start="2027-05-19T00:00:00+02:00"', $root, $at);
+            self::assertStringContainsString('id="pg-view-choice"', $html, $at);
+        }
+    }
+
+    public function testTheBarePathShowsHarmonogramFromTheStart(): void
+    {
+        foreach (['2027-05-19 00:00', '2027-05-24 12:00'] as $at) {
+            $html = $this->blocks('/programy', $at);
+            $root = self::root($html);
+
+            self::assertStringContainsString(' data-view="timeline"', $root, $at);
+            self::assertStringContainsString(' data-default-view="timeline"', $root, $at);
+            // Výběr stays, on its pill
+            self::assertStringContainsString('data-pg-view="choice"', $html, $at);
+        }
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function viewAddresses(): array
+    {
+        return [
+            'seznam' => ['seznam', 'overview'],
+            'harmonogram' => ['harmonogram', 'timeline'],
+            'vyber' => ['vyber', 'choice'],
+            'moje' => ['moje', 'list'],
+        ];
+    }
+
+    #[DataProvider('viewAddresses')]
+    public function testEveryViewHasItsAddress(string $path, string $view): void
+    {
+        foreach (['2027-04-01 12:00' => 'choice', '2027-05-20 10:00' => 'timeline'] as $at => $default) {
+            $html = $this->blocks('/programy/' . $path, $at);
+            $root = self::root($html);
+
+            self::assertStringContainsString(' data-view="' . $view . '"', $root, $at);
+            self::assertStringContainsString(' data-default-view="' . $default . '"', $root, $at);
+            self::assertSame(1, preg_match_all('/<a class="tabs-tab"[^>]* aria-current="page"/', $html), $at);
+            self::assertMatchesRegularExpression('/aria-selected="true" data-pg-view="' . $view . '" aria-current="page"/', $html, $at);
+        }
+    }
+
+    public function testThePillsComeInOrder(): void
+    {
+        $html = $this->blocks('/programy', '2027-04-01 12:00');
+
+        preg_match_all('~<a class="tabs-tab"[^>]* href="([^"]+)"[^>]*>.*?<span class="tabs-label">([^<]+)</span></a>~', $html, $pills);
+        self::assertSame(['Seznam', 'Harmonogram', 'Výběr', 'Moje'], $pills[2]);
+        self::assertSame(
+            ['/blocks/programy/seznam', '/blocks/programy/harmonogram', '/blocks/programy/vyber', '/blocks/programy/moje'],
+            $pills[1],
+        );
+    }
+
+    public function testAnEventWithoutBlocksHasNoVyber(): void
+    {
+        $app = $this->createApp();
+        foreach (['/programy', '/programy/vyber'] as $path) {
+            $response = $this->request($app, 'GET', $path);
+            self::assertSame(200, $response->getStatusCode(), $path);
+            $html = (string) $response->getBody();
+
+            self::assertStringNotContainsString('href="/obrok19/programy/vyber"', $html, $path);
+            self::assertStringNotContainsString('pg-view-choice', $html, $path);
+            self::assertStringContainsString(' data-view="timeline"', self::root($html), $path);
+            self::assertStringContainsString(' data-default-view="timeline"', self::root($html), $path);
+        }
+    }
+
+    public function testAnEventWithoutDatesDefaultsToHarmonogram(): void
+    {
+        $root = self::root((string) $this->request($this->createApp(), 'GET', '/programy')->getBody());
+
+        self::assertStringContainsString(' data-default-view="timeline"', $root);
+        self::assertStringNotContainsString('data-event-start', $root);
+    }
+
+    /** The blocks are the event's: a reader no block is offered to (participant 4) still has Výběr. */
+    public function testAReaderWithoutABlockOfTheirOwnStillHasVyber(): void
+    {
+        $app = $this->createApp(
+            'blocks',
+            [ClockInterface::class => new FixedClock(new \DateTimeImmutable('2027-04-01T12:00:00+02:00'))],
+            fixtureEvent: true,
+        );
+        $this->loginAs($app, 4);
+
+        $html = (string) $this->request($app, 'GET', '/programy')->getBody();
+
+        self::assertStringContainsString(' data-view="choice"', self::root($html));
+        self::assertStringContainsString('id="pg-view-choice"', $html);
+    }
+
+    private const string OPEN = '2027-04-01 12:00';
+
+    /** Výběr's own markup: from its container to Moje's. */
+    private static function choice(string $html): string
+    {
+        self::assertSame(1, preg_match('~<div class="view view-choice".*?(?=<div class="view view-list")~s', $html, $view));
+
+        return $view[0];
+    }
+
+    /** @return array<string, string> each block's summary as plain text, by the block's id */
+    private static function summaries(string $choice): array
+    {
+        preg_match_all('~<details class="vb-block" id="([^"]+)".*?<summary[^>]*>(.*?)</summary>~s', $choice, $blocks);
+
+        return array_combine($blocks[1], array_map(
+            static fn(string $summary): string => trim((string) preg_replace('/\s+/', ' ', strip_tags($summary))),
+            $blocks[2],
+        ));
+    }
+
+    /** The card of programme $id on Výběr. */
+    private static function card(string $choice, int $id): string
+    {
+        self::assertSame(1, preg_match('~<article class="vb-card[^"]*" data-key="' . $id . '".*?</article>~s', $choice, $card));
+
+        return $card[0];
+    }
+
+    private static function places(string $card): ?string
+    {
+        return preg_match('~<p[^>]* data-places[^>]*>([^<]*)</p>~', $card, $places) === 1 ? $places[1] : null;
+    }
+
+    public function testVyberListsEveryBlockFolded(): void
+    {
+        $choice = self::choice($this->blocks('/programy/vyber', self::OPEN));
+
+        preg_match_all('~<details[^>]*>~', $choice, $tags);
+        self::assertSame(array_map(
+            static fn(string $key): string => '<details class="vb-block" id="' . $key . '" data-key="' . $key . '" data-morph-keep="open">',
+            ['blok-202705200900', 'blok-202705201230', 'blok-202705201430'],
+        ), $tags[0]);
+        self::assertStringContainsString('Čt 20. 5. · 9:00–12:30', self::summaries($choice)['blok-202705200900']);
+    }
+
+    public function testAPairedReaderSeesWhatTheyHold(): void
+    {
+        $choice = self::choice($this->blocks('/programy/vyber', self::OPEN, 1));
+        $summaries = self::summaries($choice);
+
+        self::assertStringContainsString('Zapsáno: Lezení', $summaries['blok-202705200900']);
+        self::assertStringContainsString('Nevybráno', $summaries['blok-202705201230']);
+        self::assertStringContainsString('>Zapsáno</span>', self::card($choice, 10));
+        self::assertStringNotContainsString('Zapsáno', self::card($choice, 11));
+        self::assertStringNotContainsString('pair-card', $choice);
+        self::assertStringNotContainsString('data-key="choice-notice"', $choice, 'the window is open');
+    }
+
+    public function testALoggedOutReaderSeesTheLoginCardAndNoClaims(): void
+    {
+        // before the window too, whose line is a paired reader's
+        foreach ([self::OPEN, '2027-03-01 12:00'] as $at) {
+            $choice = self::choice($this->blocks('/programy/vyber', $at));
+
+            self::assertStringContainsString('pair-card', $choice);
+            self::assertStringNotContainsString('Zapsáno', $choice);
+            self::assertStringNotContainsString('Nevybráno', $choice);
+            self::assertStringNotContainsString('Přihlašování', $choice);
+        }
+    }
+
+    /** A paired reader whose own list could not be read: every block, no login card, no guess. */
+    public function testWithoutTheReadersOwnListVyberClaimsNothing(): void
+    {
+        $choice = self::choice($this->blocks('/programy/vyber', self::OPEN, 1, [
+            ProgramProviderInterface::class => new class (self::blocksProvider()) extends DelegatingProvider {
+                public function getParticipant(string $sessionToken): Participant
+                {
+                    throw new ProgramUnavailableException('test');
+                }
+            },
+        ]));
+
+        self::assertCount(3, self::summaries($choice));
+        self::assertStringNotContainsString('pair-card', $choice);
+        self::assertStringNotContainsString('Zapsáno', $choice);
+        self::assertStringNotContainsString('Nevybráno', $choice);
+    }
+
+    public function testTheCardsShowTheirPlaces(): void
+    {
+        $choice = self::choice($this->blocks('/programy/vyber', self::OPEN));
+
+        self::assertSame('Volno 8 z 30', self::places(self::card($choice, 10)));
+        self::assertSame('Plno', self::places(self::card($choice, 21)));
+    }
+
+    /** @return array<string, array{\Throwable}> */
+    public static function occupancyFailures(): array
+    {
+        return [
+            'kissj is down, or its breaker open' => [new ProgramUnavailableException('test')],
+            'an answer that is no occupancy' => [new ProgramDataException('test')],
+        ];
+    }
+
+    #[DataProvider('occupancyFailures')]
+    public function testWithoutOccupancyThereAreNoPlaces(\Throwable $failure): void
+    {
+        $html = $this->blocks('/programy/vyber', self::OPEN, null, [
+            ProgramProviderInterface::class => new class (self::blocksProvider(), $failure) extends DelegatingProvider {
+                public function __construct(ProgramProviderInterface $inner, private readonly \Throwable $failure)
+                {
+                    parent::__construct($inner);
+                }
+
+                public function getOccupancy(): array
+                {
+                    throw $this->failure;
+                }
+            },
+        ]);
+
+        self::assertCount(3, self::summaries(self::choice($html)));
+        self::assertStringNotContainsString('data-places', $html);
+        self::assertStringNotContainsString('class="notice"', $html);
+    }
+
+    /** The blocks event's own local source, for a DelegatingProvider around it. */
+    private static function blocksProvider(): LocalProgramProvider
+    {
+        return new LocalProgramProvider(
+            dirname(__DIR__) . '/fixtures/events/blocks/fixtures',
+            sys_get_temp_dir() . '/eventapp-no-stub-state',
+            new FixedClock(new \DateTimeImmutable('2027-04-01T12:00:00+02:00')),
+        );
+    }
+
+    public function testBeforeTheWindowVyberSaysWhenItOpens(): void
+    {
+        foreach ([
+            '2027-03-01 12:00' => 'Přihlašování začne 15. 3. 2027 v 18:00',
+            '2027-05-24 12:00' => 'Přihlašování skončilo',
+        ] as $at => $line) {
+            $choice = self::choice($this->blocks('/programy/vyber', $at, 1));
+
+            self::assertMatchesRegularExpression('~<p[^>]* data-key="choice-notice">' . preg_quote($line, '~') . '</p>~', $choice, $at);
+            self::assertCount(3, self::summaries($choice), $at);
+        }
+    }
+
+    public function testAReaderOfferedNothingReadsTheEmptyLine(): void
+    {
+        $choice = self::choice($this->blocks('/programy/vyber', self::OPEN, 4));
+
+        self::assertStringContainsString('Pro tebe tu teď není nic k výběru.', $choice);
+        self::assertStringNotContainsString('<details', $choice);
+    }
+
+    public function testACardLinksItsSheetOnVyber(): void
+    {
+        $html = $this->blocks('/programy/vyber', self::OPEN);
+
+        self::assertStringContainsString('href="/blocks/programy/vyber#section-2-program-10"', self::card(self::choice($html), 10));
+        self::assertStringContainsString('id="section-2-program-10"', $html);
+        // the same link as Seznam's row has, on any address and with its query
+        foreach (['/programy/vyber', '/programy/harmonogram?den=20270520'] as $path) {
+            $html = $this->blocks($path, self::OPEN);
+            self::assertSame(1, preg_match('~<a class="pl-open" (href="[^"]*#section-2-program-10")~', $html, $row));
+            self::assertStringContainsString($row[1], self::card(self::choice($html), 10), $path);
+        }
+    }
+
+    public function testTheOldOverviewAddressIsGone(): void
+    {
+        self::assertSame(404, $this->request($this->createApp(), 'GET', '/programy/prehled')->getStatusCode());
+    }
+
+    public function testDayChipsLinkHarmonogram(): void
+    {
+        self::assertStringContainsString(
+            '<a class="day-chip" href="/blocks/programy/harmonogram?den=20270520"',
+            $this->blocks('/programy', '2027-04-01 12:00'),
+        );
     }
 
     /** Every reader-facing line on the screen addresses the reader as ty. */
@@ -348,10 +682,10 @@ final class ProgramsTest extends AppTestCase
      */
     public function testTheSheetClosesByLinkAndIsNotHiddenByMarkup(): void
     {
-        $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy/prehled')->getBody();
+        $html = (string) $this->request($this->createApp('korbo26'), 'GET', '/programy/seznam')->getBody();
 
-        self::assertStringContainsString('<a class="sheet-close" href="/korbo26/programy/prehled#zavrit" data-pg-close>✕ Zavřít</a>', $html);
-        self::assertStringContainsString('<a class="sheet-backdrop" href="/korbo26/programy/prehled#zavrit" data-pg-close aria-hidden="true" tabindex="-1"></a>', $html);
+        self::assertStringContainsString('<a class="sheet-close" href="/korbo26/programy/seznam#zavrit" data-pg-close>✕ Zavřít</a>', $html);
+        self::assertStringContainsString('<a class="sheet-backdrop" href="/korbo26/programy/seznam#zavrit" data-pg-close aria-hidden="true" tabindex="-1"></a>', $html);
         self::assertStringContainsString('<div class="sheet" data-key="sheet" data-pg-sheet data-morph-keep="class">', $html);
         self::assertStringNotContainsString('id="zavrit"', $html);
     }
@@ -422,6 +756,11 @@ final class ProgramsTest extends AppTestCase
                 return [];
             }
 
+            public function getOccupancy(): array
+            {
+                return [];
+            }
+
             public function startPairing(string $deviceId): \App\Program\Pairing
             {
                 return $this->inner->startPairing($deviceId);
@@ -440,6 +779,11 @@ final class ProgramsTest extends AppTestCase
             public function unregister(string $sessionToken, int $programmeId): void
             {
                 $this->inner->unregister($sessionToken, $programmeId);
+            }
+
+            public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+            {
+                throw new \LogicException('not used by this test');
             }
 
             public function revokeSession(string $sessionToken): void
@@ -502,16 +846,16 @@ final class ProgramsTest extends AppTestCase
         $second = $keys[1];
         self::assertSame(1, preg_match('/^page-(\d{8})$/', $second, $date));
 
-        $html = (string) $this->request($app, 'GET', '/programy?den=' . $date[1])->getBody();
+        $html = (string) $this->request($app, 'GET', '/programy/harmonogram?den=' . $date[1])->getBody();
 
         self::assertSame($second, self::activePage($html));
         self::assertMatchesRegularExpression(
-            '~<a class="day-chip" href="/korbo26/programy\?den=' . $date[1] . '" data-key="' . $second . '" data-pg-page="' . $second . '" data-pg-kind="timeline" aria-current="true" data-morph-keep="aria-current">~',
+            '~<a class="day-chip" href="/korbo26/programy/harmonogram\?den=' . $date[1] . '" data-key="' . $second . '" data-pg-page="' . $second . '" data-pg-kind="timeline" aria-current="true" data-morph-keep="aria-current">~',
             $html,
         );
         self::assertSame(1, substr_count($html, 'data-pg-kind="timeline" aria-current="true"'), 'one chip is current');
         // every timeline chip links its own date
-        preg_match_all('~<a class="day-chip" href="/korbo26/programy\?den=(\d{8})" data-key="page-(\d{8})"~', $html, $chips, PREG_SET_ORDER);
+        preg_match_all('~<a class="day-chip" href="/korbo26/programy/harmonogram\?den=(\d{8})" data-key="page-(\d{8})"~', $html, $chips, PREG_SET_ORDER);
         self::assertCount(count($keys), $chips);
         foreach ($chips as [, $linked, $keyed]) {
             self::assertSame($keyed, $linked);
@@ -533,7 +877,7 @@ final class ProgramsTest extends AppTestCase
     }
 
     /**
-     * Přehled's and Moje's days are both in the document, so each list's days carry ids of
+     * Seznam's and Moje's days are both in the document, so each list's days carry ids of
      * their own (`den-`, `moje-den-`), and each strip's chips link to its own on this address.
      */
     public function testListDaysCarryTheirOwnIds(): void
@@ -751,7 +1095,7 @@ final class ProgramsTest extends AppTestCase
     }
 
     /** @param list<int> $shown */
-    #[\PHPUnit\Framework\Attributes\DataProvider('audiences')]
+    #[DataProvider('audiences')]
     public function testProgramShowsTheReaderOnlyWhatIsForTheirRoleAndSubcamp(?int $participant, array $shown): void
     {
         $app = $this->createApp('roles', fixtureEvent: true);
@@ -762,7 +1106,7 @@ final class ProgramsTest extends AppTestCase
         $html = (string) $this->request($app, 'GET', '/programy')->getBody();
 
         self::assertSame($shown, self::viewIds($html, 'timeline'), 'Harmonogram');
-        self::assertSame($shown, self::viewIds($html, 'overview'), 'Přehled');
+        self::assertSame($shown, self::viewIds($html, 'overview'), 'Seznam');
         foreach ([101, 102, 103, 104, 105, 106, 107] as $id) {
             self::assertSame(in_array($id, $shown, true), str_contains($html, 'data-pg-detail="' . $id . '"'), 'the sheet of ' . $id);
         }

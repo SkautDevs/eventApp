@@ -7,6 +7,8 @@ namespace Tests\Unit;
 use App\Cache\FileCache;
 use App\Program\CachingProgramProvider;
 use App\Program\Freshness;
+use App\Program\KissjTransferException;
+use App\Program\Occupancy;
 use App\Program\Pairing;
 use App\Program\Place;
 use App\Program\PairingPoll;
@@ -22,14 +24,15 @@ use App\Program\Section;
 use App\Program\SubcampGroup;
 use App\Program\SessionExpiredException;
 use App\Program\ProgramUnavailableException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\FixedClock;
 
 final class CachingProgramProviderTest extends TestCase
 {
     private const array SECTIONS = [
-        10 => ['id' => 10, 'title' => 'Putování', 'description' => null],
-        1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null],
+        10 => ['id' => 10, 'title' => 'Putování', 'description' => null, 'exclusive' => true],
+        1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null, 'exclusive' => false],
     ];
 
     private const array PROGRAMMES = [[
@@ -663,7 +666,7 @@ final class CachingProgramProviderTest extends TestCase
      * A register refused as alreadyRegistered, or an unregister as notRegistered (kissj's
      * alreadyEnrolled and notEnrolled, renamed by KissjProgramProvider), says the cached
      * participant is not what kissj holds: the entry and the memo go, so the redirect shows
-     * kissj's state. Every other refusal keeps both.
+     * kissj's state. So does `conflict` (below); every other refusal keeps both.
      */
     public function testARefusalThatProvesTheEntryStaleForgetsIt(): void
     {
@@ -692,8 +695,8 @@ final class CachingProgramProviderTest extends TestCase
     /**
      * notFound, closed and notPossible say the programme list is not what kissj holds: the
      * programme is gone, the window moved, or the programme became preregistered. The list
-     * entry and its memo go, so the redirect's read refetches the list and the window. Any
-     * other refusal keeps the list.
+     * entry and its memo go, so the redirect's read refetches the list and the window. So do
+     * `started` and `conflict` (below); any other refusal keeps the list.
      */
     public function testARefusalThatProvesTheListStaleForgetsIt(): void
     {
@@ -721,6 +724,47 @@ final class CachingProgramProviderTest extends TestCase
                 self::assertSame(0, $inner->listCalls, $code);
             }
         }
+    }
+
+    /** @return iterable<string, array{\Closure(CachingProgramProvider): void, string, bool, bool}> the write, its refusal, whether the participant and the list are asked for again */
+    public static function clashes(): iterable
+    {
+        foreach (self::writes() as $verb => [$write]) {
+            if ($verb !== 'unregister') {
+                yield $verb . ', conflict' => [$write, 'conflict', true, true];
+            }
+            yield $verb . ', started' => [$write, 'started', false, true];
+        }
+    }
+
+    /**
+     * The sheet works the swap out from the cached participant and list, by kissj's own rule,
+     * and the lock from the list's starts: a `conflict` it did not see coming means either is
+     * out of date, a `started` the list.
+     */
+    #[DataProvider('clashes')]
+    public function testARefusalTheSheetDidNotForeseeForgetsWhatItWasDrawnFrom(\Closure $write, string $code, bool $asksForTheParticipant, bool $asksForTheList): void
+    {
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        $this->seed($key, self::sessionEntry(self::OLD_PROGRAMMES), 10);
+        $this->seed(CachingProgramProvider::LIST_KEY, self::listEntry(self::OLD_PROGRAMMES), 10);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->writeFailure = new RegistrationRefusedException($code);
+        $provider = $this->provider($inner);
+        self::assertSame(self::OLD_PROGRAMMES, self::mine($provider));
+        self::assertSame(self::OLD_PROGRAMMES, self::rows($provider->getPrograms()));
+
+        try {
+            $write($provider);
+            self::fail('the refusal was swallowed');
+        } catch (RegistrationRefusedException $e) {
+            self::assertSame($inner->writeFailure, $e);
+        }
+
+        self::assertSame($asksForTheParticipant ? self::PROGRAMMES : self::OLD_PROGRAMMES, self::mine($provider), 'the participant');
+        self::assertSame($asksForTheParticipant ? 1 : 0, $inner->identityCalls);
+        self::assertSame($asksForTheList ? self::PROGRAMMES : self::OLD_PROGRAMMES, self::rows($provider->getPrograms()), 'the list');
+        self::assertSame($asksForTheList ? 1 : 0, $inner->windowCalls, 'one fetch of the list');
     }
 
     /**
@@ -982,10 +1026,14 @@ final class CachingProgramProviderTest extends TestCase
         }
     }
 
-    /** Entries written by the release before the Programme objects read as they did, row for row. */
+    /**
+     * Entries written by the release before the Programme objects read as they did, row for
+     * row, once their sections carry the `exclusive` of contract 6.0; without it a list entry
+     * is a miss (testAListEntryWithoutTheExclusiveFlagIsReadAgain).
+     */
     public function testEntriesOfThePreviousReleaseAreRead(): void
     {
-        $list = json_decode('{"sections":{"10":{"id":10,"title":"Putování","description":null},"1":{"id":1,"title":"Hlavní program","description":null}},"programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}],"registration":{"start":"2027-03-15T18:00:00+01:00","end":"2027-05-19T00:00:00+02:00"}}', true);
+        $list = json_decode('{"sections":{"10":{"id":10,"title":"Putování","description":null,"exclusive":true},"1":{"id":1,"title":"Hlavní program","description":null,"exclusive":false}},"programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}],"registration":{"start":"2027-03-15T18:00:00+01:00","end":"2027-05-19T00:00:00+02:00"}}', true);
         $session = json_decode('{"id":1,"nickname":"Jana","programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}]}', true);
         $this->seed(CachingProgramProvider::LIST_KEY, $list, 10);
         $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), $session, 10);
@@ -1009,6 +1057,294 @@ final class CachingProgramProviderTest extends TestCase
             new Section(1, 'Vapro', null),
             Section::fromArray(['id' => 1, 'title' => 'Vapro', 'subTitle' => '1. blok']),
         );
+    }
+
+    /** Fifteen seconds of its own, whether PROGRAM_CACHE_TTL is longer, shorter or 0. */
+    public function testOccupancyIsCachedForFifteenSeconds(): void
+    {
+        $start = $this->now;
+        foreach ([300, 5, 0] as $ttl) {
+            $this->tearDown();
+            $this->setNow($start);
+            $inner = new FakeProgramProvider();
+            $inner->occupancy = [10 => new Occupancy(30, 22), 7 => new Occupancy(2, 5)];
+
+            // a provider each, as each request has its own: the entry answers, not the memo
+            self::assertEquals($inner->occupancy, $this->provider($inner, ttl: $ttl)->getOccupancy());
+            $this->setNow($start->modify('+15 seconds'));
+            $again = $this->provider($inner, ttl: $ttl)->getOccupancy();
+            self::assertEquals($inner->occupancy, $again);
+            self::assertSame([10, 7], array_keys($again), 'in the source\'s order');
+            self::assertSame(1, $inner->occupancyCalls, "ttl {$ttl}");
+
+            $this->setNow($start->modify('+16 seconds'));
+            $this->provider($inner, ttl: $ttl)->getOccupancy();
+            self::assertSame(2, $inner->occupancyCalls, "ttl {$ttl}");
+        }
+    }
+
+    /** Free places from a minute ago are worse than none: past its seconds the entry is no fallback. */
+    public function testOccupancyIsNeverServedStale(): void
+    {
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 10, 'capacity' => 30, 'enrolled' => 22]], 16);
+        $inner = new FakeProgramProvider();
+        $inner->occupancyFailure = self::down();
+        $provider = $this->provider($inner);
+
+        foreach (['the first read', 'the second read of the same request'] as $label) {
+            try {
+                $provider->getOccupancy();
+                self::fail($label . ' was served an expired entry');
+            } catch (ProgramUnavailableException $e) {
+                self::assertSame($inner->occupancyFailure, $e, $label);
+            }
+        }
+        self::assertSame(1, $inner->occupancyCalls, 'an outage costs one timeout per request');
+        self::assertSame([], $this->reported);
+    }
+
+    /** The numbers are optional: while the breaker is open no request waits for a timeout to get them. */
+    public function testOccupancyIsNotAskedForWhileTheBreakerIsOpen(): void
+    {
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 10, 'capacity' => 30, 'enrolled' => 22]], 16);
+        $this->seed(CachingProgramProvider::DOWN_KEY, null, 59);
+        $inner = new FakeProgramProvider();
+        try {
+            $this->provider($inner)->getOccupancy();
+            self::fail('an expired entry was served');
+        } catch (ProgramUnavailableException) {
+            self::assertSame(0, $inner->occupancyCalls);
+        }
+
+        // a fresh entry needs no kissj
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 10, 'capacity' => 30, 'enrolled' => 22]], 5);
+        self::assertEquals([10 => new Occupancy(30, 22)], $this->provider($inner)->getOccupancy());
+        self::assertSame(0, $inner->occupancyCalls);
+    }
+
+    /** Another request holds the lock: one with only an expired entry waits, then asks itself, and never shows the old numbers. */
+    public function testALockedOccupancyIsWaitedForNotServedExpired(): void
+    {
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 10, 'capacity' => 30, 'enrolled' => 22]], 16);
+        $release = $this->cache()->tryLock(CachingProgramProvider::OCCUPANCY_KEY);
+        self::assertNotNull($release);
+        $inner = new FakeProgramProvider();
+        $inner->occupancy = [10 => new Occupancy(30, 23)];
+        try {
+            self::assertEquals($inner->occupancy, $this->provider($inner, lockWait: 0.05)->getOccupancy());
+        } finally {
+            $release();
+        }
+    }
+
+    public function testAnOccupancyEntryOfTheWrongShapeIsAMiss(): void
+    {
+        foreach ([['x'], [['id' => 10, 'capacity' => 30]], [['id' => '10', 'capacity' => 30, 'enrolled' => 1]], ['a' => []], 'x'] as $data) {
+            $this->seed(CachingProgramProvider::OCCUPANCY_KEY, $data, 5);
+            $inner = new FakeProgramProvider();
+            self::assertSame([], $this->provider($inner)->getOccupancy());
+            self::assertSame(1, $inner->occupancyCalls, (string) json_encode($data));
+        }
+    }
+
+    /** @return iterable<string, array{\Closure(CachingProgramProvider): void}> */
+    public static function writes(): iterable
+    {
+        yield 'register' => [static fn(CachingProgramProvider $p) => $p->register(self::TOKEN, 5)];
+        yield 'unregister' => [static fn(CachingProgramProvider $p) => $p->unregister(self::TOKEN, 5)];
+        yield 'swap' => [static fn(CachingProgramProvider $p) => $p->swap(self::TOKEN, 5, [6])];
+    }
+
+    /** @param \Closure(CachingProgramProvider): void $write */
+    #[DataProvider('writes')]
+    public function testAWriteOfThisDeviceForgetsTheOccupancy(\Closure $write): void
+    {
+        $inner = new FakeProgramProvider();
+        $inner->occupancy = [5 => new Occupancy(30, 22)];
+        $provider = $this->provider($inner);
+        $provider->getOccupancy();
+
+        $write($provider);
+
+        self::assertNull($this->cache()->get(CachingProgramProvider::OCCUPANCY_KEY), 'the entry is gone');
+        $inner->occupancy = [5 => new Occupancy(30, 23)];
+        self::assertEquals($inner->occupancy, $provider->getOccupancy(), 'the memo is gone too');
+        self::assertSame(2, $inner->occupancyCalls);
+    }
+
+    /** The occupancy is one entry for the whole event: a write never queues behind a reader's fetch of it. */
+    public function testAWriteDoesNotWaitForTheOccupancysLock(): void
+    {
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 5, 'capacity' => 30, 'enrolled' => 22]], 5);
+        $held = $this->cache()->tryLock(CachingProgramProvider::OCCUPANCY_KEY);
+        self::assertNotNull($held);
+        try {
+            $start = microtime(true);
+            $this->provider(new FakeProgramProvider(), lockWait: 2.0)->register(self::TOKEN, 5);
+            self::assertLessThan(1.0, microtime(true) - $start);
+            self::assertNull($this->cache()->get(CachingProgramProvider::OCCUPANCY_KEY), 'forgotten all the same');
+        } finally {
+            $held();
+        }
+    }
+
+    /** Numbers from just before a write are a moment's reading like any: kept, or every write would cost the event a fetch more. */
+    public function testAnOccupancyFetchOvertakenByAWriteIsStored(): void
+    {
+        $writer = $this->provider(new FakeProgramProvider(), lockWait: 0.1);
+        $inner = new FakeProgramProvider();
+        $inner->occupancy = [5 => new Occupancy(30, 22)];
+        $inner->duringOccupancy = static fn() => $writer->register(self::TOKEN, 5);
+
+        self::assertEquals($inner->occupancy, $this->provider($inner)->getOccupancy());
+        self::assertEquals($inner->occupancy, $this->provider($inner)->getOccupancy());
+        self::assertSame(1, $inner->occupancyCalls, 'the entry answers the next request');
+    }
+
+    /** @return iterable<string, array{\Closure(CachingProgramProvider): void, \Throwable, bool, bool}> the write, its failure, whether the occupancy and the session entry stay */
+    public static function failedWrites(): iterable
+    {
+        foreach (self::writes() as $verb => [$write]) {
+            if ($verb !== 'unregister') {
+                yield $verb . ', full' => [$write, new RegistrationRefusedException('full'), false, true];
+            }
+            yield $verb . ', closed' => [$write, new RegistrationRefusedException('closed'), true, true];
+            yield $verb . ', notRegistered' => [$write, new RegistrationRefusedException('notRegistered'), false, false];
+            yield $verb . ', an outage' => [$write, self::down(), true, true];
+        }
+    }
+
+    /** `full` disproves the numbers and nothing about the participant; an outage says nothing. */
+    #[DataProvider('failedWrites')]
+    public function testWhatAFailedWriteForgets(\Closure $write, \Throwable $failure, bool $occupancyStays, bool $sessionStays): void
+    {
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 5, 'capacity' => 30, 'enrolled' => 22]], 5);
+        $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), self::sessionEntry([]), 5);
+        $inner = new FakeProgramProvider();
+        $inner->writeFailure = $failure;
+        try {
+            $write($this->provider($inner));
+            self::fail('the failure was swallowed');
+        } catch (\RuntimeException $e) {
+            self::assertSame($failure, $e);
+        }
+
+        self::assertSame($occupancyStays, $this->cache()->get(CachingProgramProvider::OCCUPANCY_KEY) !== null, 'occupancy');
+        self::assertSame($sessionStays, $this->cache()->get(CachingProgramProvider::sessionKey(self::TOKEN)) !== null, 'session');
+    }
+
+    /** @return iterable<string, array{\RuntimeException, bool}> what the occupancy read fails with, and whether all of kissj is down */
+    public static function occupancyFailures(): iterable
+    {
+        yield 'nonsense' => [new ProgramDataException('kissj sent no list'), false];
+        yield 'an HTTP error' => [KissjTransferException::on('the occupancy endpoint', 500, new \RuntimeException()), false];
+        yield 'no answer' => [KissjTransferException::on('the occupancy endpoint', null, new \RuntimeException()), true];
+    }
+
+    /** The numbers are optional: their endpoint alone failing must not make the readers' pages stale. */
+    #[DataProvider('occupancyFailures')]
+    public function testOnlyAnUnreachableKissjOpensTheBreakerFromTheOccupancy(\RuntimeException $failure, bool $down): void
+    {
+        $this->seed(CachingProgramProvider::LIST_KEY, self::listEntry(self::OLD_PROGRAMMES), 400);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $inner->occupancyFailure = $failure;
+        $provider = $this->provider($inner);
+        try {
+            $provider->getOccupancy();
+            self::fail('the failure was swallowed');
+        } catch (\RuntimeException $e) {
+            self::assertSame($failure, $e);
+        }
+
+        self::assertSame($down, $this->cache()->get(CachingProgramProvider::DOWN_KEY) !== null, 'the breaker');
+        $expected = $down ? self::OLD_PROGRAMMES : self::PROGRAMMES;
+        self::assertSame($expected, self::rows($provider->getPrograms()), 'the same request');
+        self::assertSame($expected, self::rows($this->provider($inner)->getPrograms()), 'the next one');
+        self::assertSame($down ? 0 : 1, $inner->windowCalls);
+    }
+
+    /** One fetch serves everybody who waited for it. */
+    public function testAReaderWaitingForTheOccupancyGetsTheHoldersEntry(): void
+    {
+        $this->seed(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 5, 'capacity' => 30, 'enrolled' => 22]], 16);
+        $cache = $this->contendedCache(fn() => $this->cache()->set(CachingProgramProvider::OCCUPANCY_KEY, [['id' => 5, 'capacity' => 30, 'enrolled' => 23]]));
+        $inner = new FakeProgramProvider();
+
+        self::assertEquals([5 => new Occupancy(30, 23)], $this->provider($inner, cache: $cache)->getOccupancy());
+        self::assertSame(0, $inner->occupancyCalls);
+    }
+
+    /** Its holder's failure is everybody's too, or a broken endpoint would be asked once per waiter, one after another. */
+    public function testAReaderWaitingForAFailedOccupancyFetchDoesNotAskAgain(): void
+    {
+        $holder = new FakeProgramProvider();
+        $holder->occupancyFailure = new ProgramDataException('kissj sent no list');
+        $cache = $this->contendedCache(function () use ($holder): void {
+            try {
+                $this->provider($holder)->getOccupancy();
+                self::fail('the failure was swallowed');
+            } catch (ProgramDataException) {
+            }
+        });
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+        $provider = $this->provider($inner, cache: $cache);
+        try {
+            $provider->getOccupancy();
+            self::fail('there was nothing to show');
+        } catch (ProgramUnavailableException) {
+            self::assertSame(0, $inner->occupancyCalls);
+        }
+        self::assertSame(self::PROGRAMMES, self::rows($provider->getPrograms()), 'the other reads are still asked for');
+    }
+
+    public function testSwapForgetsTheSessionEntryAsARegisterDoes(): void
+    {
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        // a success, and the refusal that says the cached participant is not what kissj holds
+        foreach ([null, new RegistrationRefusedException('notRegistered')] as $failure) {
+            $this->tearDown();
+            $this->seed($key, self::sessionEntry(self::OLD_PROGRAMMES), 10);
+            $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+            $inner->writeFailure = $failure;
+            $provider = $this->provider($inner);
+            self::assertSame(self::OLD_PROGRAMMES, self::mine($provider));
+
+            try {
+                $provider->swap(self::TOKEN, 5, [6, 7]);
+                self::assertNull($failure, 'the refusal was swallowed');
+            } catch (RegistrationRefusedException $e) {
+                self::assertSame($failure, $e);
+            }
+
+            self::assertSame([[self::TOKEN, 5, [6, 7]]], $inner->swaps);
+            self::assertNull($this->cache()->get($key), 'the entry is gone');
+            self::assertSame(self::PROGRAMMES, self::mine($provider));
+            self::assertSame(1, $inner->identityCalls);
+        }
+    }
+
+    /**
+     * Contract 6.0, with no backward compatibility: a list entry from a release before the
+     * flag is of the wrong shape, fresh or stale, or no section would be exclusive until it
+     * expired.
+     */
+    public function testAListEntryWithoutTheExclusiveFlagIsReadAgain(): void
+    {
+        $sections = array_map(static fn(array $row): array => array_diff_key($row, ['exclusive' => true]), self::SECTIONS);
+        $old = ['sections' => $sections] + self::listEntry(self::OLD_PROGRAMMES);
+        $notBool = ['sections' => [1 => ['exclusive' => 1] + self::SECTIONS[1]]] + self::listEntry(self::OLD_PROGRAMMES);
+        foreach ([$old, $notBool] as $entry) {
+            $this->tearDown();
+            $this->seed(CachingProgramProvider::LIST_KEY, $entry, 10);
+            $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);
+            self::assertSame(self::SECTIONS, self::sectionRows($this->provider($inner)->getSections()));
+            self::assertSame(1, $inner->windowCalls);
+        }
+
+        $this->seed(CachingProgramProvider::LIST_KEY, $old, 400);
+        $inner->failure = self::down();
+        $this->expectException(ProgramUnavailableException::class);
+        $this->provider($inner)->getPrograms();
     }
 
     public function testPlacesAreCachedWithTheList(): void
@@ -1379,6 +1715,20 @@ final class FakeProgramProvider implements ProgramProviderInterface
 
     public int $rolesCalls = 0;
 
+    public int $occupancyCalls = 0;
+
+    /** @var array<int, Occupancy> what getOccupancy() answers */
+    public array $occupancy = [];
+
+    /** thrown by getOccupancy() */
+    public ?\Throwable $occupancyFailure = null;
+
+    /** run by getOccupancy() after it has its answer: what another request does meanwhile */
+    public ?\Closure $duringOccupancy = null;
+
+    /** @var list<array{string, int, list<int>}> swap()'s calls */
+    public array $swaps = [];
+
     /** @var list<RoleGroup> what getRoles() answers */
     public array $roles = [];
 
@@ -1417,7 +1767,7 @@ final class FakeProgramProvider implements ProgramProviderInterface
     /** thrown by getRoles() */
     public ?\Throwable $rolesFailure = null;
 
-    /** thrown by register() and unregister() */
+    /** thrown by register(), unregister() and swap() */
     public ?\Throwable $writeFailure = null;
 
     /** thrown by revokeSession() */
@@ -1532,6 +1882,19 @@ final class FakeProgramProvider implements ProgramProviderInterface
         return $this->subcampGroups;
     }
 
+    public function getOccupancy(): array
+    {
+        $this->occupancyCalls++;
+        if ($this->occupancyFailure !== null) {
+            throw $this->occupancyFailure;
+        }
+        if ($this->duringOccupancy !== null) {
+            ($this->duringOccupancy)();
+        }
+
+        return $this->occupancy;
+    }
+
     public function startPairing(string $deviceId): Pairing
     {
         $this->startCalls++;
@@ -1557,6 +1920,14 @@ final class FakeProgramProvider implements ProgramProviderInterface
     public function unregister(string $sessionToken, int $programmeId): void
     {
         $this->writes['unregister'][] = [$sessionToken, $programmeId];
+        if ($this->writeFailure !== null) {
+            throw $this->writeFailure;
+        }
+    }
+
+    public function swap(string $sessionToken, int $programmeId, array $withdrawFrom): void
+    {
+        $this->swaps[] = [$sessionToken, $programmeId, $withdrawFrom];
         if ($this->writeFailure !== null) {
             throw $this->writeFailure;
         }

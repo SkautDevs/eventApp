@@ -8,27 +8,32 @@
         {
             "id": 1,
             "name": "Úvodní přednáška",
-            "description": null
+            "description": null,
+            "isExclusive": false
         },
         {
             "id": 2,
             "name": "1. sekce",
-            "description": null
+            "description": null,
+            "isExclusive": false
         },
         {
             "id": 3,
             "name": "2. sekce",
-            "description": null
+            "description": null,
+            "isExclusive": false
         },
         {
             "id": 4,
             "name": "3. sekce",
-            "description": null
+            "description": null,
+            "isExclusive": false
         },
         {
             "id": 5,
             "name": "Závěrečná přednáška",
-            "description": null
+            "description": null,
+            "isExclusive": false
         }
     ],
     "places": [

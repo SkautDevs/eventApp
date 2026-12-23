@@ -5,29 +5,13 @@
     },
     "programmes": [
         {
-            "id": 1,
-            "name": "Otevřena Registrace",
-            "sectionId": 1,
+            "id": 9,
+            "name": "VýRoN",
+            "sectionId": 4,
             "description": "",
-            "place": "Celý tábor",
-            "placeId": 1,
-            "start": "2027-05-19T12:00:00+02:00",
-            "end": "2027-05-19T12:30:00+02:00",
-            "isAutoenrolled": false,
-            "targetRoles": [
-                "ist",
-                "pl"
-            ],
-            "images": []
-        },
-        {
-            "id": 8,
-            "name": "zpíváme večerku",
-            "sectionId": 2,
-            "description": "",
-            "place": "Louka u stage",
-            "placeId": 11,
-            "start": "2027-05-19T22:45:00+02:00",
+            "place": "Zelená louka",
+            "placeId": 19,
+            "start": "2027-05-19T21:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
             "targetRoles": [
@@ -37,76 +21,12 @@
             "images": []
         },
         {
-            "id": 15,
-            "name": "just dance",
-            "sectionId": 2,
-            "description": "",
-            "place": "Malé šapitó",
-            "placeId": 12,
-            "start": "2027-05-19T15:00:00+02:00",
-            "end": "2027-05-19T18:00:00+02:00",
-            "isAutoenrolled": false,
-            "targetRoles": [
-                "ist",
-                "pl"
-            ],
-            "images": []
-        },
-        {
-            "id": 22,
-            "name": "stálá místa: fotokotek slacklines volejbal workoout hriste lanove aktivity hamakový háj potrav. banka landart galerie",
-            "sectionId": 2,
-            "description": "",
-            "place": "Dopro - aktivity celou dobu",
-            "placeId": 3,
-            "start": "2027-05-19T12:00:00+02:00",
-            "end": "2027-05-19T21:45:00+02:00",
-            "isAutoenrolled": false,
-            "targetRoles": [
-                "ist",
-                "pl"
-            ],
-            "images": []
-        },
-        {
-            "id": 29,
-            "name": "Čas na jídlo",
-            "sectionId": 1,
-            "description": "",
-            "place": "Celý tábor",
-            "placeId": 1,
-            "start": "2027-05-20T12:30:00+02:00",
-            "end": "2027-05-20T14:30:00+02:00",
-            "isAutoenrolled": false,
-            "targetRoles": [
-                "ist",
-                "pl"
-            ],
-            "images": []
-        },
-        {
-            "id": 36,
-            "name": "zpíváme večerku",
-            "sectionId": 2,
+            "id": 32,
+            "name": "VaPro",
+            "sectionId": 3,
             "description": "",
             "place": "Louka u stage",
             "placeId": 11,
-            "start": "2027-05-20T22:45:00+02:00",
-            "end": "2027-05-20T23:00:00+02:00",
-            "isAutoenrolled": false,
-            "targetRoles": [
-                "ist",
-                "pl"
-            ],
-            "images": []
-        },
-        {
-            "id": 43,
-            "name": "VaPro",
-            "sectionId": 2,
-            "description": "",
-            "place": "Žlutá louka",
-            "placeId": 22,
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
@@ -117,14 +37,14 @@
             "images": []
         },
         {
-            "id": 50,
-            "name": "Relax studio",
-            "sectionId": 2,
+            "id": 48,
+            "name": "VýRo",
+            "sectionId": 4,
             "description": "",
             "place": "Červená louka",
             "placeId": 20,
             "start": "2027-05-20T09:00:00+02:00",
-            "end": "2027-05-20T12:15:00+02:00",
+            "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
             "targetRoles": [
                 "ist",

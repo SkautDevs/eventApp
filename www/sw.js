@@ -465,7 +465,7 @@ function refill() {
 }
 
 /**
- * A register or unregister www/js/shell/write.js answers in place (`X-Write: 1`, answered
+ * A register, unregister or swap www/js/shell/write.js answers in place (`X-Write: 1`, answered
  * `{"next", "ok"}`) is followed by no navigation, so no page() refills what the purge took:
  * the worker refills it here, for the identity in the cookie, which such a write leaves as it
  * was. Any other write lands on a page, whose page() refills. Returns `response` as it is.
