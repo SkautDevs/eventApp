@@ -23,11 +23,12 @@ final class TouchTargetTest extends BrowserTestCase
         return small;
         JS;
 
-    /** The title's box against the bar's inner right edge (its content box), and the page's width. */
+    /** The title's box against the room it has (up to the mode icon, else the bar's content box), and the page's width. */
     private const string BAR = <<<'JS'
         const bar = document.querySelector('.appbar');
         const title = document.querySelector('.appbar-title').getBoundingClientRect();
-        const inner = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+        const mode = bar.querySelector('.appbar-mode');
+        const inner = mode ? mode.getBoundingClientRect().left : bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
         return {
             width: window.innerWidth,
             scrollWidth: document.documentElement.scrollWidth,
@@ -45,7 +46,8 @@ final class TouchTargetTest extends BrowserTestCase
         self::$browser->manage()->deleteAllCookies();
         self::visit('/korbo26/profil');
         self::waitFor('return document.readyState === "complete";');
-        self::assertSame([], self::script(self::SMALL, [['.appbar-brand', '.tab', '.btn']]));
+        self::waitFor('return !document.querySelector(".appbar-mode").hidden;');
+        self::assertSame([], self::script(self::SMALL, [['.appbar-brand', '.appbar-mode', '.tab', '.btn']]));
 
         // logged out, a programme's sheet offers the way to log in: a full-width button, not a bare inline link
         self::visit('/korbo26/programy');
@@ -61,11 +63,11 @@ final class TouchTargetTest extends BrowserTestCase
         self::assertSame('Les', self::script('return document.querySelector(".sheet-body.is-open .place-pin").textContent.trim();'));
         self::assertSame([], self::script(self::SMALL, [['.sheet-body.is-open .place-pin']]));
 
-        // paired, so the personal list has a strip of its own to measure, and Profil its mode control
+        // paired, so the personal list has a strip of its own to measure
         self::pair();
         self::visit('/korbo26/profil');
         self::waitFor('return document.readyState === "complete";');
-        self::assertSame([], self::script(self::SMALL, [['.tab', '.btn', '.mode-control label']]));
+        self::assertSame([], self::script(self::SMALL, [['.tab', '.btn', '.appbar-mode']]));
 
         self::visit('/korbo26/programy');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
@@ -130,7 +132,7 @@ final class TouchTargetTest extends BrowserTestCase
     }
 
     /**
-     * Napiš organizátorům on obrok19: Informace's two view pills, the Zprávy view's two
+     * Napiš organizátorům on obrok19: Nástěnka's three view pills, the Zprávy view's two
      * kinds (the whole label is the target), its button, and on the admin page a message's
      * `Vyřízeno` and the `Smazat…` summary that reveals the delete. The message is sent
      * through the form first. Then obrok27's Zprávy view, for the call button of its crisis
@@ -139,29 +141,55 @@ final class TouchTargetTest extends BrowserTestCase
     public function testTheViewPillsTheMessageFormAndTheAdminInboxControlsAreAtLeast44By44(): void
     {
         self::pair('obrok19');
-        self::visit('/obrok19/informace');
+        self::visit('/obrok19/nastenka');
         self::waitFor('const r = document.querySelector("[data-info-root]"); return r !== null && r.dataset.infoReady === "1";');
-        self::assertSame(2, self::script('return document.querySelectorAll(".infoview .tabs-tab").length;'));
+        self::assertSame(3, self::script('return document.querySelectorAll(".infoview .tabs-tab").length;'));
         self::assertSame([], self::script(self::SMALL, [['.infoview .tabs-tab', '.tab']]));
 
         self::tap('#info-tab-inbox');
-        self::waitFor('return location.pathname === "/obrok19/informace/zpravy" && document.querySelector("form[data-inbox-form]").getClientRects().length > 0;');
+        self::waitFor('return location.pathname === "/obrok19/nastenka/zpravy" && document.querySelector("form[data-inbox-form]").getClientRects().length > 0;');
         self::assertSame([], self::script(self::SMALL, [['.infoview .tabs-tab', '.inbox-kind', 'form[data-inbox-form] .btn', '.tab']]));
 
         self::tap('input[name="kind"][value="help"]');
         self::$browser->findElement(WebDriverBy::cssSelector('#inbox-body'))->sendKeys('Změřit tlačítka');
         self::tap('form[data-inbox-form] button[type="submit"]');
-        self::waitFor('return location.pathname === "/obrok19/informace/zpravy" && document.querySelector("[data-toast]") !== null;');
+        self::waitFor('return location.pathname === "/obrok19/nastenka/zpravy" && document.querySelector("[data-toast]") !== null;');
 
         self::visit('/obrok19/admin/notify?token=' . self::ADMIN_TOKEN);
         self::waitFor('return document.readyState === "complete" && document.querySelector("#inbox .inbox-message") !== null;');
         self::assertSame([], self::script(self::SMALL, [['#inbox .inbox-message .btn', '#inbox .inbox-delete > summary']]));
 
+        // Rozcestník's questions, on the event that has some
+        self::visit('/obrok27/nastenka/rozcestnik');
+        self::waitFor('return document.querySelector(".faq-item > summary") !== null && document.querySelector(".faq-item > summary").getClientRects().length > 0;');
+        self::assertSame([], self::script(self::SMALL, [['.faq-item > summary', '.link-card']]));
+
         // obrok19 has no crisis contact; obrok27's Zprávy view puts its Zavolat button above the form
         self::pair('obrok27');
-        self::visit('/obrok27/informace/zpravy');
+        self::visit('/obrok27/nastenka/zpravy');
         self::waitFor('return document.readyState === "complete" && document.querySelector(".inbox-urgent .emergency-call") !== null && document.querySelector(".inbox-urgent .emergency-call").getClientRects().length > 0;');
         self::assertSame([], self::script(self::SMALL, [['.inbox-urgent .emergency-call', '.infoview .tabs-tab']]));
+    }
+
+    /** Kde jsem beside the zoom pair, on both events with it, an ordinary phone and the narrowest one. */
+    public function testThePlansButtonsAreAtLeast44By44(): void
+    {
+        try {
+            foreach (['obrok27', 'navigamus27'] as $slug) {
+                foreach ([self::VIEWPORT_WIDTH, 320] as $width) {
+                    self::overrideViewport($width, 700);
+                    self::visit('/' . $slug . '/mapa/plan');
+                    self::waitFor('const root = document.querySelector("[data-map-root]"); return document.readyState === "complete" && root !== null && root.dataset.mapReady === "1";');
+                    $where = $slug . ' at ' . $width . 'px';
+                    self::assertSame(3, self::script('return Array.from(document.querySelectorAll(".plan-zoom-btn")).filter(b => b.getClientRects().length > 0).length;'), $where);
+                    self::assertSame([], self::script(self::SMALL, [['.plan-zoom-btn']]), $where);
+                    self::assertTrue(self::script('const box = document.querySelector("[data-plan]").getBoundingClientRect(); return Array.from(document.querySelectorAll(".plan-zoom-btn")).every((b, i, all) => { const r = b.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom && (i === 0 || r.left >= all[i - 1].getBoundingClientRect().right); });'), $where . ': side by side over the plan');
+                    self::assertSame($width, self::script('return document.documentElement.scrollWidth;'), $where . ': the page scrolls sideways');
+                }
+            }
+        } finally {
+            self::overrideViewport(self::VIEWPORT_WIDTH, self::VIEWPORT_HEIGHT);
+        }
     }
 
     /** @return array<string, string> */
@@ -172,7 +200,7 @@ final class TouchTargetTest extends BrowserTestCase
 
     /**
      * Review Focus 2: the minimums must still fit the narrowest phone. The right end of
-     * the bar is empty, so the title only has to stay inside the bar's own padding.
+     * the bar holds the mode icon, so the title ends before it.
      */
     public function testTheNarrowestPhoneStillFitsTheBars(): void
     {
@@ -183,7 +211,7 @@ final class TouchTargetTest extends BrowserTestCase
             self::assertSame(320, self::script('return window.innerWidth;'), 'the viewport override did not take');
 
             $bar = self::script(self::BAR);
-            self::assertLessThanOrEqual($bar['barInner'] + 0.5, $bar['titleRight'], 'the title runs past the bar\'s padding');
+            self::assertLessThanOrEqual($bar['barInner'] + 0.5, $bar['titleRight'], 'the title runs into the mode icon');
             self::assertGreaterThan(30, $bar['titleWidth'], 'the title was squeezed out');
             self::assertSame($bar['clientWidth'], $bar['scrollWidth'], 'the page scrolls sideways');
             // the strip keeps room for at least two whole chips beside the zoom pair, and scrolls the rest
@@ -200,8 +228,8 @@ final class TouchTargetTest extends BrowserTestCase
      *
      * The widths are what they are because the hermetic lane now loads the real fonts
      * (self-hosted since Round E); it used to measure the fallback. navigamus27's
-     * "NAVIGAMUS 2027" in Seatren is about 171px, and at 320px it does not fit beside the
-     * wide N27 mark, so it ellipsises there — as the skautbold title before it always did.
+     * "NAVIGAMUS 2027" in Seatren is about 166px, and at 320px it does not fit between the
+     * wide N27 mark and the mode icon, so it ellipsises there — as the skautbold title before it always did.
      * That is accepted (controller ruling E-1), so navigamus27 is held at 360px only. obrok27, in
      * Montserrat, is held at both 320px and 360px.
      */
@@ -264,8 +292,8 @@ final class TouchTargetTest extends BrowserTestCase
     }
 
     /**
-     * 200% page zoom on a 390px phone is a 195px CSS viewport. The right end of the bar
-     * is empty (Profil is a tab), so the title only has to stay inside the bar's padding.
+     * 200% page zoom on a 390px phone is a 195px CSS viewport. korbo26 has a dark set and so
+     * the mode icon in the bar: the title has to end before it.
      */
     public function testTwoHundredPercentZoomKeepsTheBarApart(): void
     {
@@ -277,7 +305,7 @@ final class TouchTargetTest extends BrowserTestCase
 
             $bar = self::script(self::BAR);
             self::assertSame($bar['clientWidth'], $bar['scrollWidth'], 'the page scrolls sideways');
-            self::assertLessThanOrEqual($bar['barInner'] + 0.5, $bar['titleRight'], 'the title runs past the bar\'s padding');
+            self::assertLessThanOrEqual($bar['barInner'] + 0.5, $bar['titleRight'], 'the title runs into the mode icon');
             // the 4ch floor is 44px at 20px; anything under 40 is the ellipsis alone
             self::assertGreaterThanOrEqual(40, $bar['titleWidth'], 'the title was squeezed out');
         } finally {

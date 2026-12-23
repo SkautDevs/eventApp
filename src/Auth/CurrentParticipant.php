@@ -31,7 +31,7 @@ final class CurrentParticipant
         try {
             return ParticipantRead::read($this->provider->getParticipant($identity->sessionToken));
         } catch (SessionExpiredException) {
-            $this->auth->sessionGone();
+            $this->auth->sessionGone($identity->sessionToken);
 
             return ParticipantRead::gone();
         } catch (ProgramUnavailableException|ProgramDataException) {

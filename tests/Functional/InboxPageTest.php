@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Functional;
 
 /**
- * GET /informace/zpravy, the Zprávy view of Informace (Napiš organizátorům): the login card
+ * GET /nastenka/zpravy, the Zprávy view of Nástěnka (Napiš organizátorům): the login card
  * for a reader who is not paired, the form for one who is, on the `inbox` fixture event.
  */
 final class InboxPageTest extends AppTestCase
@@ -14,7 +14,7 @@ final class InboxPageTest extends AppTestCase
     {
         $app = $this->createApp('emergency', fixtureEvent: true);
 
-        self::assertSame(404, $this->request($app, 'GET', '/informace/zpravy')->getStatusCode());
+        self::assertSame(404, $this->request($app, 'GET', '/nastenka/zpravy')->getStatusCode());
     }
 
     /** The form's first address is gone: it was never deployed. */
@@ -30,7 +30,7 @@ final class InboxPageTest extends AppTestCase
     {
         $app = $this->createApp('inbox', fixtureEvent: true);
 
-        $response = $this->request($app, 'GET', '/informace/zpravy');
+        $response = $this->request($app, 'GET', '/nastenka/zpravy');
         $html = (string) $response->getBody();
         $pane = $this->pane($html);
 
@@ -46,12 +46,12 @@ final class InboxPageTest extends AppTestCase
         $app = $this->createApp('inbox', fixtureEvent: true);
         $this->loginAs($app, 42, 'Kája');
 
-        $response = $this->request($app, 'GET', '/informace/zpravy');
+        $response = $this->request($app, 'GET', '/nastenka/zpravy');
         $html = $this->pane((string) $response->getBody());
         $action = $app->getRouteCollector()->getRouteParser()->urlFor('inbox-send');
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('/inbox/informace/zpravy', $action);
+        self::assertSame('/inbox/nastenka/zpravy', $action);
         self::assertStringNotContainsString('Napsat můžeš po přihlášení.', $html);
         self::assertStringContainsString('Napiš organizátorům</h2>', $html);
         self::assertStringContainsString('Píšeš jako Kája.', $html);
@@ -102,9 +102,9 @@ final class InboxPageTest extends AppTestCase
         $app = $this->createApp('inbox', fixtureEvent: true);
         $this->loginAs($app, 42, 'Kája');
 
-        $html = $this->pane((string) $this->request($app, 'GET', '/informace/zpravy')->getBody());
+        $html = $this->pane((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody());
 
-        // plain text, not a link to Informace: the numbers are right here
+        // plain text, not a link to Nástěnka: the numbers are right here
         self::assertMatchesRegularExpression('~<p\b[^>]*>Když jde o zdraví nebo bezpečí, nepiš a zavolej:</p>~u', $html);
         self::assertStringNotContainsString('volej krizový kontakt', $html);
         self::assertSame(1, preg_match_all('~<a class="btn btn-primary emergency-call" href="tel:([^"]*)">\s*Zavolat<span class="sr-only"> Krizová linka</span>~u', $html, $calls));
@@ -124,12 +124,12 @@ final class InboxPageTest extends AppTestCase
         $app = $this->createApp('obrok19');
         $this->loginAs($app, 1, 'Kája');
 
-        $html = $this->screen((string) $this->request($app, 'GET', '/informace/zpravy')->getBody());
+        $html = $this->screen((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody());
         $pane = $this->pane($html);
 
         self::assertStringContainsString('<form', $pane);
         self::assertStringNotContainsString('zdraví nebo bezpečí', $pane);
-        // the Informace view's quick links may dial a number; the form has no call button
+        // the Notifikace view's quick links may dial a number; the form has no call button
         self::assertStringNotContainsString('tel:', $pane);
         self::assertStringNotContainsString('emergency-list', $html);
         self::assertStringNotContainsString('inbox-urgent', $html);
@@ -141,7 +141,7 @@ final class InboxPageTest extends AppTestCase
         $app = $this->createApp('obrok19');
         $this->loginAs($app, 1, 'Kája');
 
-        $html = $this->pane((string) $this->request($app, 'GET', '/informace/zpravy')->getBody());
+        $html = $this->pane((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody());
 
         self::assertStringContainsString('<form', $html);
         self::assertStringNotContainsString('inbox-promise', $html, 'no promise element, and no aria-describedby to one');
@@ -153,15 +153,15 @@ final class InboxPageTest extends AppTestCase
         $app = $this->createApp('inbox', fixtureEvent: true);
         $this->loginAs($app, 42, '  ');
 
-        self::assertStringContainsString('Píšeš jako účastník č. 42.', (string) $this->request($app, 'GET', '/informace/zpravy')->getBody());
+        self::assertStringContainsString('Píšeš jako účastník č. 42.', (string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody());
     }
 
-    public function testThePageLightsTheInformaceTab(): void
+    public function testThePageLightsTheNastenkaTab(): void
     {
         $app = $this->createApp('inbox', fixtureEvent: true);
         $info = $app->getRouteCollector()->getRouteParser()->urlFor('info');
 
-        $html = (string) $this->request($app, 'GET', '/informace/zpravy')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody();
 
         self::assertMatchesRegularExpression('~<a class="tab is-active" href="' . preg_quote($info, '~') . '"[^>]* aria-current="page">~', $html);
         self::assertStringContainsString('data-tab="info"', $html);
@@ -171,13 +171,13 @@ final class InboxPageTest extends AppTestCase
     {
         $app = $this->createApp('inbox', fixtureEvent: true);
 
-        $response = $this->request($app, 'GET', '/informace/zpravy', null, ['X-Screen' => '1']);
+        $response = $this->request($app, 'GET', '/nastenka/zpravy', null, ['X-Screen' => '1']);
         $html = trim((string) $response->getBody());
 
         self::assertSame(200, $response->getStatusCode());
         self::assertStringStartsWith('<section class="screen"', $html);
         self::assertStringNotContainsString('<!doctype', strtolower($html));
-        self::assertStringContainsString('data-screen="/inbox/informace"', $html);
+        self::assertStringContainsString('data-screen="/inbox/nastenka"', $html);
         self::assertStringContainsString('data-view="inbox"', $html);
         self::assertStringContainsString('Napiš organizátorům</h2>', $html);
     }
@@ -190,16 +190,16 @@ final class InboxPageTest extends AppTestCase
         self::assertStringContainsString("'inboxDraft:'", $script);
         self::assertStringContainsString('data-inbox-form', $script);
         self::assertStringContainsString('[data-info-root]', $script);
-        $views = (string) file_get_contents(dirname(__DIR__, 2) . '/www/js/inbox/views.js');
+        $views = (string) file_get_contents(dirname(__DIR__, 2) . '/www/js/info/views.js');
         self::assertStringContainsString("'/zpravy'", $views);
         self::assertStringContainsString('data-info-view', $views);
 
         $app = $this->createApp('inbox', [\PDO::class => self::memoryDb()], fixtureEvent: true);
         $this->loginAs($app, 42, 'Kája');
-        $response = $this->request($app, 'POST', '/informace/zpravy', ['kind' => 'idea', 'body' => 'Víc kafe', 'contact' => '']);
+        $response = $this->request($app, 'POST', '/nastenka/zpravy', ['kind' => 'idea', 'body' => 'Víc kafe', 'contact' => '']);
 
         self::assertSame(302, $response->getStatusCode());
-        self::assertSame('/inbox/informace/zpravy#odeslano', $response->getHeaderLine('Location'));
+        self::assertSame('/inbox/nastenka/zpravy#odeslano', $response->getHeaderLine('Location'));
     }
 
     /** The Zprávy pane of a page, from its opening tag to the pills after it. */

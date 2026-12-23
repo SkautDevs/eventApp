@@ -146,7 +146,7 @@ final class SessionRotationTest extends TestCase
 
     public function testACookielessReadStartsNoSession(): void
     {
-        foreach (['/korbo26/', '/korbo26/programy', '/korbo26/profil', '/korbo26/informace'] as $path) {
+        foreach (['/korbo26/', '/korbo26/programy', '/korbo26/profil', '/korbo26/nastenka'] as $path) {
             self::assertSame([], $this->get($path)->getHeader('Set-Cookie'), $path . ' started a session for a reader who never wrote');
         }
     }
@@ -203,6 +203,22 @@ final class SessionRotationTest extends TestCase
         self::assertSame([], $fragment->getHeader('Set-Cookie'), 'only a full page slides the cookie');
     }
 
+    /**
+     * The worker's refill after a write is a burst of full pages under the cookie of the moment.
+     * One still being answered when the ID rotates would bring the old ID back: the organiser who
+     * has just opened the admin link would get its bare 403.
+     */
+    public function testAPageForTheWorkersStoreDoesNotReissueTheCookie(): void
+    {
+        $paired = $this->cookieOf($this->login($this->anonymousSession()));
+        $admin = $this->cookieOf($this->get('/korbo26/admin/notify?token=' . self::ADMIN_TOKEN, $paired));
+        self::assertNotSame($paired, $admin, 'the admin link rotates the session ID');
+
+        $late = $this->http->get('/korbo26/profil', ['headers' => ['Cookie' => 'eventapp=' . $paired, 'X-Worker-Fill' => '1']]);
+        self::assertStringContainsString(self::PAIRED, (string) $late->getBody());
+        self::assertSame([], $late->getHeader('Set-Cookie'), 'a late refill must not replace the rotated cookie');
+    }
+
     /** Review I2: read_and_close never updates the file, so the cookie's slide has to touch it */
     public function testALoggedInPageSlidesTheStoredSessionToo(): void
     {
@@ -223,7 +239,7 @@ final class SessionRotationTest extends TestCase
     {
         $policy = ['no-store, no-cache, must-revalidate'];
         self::assertSame($policy, $this->get('/korbo26/')->getHeader('Cache-Control'), 'cookieless page');
-        self::assertSame($policy, $this->get('/korbo26/informace')->getHeader('Cache-Control'));
+        self::assertSame($policy, $this->get('/korbo26/nastenka')->getHeader('Cache-Control'));
 
         $id = $this->cookieOf($this->login($this->anonymousSession()));
         self::assertSame($policy, $this->get('/korbo26/profil', $id)->getHeader('Cache-Control'), 'logged-in page');

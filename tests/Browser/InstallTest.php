@@ -219,6 +219,22 @@ final class InstallTest extends BrowserTestCase
         self::waitFor('const s = document.querySelector(".screen:not([hidden]) .push-status"); return !s.hidden && s.textContent.startsWith("Notifikace máš v prohlížeči zakázané.");');
     }
 
+    /** The focused button goes with the finished step: the focus lands on the card, and the live region says the done line. */
+    public function testAnAcceptedOfferKeepsTheFocusAndIsAnnounced(): void
+    {
+        self::visit('/korbo26/');
+        self::waitFor('return document.readyState === "complete";');
+        self::fakePermission('default');
+        self::assertTrue(self::script(self::OFFER, ['accepted']));
+        self::script(self::DRAWN, [self::DESKTOP, false]);
+        self::script('const b = document.querySelector(".screen:not([hidden]) .install-btn"); b.focus(); b.click();');
+        self::script('window.answerOffer();');
+
+        self::waitFor('return document.querySelector("[data-screen-live]").textContent === "Na ploše už ji máš.";');
+        self::waitFor('return window.__asked === 1 && !document.querySelector(".screen:not([hidden]) [data-push-toggle]").disabled;');
+        self::assertTrue(self::script('return document.activeElement === document.querySelector(".screen:not([hidden]) [data-device-card]");'));
+    }
+
     /** The question answers $permission and counts how often it was asked (window.__asked). */
     private static function fakePermission(string $permission): void
     {

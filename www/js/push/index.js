@@ -9,6 +9,7 @@
 
 import {emitPushState, onInstallAccepted, onScreenMorphed, onScreenShown} from '../events.js';
 import {showToast} from '../shell/toast.js';
+import {keepFocus} from '../ui/focus.js';
 
 /** The bytes of a URL-safe base64 string without padding: the VAPID public key's form. */
 export function urlB64ToUint8Array(value) {
@@ -84,6 +85,8 @@ export function cardState({supported, ios, known, subscribed, status}) {
 let subscribed = false;
 let status = null;
 let known = false;
+// a subscribe flow is on its way, a tapped one or the one after an accepted install
+let enabling = false;
 
 const stepState = () => cardState({supported: supported(), ios: isIos(), known, subscribed, status});
 
@@ -146,8 +149,18 @@ const workerReady = () => {
 	]).finally(() => clearTimeout(timer));
 };
 
-/** `tapped` is false when the question follows an accepted install rather than the button. */
+/**
+ * `tapped` is false when the question follows an accepted install rather than the button. One
+ * flow at a time: a second one beside it (an install accepted while a tapped one waits for the
+ * network) would share its subscription, and drop it if its own POST failed.
+ */
 const enablePush = async (tapped = true) => {
+	if (enabling) {
+		return;
+	}
+	enabling = true;
+	// the tapped button loses the focus when it is disabled, and goes when the step is done
+	const button = document.activeElement && document.activeElement.matches('[data-push-toggle]') ? document.activeElement : null;
 	setBusy(true);
 	try {
 		const permission = await Notification.requestPermission();
@@ -187,8 +200,10 @@ const enablePush = async (tapped = true) => {
 			status = e.invalidKey === true ? TEXT.invalidKey : TEXT.enableFailed;
 		}
 	} finally {
+		enabling = false;
 		setBusy(false);
 		render();
+		keepFocus(button);
 	}
 };
 
@@ -274,11 +289,11 @@ document.addEventListener('DOMContentLoaded', () => {
 	// the card waits for the answer. Anywhere else it is drawn whole at once.
 	known = !mayBeSubscribed();
 	render();
-	// one after the other: a re-sync that finds the subscription dead lets go of it,
-	// and only then is the browser asked whether it is still subscribed
-	syncIdentity()
-		.catch(() => {})
-		.then(() => detectSubscription())
+	// the browser is asked first, since the card waits for its answer and a re-sync can take as
+	// long as a weak signal lets it. A re-sync that finds the subscription dead lets go of it
+	// and opens the step again. A flow tapped in the meantime sends the subscription itself.
+	detectSubscription()
+		.then(() => (subscribed && !enabling ? syncIdentity() : null))
 		.catch(() => {});
 });
 // an accepted install goes straight on to the question, where the step still offers it

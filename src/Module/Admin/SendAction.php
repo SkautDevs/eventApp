@@ -37,7 +37,7 @@ use Slim\Routing\RouteContext;
  * `messages` log (`App\Push\MessageRepository`, same database) **before** it is sent —
  * `begin()` stores it with NULL counts and `finish()` fills `sent`, `removed`, `failed` and
  * `unreached` (the target's participants with no subscription, null for everyone) when the send
- * returns, so a send that dies half-way still leaves the message on Informace, with `–` for
+ * returns, so a send that dies half-way still leaves the message on Nástěnka, with `–` for
  * the counts in the admin log; the result line adds `nedoručeno: N` when anything failed and
  * `adresátů bez notifikací: N` for every send but one to everyone.
  */
@@ -157,7 +157,7 @@ final class SendAction
         }
 
         // Logged before the send, so a send that dies half-way still leaves the message on
-        // Informace; the counts follow when it returns. An exception is not caught: it ends in the
+        // Nástěnka; the counts follow when it returns. An exception is not caught: it ends in the
         // error page, and the log shows the message without counts.
         $messageId = $this->messages->begin(
             event: $event->slug,
@@ -183,7 +183,7 @@ final class SendAction
             body: $values->body,
             icon: $event->assets->notificationIcon,
             url: $programme === null
-                ? $base . '/informace'
+                ? $base . '/nastenka'
                 : sprintf('%s/programy#section-%d-program-%d', $base, $programme->sectionId, $programme->id),
             participantIds: $participantIds,
             programme: $programme?->id,

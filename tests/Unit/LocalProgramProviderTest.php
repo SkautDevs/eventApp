@@ -756,6 +756,23 @@ final class LocalProgramProviderTest extends TestCase
         self::assertEquals([new ParticipantEnrolment(1, null, null, [])], (new LocalProgramProvider($this->stateDir . '/none/fixtures', $this->stateDir))->getEnrolments());
     }
 
+    /** kissj lists everyone who has paid, with `[]` when they hold nothing: registered.json need not name them. */
+    public function testAPaidParticipantWithoutARegisteredRowIsListedWithNothing(): void
+    {
+        $row = static fn(string $status): array => ['status' => $status, 'personalCode' => null, 'entryCode' => null, 'group' => null, 'deals' => []];
+        $this->withFixtures(
+            [
+                'programs.json' => [['id' => 10]],
+                'registered.json' => ['5' => [10]],
+                'registrations.json' => ['7' => $row('paid'), '6' => $row('approved'), '5' => $row('paid')],
+            ],
+            static fn(LocalProgramProvider $provider) => self::assertEquals(
+                [new ParticipantEnrolment(5, null, null, [10]), new ParticipantEnrolment(7, null, null, [])],
+                $provider->getEnrolments(),
+            ),
+        );
+    }
+
     public function testNoOccupancyFileIsNoOccupancy(): void
     {
         self::assertSame([], $this->korbo()->getOccupancy());

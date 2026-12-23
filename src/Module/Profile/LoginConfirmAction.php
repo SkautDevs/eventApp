@@ -31,7 +31,9 @@ use Slim\Routing\RouteContext;
  * attacker. Then the pairing's throttle, one count for both ways in. The exchange is sent
  * once per POST and never again: the token works once, so a second try would read as
  * expired. Only an approval whose participant could be read changes anything: the new
- * identity is stored, then the earlier one's session is ended at kissj, best effort.
+ * identity is stored, then the earlier one's session is ended at kissj, best effort. When the
+ * participant could not be read the token is spent all the same, so the reader is told that
+ * the address no longer works, not to try it later, and the session nobody will use is ended.
  * Everything else leaves the login, or a pairing under way, as it was, with a line on Profil
  * (PairingState::linkFailed()). The answer is a 303, or `{"next"}` for the script.
  *
@@ -95,10 +97,14 @@ final class LoginConfirmAction
         $earlier = $this->auth->identity();
         $next = $this->check->logIn($answer);
         if ($next === null) {
-            return $this->failed('linkUnavailable', 'provider_failed');
+            if ($answer->sessionToken !== null) {
+                $this->deviceSession->end($answer->sessionToken);
+            }
+
+            return $this->failed('linkExpired', 'provider_failed');
         }
         if ($earlier !== null) {
-            $this->deviceSession->end($earlier);
+            $this->deviceSession->end($earlier->sessionToken);
         }
 
         return $next;

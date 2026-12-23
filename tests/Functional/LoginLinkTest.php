@@ -8,6 +8,7 @@ use App\Auth\Authenticator;
 use App\Kernel;
 use App\Program\LocalProgramProvider;
 use App\Program\PairingPoll;
+use App\Program\PairingStatus;
 use App\Program\Participant;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
@@ -251,14 +252,31 @@ final class LoginLinkTest extends AppTestCase
         yield 'a session gone at once' => [new SessionExpiredException()];
     }
 
-    /** As after an approved pairing: nothing is stored, and an earlier login stays. */
+    /**
+     * Nothing is stored and an earlier login stays. The token is spent, so the line asks for a
+     * new address; the session it opened is ended, and whether that works is not the reader's
+     * concern.
+     */
     #[DataProvider('participantFailures')]
     public function testAnApprovalWhoseParticipantCannotBeReadChangesNothing(\Throwable $failure): void
     {
-        $provider = new class ($counted = $this->counted(), $failure) extends DelegatingProvider {
-            public function __construct(ProgramProviderInterface $inner, private readonly \Throwable $failure)
+        $revoked = [];
+        $provider = new class ($this->local(), $failure, $revoked) extends DelegatingProvider {
+            /** @param list<string> $revoked */
+            public function __construct(ProgramProviderInterface $inner, private readonly \Throwable $failure, private array &$revoked)
             {
                 parent::__construct($inner);
+            }
+
+            public function exchangeLogin(#[\SensitiveParameter] string $loginToken): PairingPoll
+            {
+                return new PairingPoll(PairingStatus::Approved, 'the-unused-session');
+            }
+
+            public function revokeSession(string $sessionToken): void
+            {
+                $this->revoked[] = $sessionToken;
+                throw $this->failure;
             }
 
             public function getParticipant(string $sessionToken): Participant
@@ -274,8 +292,10 @@ final class LoginLinkTest extends AppTestCase
 
         self::assertSame('/blocks/profil', $response->getHeaderLine('Location'));
         self::assertSame(3, $this->participantId($app));
-        self::assertSame(0, $counted->revokes);
-        self::assertStringContainsString(self::OUTAGE_LINE, $this->profil($app));
+        self::assertSame(['the-unused-session'], $revoked);
+        $html = $this->profil($app);
+        self::assertStringContainsString(self::EXPIRED_LINE, $html);
+        self::assertStringNotContainsString(self::OUTAGE_LINE, $html);
     }
 
     // --- a phone that is logged in already ---
@@ -461,14 +481,19 @@ final class LoginLinkTest extends AppTestCase
         self::assertFalse(str_contains((string) $response->getBody(), self::TOKEN));
     }
 
-    /** What Sentry is told of a failed exchange: the exception, and nothing with the token. */
+    /**
+     * What the app itself tells Sentry of the link page and of a failed exchange (the
+     * transactions, their spans and the exception) has no token in it. The query and the body of
+     * the request are not on these events, as the SDK reads them from the PHP globals, which a
+     * test's request does not set: that they are scrubbed is ScrubberTest's.
+     */
     public function testNoSentryEventCarriesTheToken(): void
     {
         $events = [];
         $options = new \Sentry\Options([
             'dsn' => 'https://key@sentry.example/1',
             'traces_sample_rate' => 1.0,
-            // the one integration that puts the request on an event; the others set PHP's error handlers
+            // the defaults without the ones that set PHP's error handlers
             'default_integrations' => false,
             'integrations' => [new \Sentry\Integration\RequestIntegration()],
             'before_send' => static function (\Sentry\Event $event) use (&$events): null {

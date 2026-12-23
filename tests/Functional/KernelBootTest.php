@@ -87,7 +87,7 @@ final class KernelBootTest extends AppTestCase
             },
         ]);
 
-        // Profil shows no notifikace; Domů and Informace do, and read them
+        // Profil shows no notifikace; Domů and Nástěnka do, and read them
         $this->request($app, 'GET', '/profil');
 
         self::assertFalse($opened, 'Profil must not open the push database');

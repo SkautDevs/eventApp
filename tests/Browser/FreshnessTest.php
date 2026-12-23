@@ -71,7 +71,7 @@ final class FreshnessTest extends BrowserTestCase
     public function testTheBannerFollowsTheVisibleScreen(): void
     {
         self::visit('/korbo26/programy');
-        self::waitFor('return document.querySelector(\'[data-screen="/korbo26/informace"]\') !== null;');
+        self::waitFor('return document.querySelector(\'[data-screen="/korbo26/nastenka"]\') !== null;');
         self::script(<<<'JS'
             const section = document.querySelector('[data-screen="/korbo26/programy"]');
             section.setAttribute('data-stale', '1');
@@ -81,8 +81,8 @@ final class FreshnessTest extends BrowserTestCase
 
         self::assertStringStartsWith('Nepodařilo se načíst aktuální data.', (string) self::banner());
 
-        self::tap('.tabbar a[href="/korbo26/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
-        self::assertNull(self::banner(), 'Informace is fresh');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
+        self::assertNull(self::banner(), 'Nástěnka is fresh');
     }
 }

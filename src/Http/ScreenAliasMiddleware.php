@@ -15,8 +15,8 @@ use Slim\Views\Twig;
 /**
  * Names the screen a view address belongs to. A route whose argument `screen` is set
  * (`/programy/seznam` and Program's other views name `/programy`, `/mapa/plan` names `/mapa`,
- * `/informace/zpravy` names `/informace`) is another address of that screen,
- * so the Twig global `screenPath` becomes the base path plus `screen`: the section's
+ * `/nastenka/rozcestnik` and `/nastenka/zpravy` name `/nastenka`) is another address of that
+ * screen, so the Twig global `screenPath` becomes the base path plus `screen`: the section's
  * data-screen is the same on every address, and the loader keeps one screen for all of
  * them. A route without the argument leaves `screenPath` as
  * ScreenMiddleware set it, the request's path.

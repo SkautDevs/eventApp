@@ -243,8 +243,10 @@ final class ScreenMorphTest extends AppTestCase
         self::assertSame(1, substr_count($js, "const headers = {'X-Screen': '1'};"), 'revalidate()');
         // the refresh after an in-place write asks with the header that lets its fragment take the toast
         self::assertStringContainsString("const LANDING_HEADER = '" . Toasts::LANDING_HEADER . "';", $js);
-        // load() carries no cache mode, only the deadline's abort signal
-        self::assertSame(1, substr_count($js, "fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', signal: controller ? controller.signal : undefined})"), 'load()');
+        // load() asks in the default mode, and past the worker's stored copy only when that is another reader's
+        self::assertSame(1, substr_count($js, "fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', cache, signal: controller ? controller.signal : undefined})"), 'load()');
+        self::assertSame(1, substr_count($js, "return ask('default')"), 'load()');
+        self::assertSame(1, substr_count($js, "ask('no-cache')"), 'load()');
     }
 
     public function testAFetchTheReaderWaitsForIsAnnounced(): void
@@ -273,7 +275,8 @@ final class ScreenMorphTest extends AppTestCase
         self::assertStringContainsString("data.type === 'news-updated'", $js);
         self::assertStringContainsString("tab === 'info' || tab === 'homepage' || (tab === 'programs' && typeof data.programme === 'number')", $js);
         self::assertStringContainsString('staleOnArrival.add(data.path);', $js);
-        self::assertStringContainsString('fetchedAt: staleOnArrival.delete(path) ? 0 : Date.now(),', $js);
+        self::assertStringContainsString('const old = staleOnArrival.delete(path) || due;', $js);
+        self::assertStringContainsString('fetchedAt: old ? 0 : Date.now(),', $js);
     }
 
     public function testAFetchTheReaderWaitsForGivesUpAfterEightSeconds(): void

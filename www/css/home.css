@@ -62,17 +62,18 @@
 }
 
 .checklist h2,
-.device-card h2,
+.device-card > :is(h2, h3),
 .profile-registration h2 {
 	margin: 0 0 4px;
 	font-size: var(--fs-lg);
 	color: inherit;
 }
 
-/* a step's heading under the card's own */
-.device-card h3 {
+/* a step's heading under the card's own, which is an h2 on Domů and an h3 on Profil */
+.device-step > :is(h3, h4) {
 	margin: 12px 0 4px;
 	font-size: var(--fs-md);
+	font-weight: 700;
 	color: inherit;
 }
 

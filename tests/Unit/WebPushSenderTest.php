@@ -503,8 +503,8 @@ final class WebPushSenderTest extends TestCase
     public function testThePayloadCarriesTheProgrammeOrNull(): void
     {
         self::assertSame(
-            ['title' => 'Změna', 'body' => 'Nástup v 18:00', 'icon' => 'events/korbo26/logo.png', 'url' => '/korbo26/informace', 'programme' => null],
-            json_decode(WebPushSender::payload('Změna', 'Nástup v 18:00', 'events/korbo26/logo.png', '/korbo26/informace', null), true),
+            ['title' => 'Změna', 'body' => 'Nástup v 18:00', 'icon' => 'events/korbo26/logo.png', 'url' => '/korbo26/nastenka', 'programme' => null],
+            json_decode(WebPushSender::payload('Změna', 'Nástup v 18:00', 'events/korbo26/logo.png', '/korbo26/nastenka', null), true),
         );
         self::assertSame(7, json_decode(WebPushSender::payload('T', 'B', null, null, 7), true)['programme']);
     }

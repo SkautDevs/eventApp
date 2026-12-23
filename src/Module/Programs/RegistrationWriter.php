@@ -171,7 +171,7 @@ final class RegistrationWriter
             }
         } catch (SessionExpiredException) {
             // the page the redirect lands on renders logged out, and the toast says why
-            $auth->sessionGone();
+            $auth->sessionGone($identity->sessionToken);
             $accepted = null;
             $gone = $toasts->gone();
             $toasts->put($gone->title, $gone->line);

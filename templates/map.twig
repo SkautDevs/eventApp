@@ -27,18 +27,36 @@
 		{% endif %}
 {% endmacro %}
 
-{% macro plan(image, imageAlt, markers) %}
+{% macro plan(image, imageAlt, markers, bounds) %}
 	{# the plan scrolls both ways inside its box; www/js/map/plan.js zooms it by its width,
 	   and without a script the zoom pair is hidden (map.css). The markers sit on the
 	   image's canvas at their share of its width and height, every one hidden but the
-	   place the address names; once shown, a marker is the reader's (data-morph-keep). #}
-	<div class="plan" data-plan>
+	   place the address names; once shown, a marker is the reader's (data-morph-keep). A plan whose edges are known in degrees also
+	   has Kde jsem: www/js/map/locate.js puts the reader's dot and its accuracy circle on
+	   the canvas and shows one of the messages; their `hidden` is that script's. #}
+	<div class="plan" data-plan{% if bounds %} data-north="{{ bounds.north }}" data-south="{{ bounds.south }}" data-west="{{ bounds.west }}" data-east="{{ bounds.east }}"{% endif %}>
 		<div class="plan-canvas" data-plan-canvas>
 			<img class="plan-img" src="{{ image }}" alt="{{ imageAlt }}" data-plan-img>
+			{% if bounds %}
+			<div class="plan-me-area" aria-hidden="true"><span class="plan-me-accuracy" data-plan-me-accuracy hidden data-morph-keep="hidden"></span></div>
+			{% endif %}
 			{% for marker in markers %}<span class="plan-marker" id="misto-{{ marker.id }}" data-key="place-{{ marker.id }}" data-place="{{ marker.id }}" style="left: {{ marker.left }}%; top: {{ marker.top }}%"{% if not marker.shown %} hidden{% endif %} data-morph-keep="hidden"><span class="plan-marker-label">{{ marker.name }}</span></span>{% endfor %}
+			{% if bounds %}
+			<span class="plan-me" data-key="me" data-plan-me aria-hidden="true" hidden data-morph-keep="hidden"></span>
+			{% endif %}
 		</div>
 	</div>
+	{% if bounds %}
+	<p class="plan-locate-status" data-plan-locate-status role="status">
+		<span data-key="outside" data-locate-says="outside" hidden data-morph-keep="hidden">Jsi mimo plán areálu.</span>
+		<span data-key="denied" data-locate-says="denied" hidden data-morph-keep="hidden">Poloha není povolená. Povol ji v nastavení prohlížeče.</span>
+		<span data-key="failed" data-locate-says="failed" hidden data-morph-keep="hidden">Polohu se nepodařilo zjistit.</span>
+	</p>
+	{% endif %}
 	<span class="plan-zoom">
+		{% if bounds %}
+		<button type="button" class="plan-zoom-btn" data-plan-locate aria-label="Kde jsem"><i class="fas fa-location-arrow" aria-hidden="true"></i></button>
+		{% endif %}
 		<button type="button" class="plan-zoom-btn" data-plan-zoom="out" aria-label="Oddálit">−</button>
 		<button type="button" class="plan-zoom-btn" data-plan-zoom="in" aria-label="Přiblížit">+</button>
 	</span>
@@ -54,7 +72,7 @@
 				{{ _self.google(embedUrl, true, embedSrc, places) }}
 			</div>
 			<div class="map-pane map-pane-plan" id="map-view-plan" role="tabpanel" aria-labelledby="map-tab-plan">
-				{{ _self.plan(image, imageAlt, markers) }}
+				{{ _self.plan(image, imageAlt, markers, bounds) }}
 			</div>
 			{# Each pill is a link to its view's address, so a reader without JavaScript
 			   switches views too (a full page load); views.js intercepts a plain click and
@@ -80,7 +98,7 @@
 	{% elseif image %}
 		<div class="mapview" data-map-root data-map-event="{{ event.slug }}" data-view="plan">
 			<div class="map-pane map-pane-plan">
-				{{ _self.plan(image, imageAlt, markers) }}
+				{{ _self.plan(image, imageAlt, markers, bounds) }}
 			</div>
 		</div>
 	{% else %}

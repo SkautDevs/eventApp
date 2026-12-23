@@ -31,7 +31,7 @@ final class Baseline extends BrowserTestCase
 {
     public const array SCREENS = [
         'home' => '/obrok19/',
-        'informace' => '/obrok19/informace',
+        'nastenka' => '/obrok19/nastenka',
         'profil' => '/obrok19/profil',
         'programy' => '/obrok19/programy',
     ];

@@ -310,11 +310,12 @@ body {
 /* The controls that are a glyph or a label on whatever is under them, rather than a
    filled button: one reset, and each rule below states only what differs. .tl-card
    (hairline) and .sheet-close (filled) are not bare and are not in it. The view pills
-   (Program's and Místa's), the day chips and the list's programme names are links (they
+   (Program's, Místa's and Nástěnka's), the day chips and the list's programme names are links (they
    work without JavaScript), so the reset also takes the underline off. */
 .day-chip,
 .pager-zoom-btn,
 .tabs-tab,
+.appbar-mode,
 .pl-open {
 	padding: 0;
 	border: none;

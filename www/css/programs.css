@@ -718,6 +718,7 @@
 
 .pl-meta {
 	margin: 0 0 4px;
+	overflow-wrap: anywhere;
 	font-size: var(--fs-sm);
 }
 
@@ -824,6 +825,8 @@
 
 .vb-card {
 	display: grid;
+	/* an unbroken name wraps inside the card rather than widening it */
+	grid-template-columns: minmax(0, 1fr);
 	margin-left: 14px;
 	padding: 12px 14px;
 	border-top: 1px solid var(--edge);

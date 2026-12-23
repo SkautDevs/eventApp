@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Program;
 
 /**
- * Where an event's programme comes from: kissj (its API contract 6.1) or the event's local
+ * Where an event's programme comes from: kissj (its API contract 6.2) or the event's local
  * fixture files.
  * Every method may throw ProgramUnavailableException or ProgramDataException when the
  * source fails; the personal ones throw SessionExpiredException when the device session

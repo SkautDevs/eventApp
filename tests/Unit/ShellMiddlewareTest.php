@@ -37,7 +37,7 @@ final class ShellMiddlewareTest extends TestCase
 
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
         self::assertSame('DENY', $response->getHeaderLine('X-Frame-Options'));
-        self::assertSame('geolocation=(), camera=(), microphone=(), payment=()', $response->getHeaderLine('Permissions-Policy'));
+        self::assertSame('geolocation=(self), camera=(), microphone=(), payment=()', $response->getHeaderLine('Permissions-Policy'));
         self::assertSame('no-referrer', $response->getHeaderLine('Referrer-Policy'));
         self::assertCount(4, SecurityHeadersMiddleware::HEADERS);
     }
@@ -111,11 +111,11 @@ final class ShellMiddlewareTest extends TestCase
         $app->setBasePath('/x');
         $ok = fn(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface => $response;
         $app->get('/programy/moje', $ok)->setName('programs-mine')->setArgument('screen', '/programy');
-        $app->get('/informace', $ok);
+        $app->get('/nastenka', $ok);
         $app->add(new ScreenAliasMiddleware($twig));
         $app->addRoutingMiddleware();
 
-        $app->handle($this->request('/x/informace'));
+        $app->handle($this->request('/x/nastenka'));
         self::assertSame('/untouched', $twig->getEnvironment()->getGlobals()['screenPath']);
 
         $app->handle($this->request('/x/programy/moje'));

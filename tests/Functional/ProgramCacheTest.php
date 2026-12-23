@@ -104,7 +104,7 @@ final class ProgramCacheTest extends AppTestCase
         ));
         $this->loginAs($app, 1, 'Jana Nováková');
 
-        foreach (['/', '/programy', '/programy/moje', '/informace', '/profil'] as $path) {
+        foreach (['/', '/programy', '/programy/moje', '/nastenka', '/profil'] as $path) {
             $response = $this->request($app, 'GET', $path);
             self::assertSame(200, $response->getStatusCode(), $path);
             self::assertStringContainsString('<span class="tab-avatar" aria-hidden="true">JN</span>', (string) $response->getBody(), $path . ': still logged in');

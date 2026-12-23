@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Push;
 
 /**
- * One sent notification as a reader sees it (NotificationList::items()), on Informace and
+ * One sent notification as a reader sees it (NotificationList::items()), on Nástěnka and
  * on Domů: `when` is the server's relative time and `at` the same instant as DATE_ATOM,
  * from which www/js/ui/reltime.js redraws `when` on the device clock; `sentAt` is that instant in
  * Prague, which the day groups are made from. `programme` is the name of the programme the

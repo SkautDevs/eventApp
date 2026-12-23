@@ -21,10 +21,10 @@ use Slim\Routing\RouteContext;
 use Slim\Views\Twig;
 
 /**
- * POST /informace/zpravy, the send of Napiš organizátorům. A cross-site form or a reader
+ * POST /nastenka/zpravy, the send of Napiš organizátorům. A cross-site form or a reader
  * who is not paired gets a page of its own (403); a form that does not validate comes back
  * filled with what was typed under its errors (422), and so does a send over the hourly
- * limit (429), each as the whole Informace screen on its Zprávy view (Info\InfoScreen).
+ * limit (429), each as the whole Nástěnka screen on its Zprávy view (Info\InfoScreen).
  * Otherwise InboxWriter stores the message, or recognises a repeat of one just stored, and
  * both leave the same toast and send the reader back to the Zprávy view (WriteResponse: a
  * redirect, or `{"next"}` for the script), where www/js/inbox/ reads SENT_HASH as the
@@ -68,7 +68,7 @@ final class SendAction
         $submission = Submission::fromForm((array) $request->getParsedBody());
         $errors = $submission->errors();
         if ($errors !== []) {
-            $this->nameTheInformaceScreen($routes->urlFor('info'));
+            $this->nameTheNastenkaScreen($routes->urlFor('info'));
 
             return $this->screen->render($request, $response->withStatus(422), 'inbox', $submission, $errors);
         }
@@ -76,7 +76,7 @@ final class SendAction
         $outcome = $this->writer->write($this->event->slug, $identity->participantId, $identity->nickname, $submission);
         if ($outcome === WriteOutcome::Throttled) {
             $limit = sprintf('Za hodinu můžeš poslat nejvýš %d zpráv. Zkus to později.', InboxWriter::PER_HOUR);
-            $this->nameTheInformaceScreen($routes->urlFor('info'));
+            $this->nameTheNastenkaScreen($routes->urlFor('info'));
 
             return $this->screen->render($request, $response->withStatus(429), 'inbox', $submission, [$limit]);
         }
@@ -87,12 +87,12 @@ final class SendAction
     }
 
     /**
-     * The refused form is the Informace screen, so its section names that screen, as
-     * ScreenAliasMiddleware names it for GET /informace/zpravy. Set here and not as the
+     * The refused form is the Nástěnka screen, so its section names that screen, as
+     * ScreenAliasMiddleware names it for GET /nastenka/zpravy. Set here and not as the
      * route's `screen` argument, which would name it on the 403 refusal pages too, and the
-     * loader would file such a page as Informace.
+     * loader would file such a page as Nástěnka.
      */
-    private function nameTheInformaceScreen(string $screen): void
+    private function nameTheNastenkaScreen(string $screen): void
     {
         $this->twig->getEnvironment()->addGlobal('screenPath', $screen);
     }

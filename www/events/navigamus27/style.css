@@ -203,7 +203,7 @@ div.news p,
 	padding-block: calc(8px + var(--n27-bar-wave)) calc(8px + var(--n27-bar-wave));
 }
 
-/* --- wavy cards (Domů, Informace and Profil) --------------------------------------------------
+/* --- wavy cards (Domů, Nástěnka and Profil) --------------------------------------------------
    The card is masked into the wave at its top and bottom, as kissj's .card is, and like kissj's
    it has no border: its fill against the ground is what sets it apart. */
 

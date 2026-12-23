@@ -89,6 +89,21 @@ export function showOfflineToast() {
 	showToast('Akci není možné provést, protože jsi offline.', 'Zkus to znovu až najdeš místo se signálem.');
 }
 
+/** The hash shell/write.js lands on Profil with when a login by an address from KissJ got no answer it can read. */
+export const LOGIN_FAILED = '#login-failed';
+
+/**
+ * The line App\Auth\PairingState has for a login that failed (`linkUnavailable`), said here
+ * because the answer was a refusal or an error page and left no outcome on the server. Not
+ * over a toast the server rendered: a proxy can lose the answer after the login was made.
+ */
+function showLoginFailed() {
+	const section = visibleScreen();
+	if (section && !section.querySelector('[data-toast]')) {
+		showToast('Přihlášení se teď nedaří, zkus to prosím později.');
+	}
+}
+
 document.addEventListener('click', event => {
 	const close = event.target.closest ? event.target.closest('[data-toast-close]') : null;
 	const toast = close ? close.closest('[data-toast]') : null;
@@ -100,10 +115,11 @@ document.addEventListener('click', event => {
 // A write tapped with no signal: the worker answered it with this page plus #offline
 // (www/sw.js: a redirect for a plain form, `{"next"}` for shell/write.js), and the hash is
 // said once and then taken away, so a reload or a shared link does not say it again. The
-// loader's state object is passed through.
+// loader's state object is passed through. LOGIN_FAILED is said and taken away the same way.
 document.addEventListener('DOMContentLoaded', () => {
-	if (location.hash === '#offline') {
-		showOfflineToast();
+	const offline = location.hash === '#offline';
+	if (offline || location.hash === LOGIN_FAILED) {
+		(offline ? showOfflineToast : showLoginFailed)();
 		history.replaceState(history.state, '', location.pathname + location.search);
 	}
 });

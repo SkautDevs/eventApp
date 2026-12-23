@@ -41,13 +41,28 @@ final class Authenticator
     }
 
     /**
-     * kissj no longer knows the reader's device session (its 401): the identity is dropped
-     * and Profil says why (PairingState::gone(), which also drops a login toast not shown
-     * yet). Any screen whose personal read hits it calls this.
+     * kissj no longer knows the device session of `$sessionToken` (its 401): the identity is
+     * dropped and Profil says why (PairingState::gone(), which also drops a login toast not
+     * shown yet). Any screen whose personal read hits it calls this. Only an identity that
+     * still holds that token is dropped, checked under the session's lock: a login made while
+     * kissj was answering has replaced it, and neither that login nor its cookie may go.
      */
-    public function sessionGone(): void
+    public function sessionGone(#[\SensitiveParameter] string $sessionToken): void
     {
-        $this->logout();
+        $dropped = $this->session->transact(static function (array &$bag) use ($sessionToken): bool {
+            $data = $bag[self::SESSION_KEY] ?? null;
+            if (!is_array($data) || Identity::fromArray($data)?->sessionToken !== $sessionToken) {
+                return false;
+            }
+            unset($bag[self::SESSION_KEY]);
+
+            return true;
+        });
+        if ($dropped !== true) {
+            return;
+        }
+        // cleared first, rotated after, as logout()
+        $this->session->regenerateId();
         $this->pairing->gone();
     }
 

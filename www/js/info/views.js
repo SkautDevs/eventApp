@@ -1,41 +1,42 @@
 /**
- * Informace's two views, the notifications and the message form (Zprávy), switched like
- * Místa's. The view is the address: Informace is the screen's own path, Zprávy `/zpravy`
- * under it. Each pill is a link to its address, followed as a full page load without
- * JavaScript; here a plain click pushes the address instead, so every tap is one Back;
- * Back (popstate), a show of the screen (screen:shown), a morph and the wiring read the
- * view from the address again. Both panes stay in the document, so a half-typed message
- * survives a switch, and both work offline, so unlike Místa there is no offline view.
+ * Nástěnka's views, switched like Místa's: Notifikace (`news`), Rozcestník (`links`) and,
+ * on an event with the inbox, the message form Zprávy (`inbox`). The view is the address:
+ * Notifikace is the screen's own path, the others have one under it. Each pill is a link to
+ * its address, followed as a full page load without JavaScript; here a plain click pushes
+ * the address instead, so every tap is one Back; Back (popstate), a show of the screen
+ * (screen:shown), a morph and the wiring read the view from the address again. Every pane
+ * stays in the document, so a half-typed message survives a switch, and every view works
+ * offline, so unlike Místa there is no offline view.
  */
 
 import {onScreenMorphed, onScreenShown} from '../events.js';
 import {setAttr} from '../ui/dom.js';
 import {markSelected, nextTabIndex} from '../ui/tabs.js';
 
-const INBOX_PATH = '/zpravy';
+/** Each view's path under the screen's own. */
+const PATHS = {news: '', links: '/rozcestnik', inbox: '/zpravy'};
 
-/** The view the address names on the Informace screen `screen`, or null for another address. */
+/** The view the address names on the Nástěnka screen `screen`, or null for another address. */
 export function infoViewFromPath(pathname, screen) {
 	if (!screen) {
 		return null;
 	}
-	if (pathname === screen) {
-		return 'info';
-	}
-	return pathname === screen + INBOX_PATH ? 'inbox' : null;
+	return Object.keys(PATHS).find(view => pathname === screen + PATHS[view]) || null;
 }
 
-/** The address of `view` on the Informace screen `screen`, the inverse of infoViewFromPath(). */
+/** The address of `view` on the Nástěnka screen `screen`, the inverse of infoViewFromPath(). */
 export function infoViewPath(view, screen) {
-	return view === 'inbox' ? screen + INBOX_PATH : screen;
+	return screen + PATHS[view];
 }
 
 /** Wires the pills of one [data-info-root]. */
 export function setupViews(root) {
 	const section = root.closest('[data-screen]');
-	// the screen's own path; the Zprávy address is built on it
+	// the screen's own path; the views' addresses are built on it
 	const screen = section ? section.dataset.screen : '';
-	let view = root.dataset.view === 'inbox' ? 'inbox' : 'info';
+	let view = root.dataset.view in PATHS ? root.dataset.view : 'news';
+	/** where the window was when the reader left each view */
+	const offsets = new Map();
 
 	function tabs() {
 		return Array.from(root.querySelectorAll('[role="tab"][data-info-view]'));
@@ -53,7 +54,7 @@ export function setupViews(root) {
 		tabs().forEach(tab => {
 			const shown = tab.dataset.infoView === next;
 			markSelected(tab, shown, true);
-			// the pills are links to the two addresses; the shown one is the current page
+			// the pills are links to the views' addresses; the shown one is the current page
 			if (shown) {
 				setAttr(tab, 'aria-current', 'page');
 			} else if (tab.hasAttribute('aria-current')) {
@@ -63,12 +64,27 @@ export function setupViews(root) {
 	}
 
 	/**
+	 * A switch of the view on show. The views share the window's scroll, so the one left
+	 * keeps its offset and the one entered gets its own back, the top when it is new.
+	 */
+	function switchView(next) {
+		const was = view;
+		if (next !== was) {
+			offsets.set(was, window.scrollY);
+		}
+		setView(next);
+		if (next !== was) {
+			window.scrollTo(0, offsets.get(next) || 0);
+		}
+	}
+
+	/**
 	 * A pill's choice (a tap or an arrow key): the view is shown and its address pushed with
 	 * the query on show, so Back returns to the view before. The view already on show
 	 * pushes nothing: only the path is compared.
 	 */
 	function select(next) {
-		setView(next);
+		switchView(next);
 		if (!screen) {
 			return;
 		}
@@ -79,13 +95,13 @@ export function setupViews(root) {
 	}
 
 	/**
-	 * The view the address names. The worker stores one copy of the screen for both
-	 * addresses, so its data-view may be the other view's: only the address counts. On an
+	 * The view the address names. The worker stores one copy of the screen for every
+	 * address, so its data-view may be another view's: only the address counts. On an
 	 * address that is not this screen's (a morph of the screen while hidden), the view on
 	 * show stays.
 	 */
-	function syncFromUrl() {
-		setView(infoViewFromPath(location.pathname, screen) || view);
+	function addressView() {
+		return infoViewFromPath(location.pathname, screen) || view;
 	}
 
 	root.addEventListener('click', event => {
@@ -106,7 +122,7 @@ export function setupViews(root) {
 		select(tab.dataset.infoView);
 	});
 
-	// arrow keys walk the two tabs, as the tablist pattern expects
+	// arrow keys walk the tabs, as the tablist pattern expects
 	root.addEventListener('keydown', event => {
 		const tab = event.target.closest && event.target.closest('[role="tab"][data-info-view]');
 		if (!tab) {
@@ -133,26 +149,29 @@ export function setupViews(root) {
 
 	// data-morph-keep keeps data-view and the pills' aria-selected and aria-current, and the
 	// server writes no tabindex; the view is re-asserted all the same, since a pill the
-	// morph replaced is a new node with the server's state
+	// morph replaced is a new node with the server's state. A morph held back while the screen
+	// was hidden can come before its screen:shown and find another view's address, so it is a
+	// switch like any other, with each view's offset kept.
 	onScreenMorphed(target => {
 		if (target.contains && target.contains(root)) {
-			syncFromUrl();
+			switchView(addressView());
 		}
 	});
 
-	syncFromUrl();
+	setView(addressView());
 
 	// A screen already wired reads its address again each time it is shown: a tab tap
-	// comes back to the address the screen was left on (the loader's lastAddress).
+	// comes back to the address the screen was left on (the loader's lastAddress), a link to
+	// another view to its own, after the loader put the window where the screen was left.
 	// Registered while the root is being wired, so the screen:shown that wires it, if any,
 	// does not reach it.
 	onScreenShown(target => {
 		if (target.contains && target.contains(root)) {
-			syncFromUrl();
+			switchView(addressView());
 		}
 	});
 
-	// Back or Forward between the two views: the loader keeps the screen up, and this
+	// Back or Forward between the views: the loader keeps the screen up, and this
 	// switches the view, pushing nothing
 	window.addEventListener('popstate', () => {
 		if (!visible()) {
@@ -160,7 +179,7 @@ export function setupViews(root) {
 		}
 		const next = infoViewFromPath(location.pathname, screen);
 		if (next !== null) {
-			setView(next);
+			switchView(next);
 		}
 	});
 }

@@ -8,7 +8,7 @@ use App\Event\Emergency;
 use App\Inbox\Submission;
 
 /**
- * Everything templates/_inbox_pane.twig, the Zprávy view of Informace, reads as `inbox.*`:
+ * Everything templates/_inbox_pane.twig, the Zprávy view of Nástěnka, reads as `inbox.*`:
  * who the reader writes as (the end of `Píšeš jako …`, null for a reader who is not logged
  * in, who gets the login card instead of the form), the event's promise line (null for an
  * event without one, whose form shows none), the event's crisis contact

@@ -72,8 +72,9 @@
 		transition: transform var(--motion) ease;
 	}
 
-	/* the Program pill's segments differ in width, so its indicator travels by its box */
-	.pg .tabs-indicator {
+	/* Program's and Nástěnka's segments differ in width, so the indicator travels by its box */
+	.pg .tabs-indicator,
+	.infoview .tabs-indicator {
 		transition:
 			left var(--motion) ease,
 			width var(--motion) ease;

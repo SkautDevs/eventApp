@@ -1,3 +1,4 @@
+import './mode.js';
 import './worker.js';
 import './netstate.js';
 import './toast.js';

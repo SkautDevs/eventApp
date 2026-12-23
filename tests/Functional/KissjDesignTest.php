@@ -35,14 +35,14 @@ final class KissjDesignTest extends AppTestCase
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('slugs')]
-    public function testTheModeControlIsOffered(string $slug): void
+    public function testTheModeIconIsOffered(string $slug): void
     {
         $app = $this->createApp($slug);
         $this->pair($app);
         $html = (string) $this->request($app, 'GET', '/profil')->getBody();
 
-        // the control only renders for an event that declares a dark set, on Profil paired or not
-        self::assertStringContainsString('<fieldset class="mode-control" data-mode-control>', $html);
+        // the icon only renders for an event that declares a dark set
+        self::assertStringContainsString('data-mode-toggle', $html);
     }
 
     public function testKissjLogosAreShipped(): void

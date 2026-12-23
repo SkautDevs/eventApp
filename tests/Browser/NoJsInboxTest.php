@@ -8,8 +8,8 @@ use Facebook\WebDriver\WebDriverBy;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Napiš organizátorům without JavaScript, on obrok19: the `Zprávy` pill on Informace is a
- * link to the Zprávy view (`/informace/zpravy`, with Domů's login card when logged out),
+ * Napiš organizátorům without JavaScript, on obrok19: the `Zprávy` pill on Nástěnka is a
+ * link to the Zprávy view (`/nastenka/zpravy`, with Domů's login card when logged out),
  * the form is a plain POST that lands on the Zprávy view with the toast, on obrok27 the
  * Zprávy view's call button is a plain tel: link, and on the admin page a message is
  * deleted in two steps, the `Smazat…` summary first, with no script and no browser dialog.
@@ -20,8 +20,8 @@ final class NoJsInboxTest extends NoJsTestCase
 {
     private const string SLUG = 'obrok19';
 
-    /** The Zprávy view of Informace. */
-    private const string FORM = '/obrok19/informace/zpravy';
+    /** The Zprávy view of Nástěnka. */
+    private const string FORM = '/obrok19/nastenka/zpravy';
 
     private const string ADMIN_TOKEN = 'nojs-inbox-admin-token';
 
@@ -34,15 +34,15 @@ final class NoJsInboxTest extends NoJsTestCase
     public function testAPairedReaderSendsAMessageFromThePillToTheToast(): void
     {
         self::pairWithoutScript(self::SLUG);
-        self::visit('/' . self::SLUG . '/informace');
-        self::assertTrue(self::displayed('#info-view-info'), 'Informace opens on its own view');
+        self::visit('/' . self::SLUG . '/nastenka');
+        self::assertTrue(self::displayed('#info-view-news'), 'Nástěnka opens on its own view');
         self::assertFalse(self::displayed('form[data-inbox-form]'));
 
         self::follow('#info-tab-inbox');
 
         self::assertSame(self::FORM, self::path(), 'the pill leads to the Zprávy view');
         self::assertTrue(self::displayed('form[data-inbox-form]'), 'the form is on show');
-        self::assertFalse(self::displayed('#info-view-info'));
+        self::assertFalse(self::displayed('#info-view-news'));
         self::assertSame('page', self::attribute('#info-tab-inbox', 'aria-current'));
         self::assertFalse(self::present('[data-toast]'));
         self::fillAndSend('help', 'Neteče voda ve sprchách u brány.');
@@ -61,7 +61,7 @@ final class NoJsInboxTest extends NoJsTestCase
     public function testTheZpravyViewCallsTheCrisisNumberWhereTheEventHasOne(): void
     {
         self::pairWithoutScript('obrok27');
-        self::visit('/obrok27/informace/zpravy');
+        self::visit('/obrok27/nastenka/zpravy');
 
         self::assertSame('Když jde o zdraví nebo bezpečí, nepiš a zavolej:', self::text('.inbox-urgent-title'));
         self::assertTrue(self::displayed('.inbox-urgent a.emergency-call'), 'the call button is shown');
@@ -78,7 +78,7 @@ final class NoJsInboxTest extends NoJsTestCase
     {
         self::visit('/' . self::SLUG . '/');
         self::$browser->manage()->deleteAllCookies();
-        self::visit('/' . self::SLUG . '/informace');
+        self::visit('/' . self::SLUG . '/nastenka');
 
         self::follow('#info-tab-inbox');
 

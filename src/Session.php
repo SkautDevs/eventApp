@@ -46,9 +46,10 @@ use Psr\Clock\ClockInterface;
  * as above.
  *
  * The cookie lasts LIFETIME (30 days) and slides: refreshCookie(), called by
- * `Http\SessionCookieMiddleware` on every full logged-in page, re-sends it with a fresh
- * expiry and touches the session file once a day (not on the host's store), because
- * read_and_close never updates it and the GC would otherwise count from the last write.
+ * `Http\SessionCookieMiddleware` on every full logged-in page but the worker's own fills,
+ * re-sends it with a fresh expiry and touches the session file once a day (not on the host's
+ * store), because read_and_close never updates it and the GC would otherwise count from the
+ * last write.
  *
  * One cookie serves every event on the host, so each event's values live under its own key.
  *

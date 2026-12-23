@@ -9,9 +9,9 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * GET /informace and, with `inbox`, /informace/zpravy: the one Informace screen
- * (InfoScreen), painted on the view the route's `view` argument names, with the Zprávy
- * view's form empty.
+ * GET /nastenka, /nastenka/rozcestnik and, with `inbox`, /nastenka/zpravy: the one Nástěnka
+ * screen (InfoScreen), painted on the view the route's `view` argument names, with the
+ * Zprávy view's form empty.
  */
 final class ShowAction
 {
@@ -20,7 +20,11 @@ final class ShowAction
     /** @param array<string, string> $args */
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $view = ($args['view'] ?? 'info') === 'inbox' ? 'inbox' : 'info';
+        $view = match ($args['view'] ?? null) {
+            'links' => 'links',
+            'inbox' => 'inbox',
+            default => 'news',
+        };
 
         return $this->screen->render($request, $response, $view, Submission::empty(), []);
     }

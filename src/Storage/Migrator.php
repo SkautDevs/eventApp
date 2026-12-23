@@ -29,9 +29,10 @@ final class Migrator
 
     public function migrate(\PDO $pdo): void
     {
-        // A file ahead of the code — a newer schema, or one from before the steps were
-        // collapsed into one — holds tables this code does not know: refuse it rather than
-        // take it for current.
+        // A file ahead of the code holds tables this code does not know: refuse it rather than
+        // take it for current. A file from before the first steps were collapsed into one is at
+        // version 5 as well and passes for current: none was ever in production, and one on a
+        // developer's machine has to be deleted by hand.
         $found = self::version($pdo);
         if ($found > self::VERSION) {
             throw new \RuntimeException(sprintf(

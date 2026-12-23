@@ -161,6 +161,18 @@ abstract class BrowserTestCase extends PantherTestCase
     }
 
     /**
+     * Returns once Chrome has drawn the page as it stands now: a screenshot is taken from a
+     * drawn frame. For a tap where a cross-origin iframe lay a moment before (Google's map,
+     * just hidden): Chrome sends a tap to whichever document the last drawn frame shows at
+     * that point, so before the next one the hidden iframe still takes it. The DOM's own
+     * state says nothing about that, and two animation frames are not enough either.
+     */
+    protected static function waitForDrawnPage(): void
+    {
+        self::$browser->takeScreenshot();
+    }
+
+    /**
      * Pairs the browser as a reader does: Profil, "Přihlásit kódem z KissJ", and the page's
      * own poll, which the local source approves at once and which then lands on Program
      * (the poll's `next`), paired; it ends on that landing. A browser already paired (the
@@ -564,6 +576,19 @@ abstract class BrowserTestCase extends PantherTestCase
             $devTools->execute('Page.removeScriptToEvaluateOnNewDocument', ['identifier' => $identifier]);
         }
         self::$clocks = [];
+    }
+
+    /** A stopped server leaves navigator.onLine true; a phone with no signal does not. */
+    protected static function networkOffline(bool $offline): void
+    {
+        $devTools = self::devTools();
+        if ($offline) {
+            $devTools->execute('Network.enable');
+        }
+        $devTools->execute('Network.emulateNetworkConditions', ['offline' => $offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]);
+        if (!$offline) {
+            $devTools->execute('Network.disable');
+        }
     }
 
     protected static function devTools(): ChromeDevToolsDriver

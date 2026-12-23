@@ -9,9 +9,9 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * The Zprávy view's draft (www/js/inbox/index.js) in the running app, on obrok19, paired:
- * a send with no signal comes back from the worker's copy of Informace with the offline
+ * a send with no signal comes back from the worker's copy of Nástěnka with the offline
  * toast and the typed message put back, a confirmed send forgets it, a reload keeps it, a
- * switch to the Informace view and back keeps the text in the form, and a logout or
+ * switch to the Notifikace view and back keeps the text in the form, and a logout or
  * another reader's draft leaves nothing for the next reader.
  * The network is taken away by stopping the PHP server, as in OfflineTest. With the
  * script on, the admin page remembers the Podpis typed on a message's `Vyřízeno` form;
@@ -22,10 +22,10 @@ final class InboxDraftTest extends BrowserTestCase
 {
     private const string SLUG = 'obrok19';
 
-    private const string FORM = '/obrok19/informace/zpravy';
+    private const string FORM = '/obrok19/nastenka/zpravy';
 
-    /** The worker stores the Zprávy view under the Informace screen's key. */
-    private const string SCREEN = '/obrok19/informace';
+    /** The worker stores the Zprávy view under the Nástěnka screen's key. */
+    private const string SCREEN = '/obrok19/nastenka';
 
     /** The draft's key: 'inboxDraft:' plus the event-base meta, which ends in a slash. */
     private const string KEY = 'inboxDraft:/obrok19/';
@@ -52,7 +52,7 @@ final class InboxDraftTest extends BrowserTestCase
         $cache = self::waitForPrecache(self::SLUG);
         self::pair(self::SLUG);
         self::openEmptyForm();
-        // the worker's copy of Informace is the paired one, with the form in it
+        // the worker's copy of Nástěnka is the paired one, with the form in it
         self::waitForCachedPage($cache, self::SCREEN, 'data-inbox-form');
 
         self::stopServer();
@@ -106,8 +106,8 @@ final class InboxDraftTest extends BrowserTestCase
         self::assertSame('Rozepsaná zpráva', self::script('return document.querySelector("#inbox-body").value;'));
     }
 
-    /** The text typed on the Zprávy view is still in the form after a look at the Informace view. */
-    public function testTheTextSurvivesASwitchToInformaceAndBack(): void
+    /** The text typed on the Zprávy view is still in the form after a look at the Notifikace view. */
+    public function testTheTextSurvivesASwitchToNotifikaceAndBack(): void
     {
         self::pair(self::SLUG);
         self::openEmptyForm();
@@ -115,7 +115,7 @@ final class InboxDraftTest extends BrowserTestCase
         self::tap('input[name="kind"][value="idea"]');
         self::type('#inbox-body', 'Napíšu to po obědě');
 
-        self::tap('#info-tab-info');
+        self::tap('#info-tab-news');
         self::waitFor('return location.pathname === arguments[0] && document.querySelector("#inbox-body").getClientRects().length === 0;', [self::SCREEN]);
         self::tap('#info-tab-inbox');
         self::waitFor('return location.pathname === arguments[0] && document.querySelector("#inbox-body").getClientRects().length > 0;', [self::FORM]);
@@ -125,7 +125,7 @@ final class InboxDraftTest extends BrowserTestCase
         self::assertTrue(self::script('return document.querySelector(\'input[name="kind"][value="idea"]\').checked;'));
     }
 
-    /** Review Focus 4: a background revalidation of Informace keeps the typed message, with no field focused, and the Zprávy view. */
+    /** Review Focus 4: a background revalidation of Nástěnka keeps the typed message, with no field focused, and the Zprávy view. */
     public function testATypedMessageSurvivesABackgroundRevalidation(): void
     {
         self::pair(self::SLUG);
@@ -239,8 +239,8 @@ final class InboxDraftTest extends BrowserTestCase
     }
 
     /**
-     * Takes the focus out of the form and tells the loader the worker has a newer Informace,
-     * as after a push; waits for the morph. The server's copy is `/informace` with an empty
+     * Takes the focus out of the form and tells the loader the worker has a newer Nástěnka,
+     * as after a push; waits for the morph. The server's copy is `/nastenka` with an empty
      * form, so the morph does reach the form.
      */
     private static function revalidateUnfocused(): void

@@ -170,6 +170,35 @@ function load(path, search = '') {
 	return pending;
 }
 
+/** The section in `html` when it is the screen at `path`; anything else throws. */
+function sectionOf(html, path) {
+	const section = parse(html);
+	if (!section) {
+		throw new Error('no screen in response');
+	}
+	// The screen states its own path; one that is not the path asked for
+	// is somebody else's screen and must not be filed under this one.
+	if (section.dataset.screen !== path) {
+		throw new Error('screen is ' + section.dataset.screen);
+	}
+
+	return section;
+}
+
+/** Whether `section` was rendered for the reader the document `doc` was, or does not say for whom. */
+export function sameReader(section, doc = document) {
+	const meta = doc.querySelector('meta[name="push-identity"]');
+
+	return section.dataset.reader === undefined || meta === null || section.dataset.reader === meta.content;
+}
+
+/**
+ * The first copy of a screen. The worker answers with its stored one at once, and that can be
+ * from before a login or a logout it never saw (one made while it was installing): shown, it
+ * would put a sheet without its button in front of a reader who has logged in, and the fresh
+ * copy waits while the sheet is open. So a stored copy rendered for another reader is not
+ * shown while the server can give this one's; without a signal it is, and stays due.
+ */
 function fetchScreen(path, search) {
 	// lie-fi: a fetch that never ends would leave the tap hanging for minutes
 	const controller = window.AbortController ? new AbortController() : null;
@@ -180,8 +209,8 @@ function fetchScreen(path, search) {
 		: null;
 
 	// the worker keys a fragment with a query by its exact address (www/sw.js, cacheKey())
-	return fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', signal: controller ? controller.signal : undefined})
-		.then(response => {
+	const ask = cache =>
+		fetch(path + search, {headers: {'X-Screen': '1'}, credentials: 'same-origin', cache, signal: controller ? controller.signal : undefined}).then(response => {
 			// A non-200 is never a screen: a 404 and a 500 both answer with the
 			// whole error page, shell and all, and injecting that into a <section>
 			// would leave an app bar inside the app. Anything but a 200 falls
@@ -198,19 +227,24 @@ function fetchScreen(path, search) {
 				throw new Error('redirected');
 			}
 
-			return response.text();
+			return response.text().then(html => ({section: sectionOf(html, path), stored: response.headers.get('X-From-Cache') === '1'}));
+		});
+
+	return ask('default')
+		.then(first => {
+			if (!first.stored || sameReader(first.section)) {
+				return {section: first.section, due: false};
+			}
+
+			return ask('no-cache').then(
+				second => ({section: second.section, due: second.stored}),
+				() => ({section: first.section, due: true}),
+			);
 		})
-		.then(html => {
+		.then(({section, due}) => {
 			clearTimeout(timer);
-			const section = parse(html);
-			if (!section) {
-				throw new Error('no screen in response');
-			}
-			// The screen states its own path; one that is not the path asked for
-			// is somebody else's screen and must not be filed under this one.
-			if (section.dataset.screen !== path) {
-				throw new Error('screen is ' + section.dataset.screen);
-			}
+			// the worker may already have said this copy is old
+			const old = staleOnArrival.delete(path) || due;
 			// insert hidden; showing it, and only then wiring it, is show()'s job —
 			// measuring inside a hidden subtree returns 0
 			section.hidden = true;
@@ -218,8 +252,7 @@ function fetchScreen(path, search) {
 			const entry = {
 				section: section,
 				html: section.innerHTML,
-				// the worker may already have said this copy is old
-				fetchedAt: staleOnArrival.delete(path) ? 0 : Date.now(),
+				fetchedAt: old ? 0 : Date.now(),
 				shownAt: 0,
 				scrollTop: 0,
 				pending: null,

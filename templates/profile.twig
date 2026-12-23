@@ -2,8 +2,6 @@
 
 {% set pageTitle = 'Profil' %}
 {% set activeTab = 'profile' %}
-{# an event is dark-capable only if it hand-authored a full dark role set #}
-{% set hasDark = event.roles.dark is defined and event.roles.dark is not empty %}
 
 {% block content %}
 	{# a logout's toast, or a login's when the approval lands here (an event without Program, after the poll or the check button alike), once (Toasts::take()) #}
@@ -71,18 +69,7 @@
 	{% endif %}
 	<section class="profile-settings" aria-label="Nastavení appky" data-key="settings">
 		<h2>Nastavení appky</h2>
-		{% include '_device.twig' %}
-		{% if hasDark %}
-			{# Logged in or not: the look is the browser's, not the participant's. The choice
-			   lives in localStorage, so nothing is checked here: www/js/profile/mode.js checks the stored
-			   one, or "system". #}
-			<fieldset class="mode-control" data-mode-control>
-				<legend>Vzhled</legend>
-				<label><input type="radio" name="mode" value="light"> Světlý</label>
-				<label><input type="radio" name="mode" value="dark"> Tmavý</label>
-				<label><input type="radio" name="mode" value="system"> Podle systému</label>
-			</fieldset>
-		{% endif %}
+		{% include '_device.twig' with {level: 3} %}
 		{% if identity %}
 			{# the first tap asks, the second submits (www/js/shell/confirm.js) #}
 			<form method="post" action="{{ url_for('pairing-revoke') }}" class="stacked-form profile-logout" data-write>

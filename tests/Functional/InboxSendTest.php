@@ -7,15 +7,17 @@ namespace Tests\Functional;
 use App\Inbox\InboxMessage;
 use App\Inbox\InboxRepository;
 use App\Inbox\Kind;
+use App\Telemetry\Scrubber;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseInterface;
+use Sentry\Event;
 use Slim\App;
 
 /**
- * POST /informace/zpravy, the send of Napiš organizátorům on the `inbox` fixture event: the
+ * POST /nastenka/zpravy, the send of Napiš organizátorům on the `inbox` fixture event: the
  * checks in the spec's order (same origin, identity, validation, the throttle), the repeat
  * answered as a success, the toast the redirect to the Zprávy view lands on, and a refused
- * form re-rendered as the whole Informace screen on that view.
+ * form re-rendered as the whole Nástěnka screen on that view.
  */
 final class InboxSendTest extends AppTestCase
 {
@@ -33,7 +35,7 @@ final class InboxSendTest extends AppTestCase
     /** @param array<string, string> $body @param array<string, string> $headers */
     private function send(App $app, array $body = self::VALID, array $headers = []): ResponseInterface
     {
-        return $this->request($app, 'POST', '/informace/zpravy', $body, $headers);
+        return $this->request($app, 'POST', '/nastenka/zpravy', $body, $headers);
     }
 
     /** @return list<InboxMessage> */
@@ -48,6 +50,19 @@ final class InboxSendTest extends AppTestCase
         return preg_match('#<div class="toast" role="status" data-toast data-key="toast">.*?</div>#s', $html, $m) === 1 ? $m[0] : null;
     }
 
+    /** The scrubber goes by the path, so it is held to the address the send really has. */
+    public function testTheMessageIsScrubbedAtTheSendsOwnAddress(): void
+    {
+        $event = Event::createEvent();
+        $event->setRequest([
+            'url' => 'https://app.example' . $this->app()->getRouteCollector()->getRouteParser()->urlFor('inbox-send'),
+            'method' => 'POST',
+            'data' => ['contact' => '777 123 456'] + self::VALID,
+        ]);
+
+        self::assertSame(Scrubber::MESSAGE_REDACTED, Scrubber::scrub($event)->getRequest()['data']);
+    }
+
     public function testAValidSendSavesRedirectsAndLeavesTheToast(): void
     {
         $app = $this->app();
@@ -56,7 +71,7 @@ final class InboxSendTest extends AppTestCase
         $response = $this->send($app);
 
         self::assertSame(302, $response->getStatusCode());
-        self::assertSame('/inbox/informace/zpravy#odeslano', $response->getHeaderLine('Location'));
+        self::assertSame('/inbox/nastenka/zpravy#odeslano', $response->getHeaderLine('Location'));
         $rows = $this->rows();
         self::assertCount(1, $rows);
         self::assertSame(42, $rows[0]->participantId);
@@ -65,7 +80,7 @@ final class InboxSendTest extends AppTestCase
         self::assertSame('Neteče sprcha v sektoru 3', $rows[0]->body);
         self::assertNull($rows[0]->contact);
 
-        $page = $this->request($app, 'GET', '/informace/zpravy');
+        $page = $this->request($app, 'GET', '/nastenka/zpravy');
         self::assertStringContainsString(
             '<p><strong>Zpráva odeslána, díky!</strong><span>Zprávy čteme ráno a večer.</span></p>',
             (string) self::toast((string) $page->getBody()),
@@ -74,7 +89,7 @@ final class InboxSendTest extends AppTestCase
         self::assertStringContainsString('data-view="inbox"', (string) $page->getBody());
 
         // said once
-        $again = $this->request($app, 'GET', '/informace/zpravy');
+        $again = $this->request($app, 'GET', '/nastenka/zpravy');
         self::assertNull(self::toast((string) $again->getBody()));
         self::assertSame('', $again->getHeaderLine('X-Toast'));
     }
@@ -88,7 +103,7 @@ final class InboxSendTest extends AppTestCase
 
         self::assertStringContainsString(
             '<p><strong>Zpráva odeslána, díky!</strong></p>',
-            (string) self::toast((string) $this->request($app, 'GET', '/informace/zpravy')->getBody()),
+            (string) self::toast((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody()),
         );
     }
 
@@ -100,10 +115,10 @@ final class InboxSendTest extends AppTestCase
         self::assertSame(302, $this->send($app)->getStatusCode());
 
         foreach (['X-Screen', \App\Toast\Toasts::WORKER_FILL_HEADER] as $header) {
-            self::assertNull(self::toast((string) $this->request($app, 'GET', '/informace/zpravy', null, [$header => '1'])->getBody()), $header);
+            self::assertNull(self::toast((string) $this->request($app, 'GET', '/nastenka/zpravy', null, [$header => '1'])->getBody()), $header);
         }
 
-        self::assertNotNull(self::toast((string) $this->request($app, 'GET', '/informace/zpravy')->getBody()));
+        self::assertNotNull(self::toast((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody()));
     }
 
     public function testWithoutAPromiseTheHelpToastHasNoSecondLine(): void
@@ -116,7 +131,7 @@ final class InboxSendTest extends AppTestCase
 
         self::assertStringContainsString(
             '<p><strong>Zpráva odeslána, díky!</strong></p>',
-            (string) self::toast((string) $this->request($app, 'GET', '/informace/zpravy')->getBody()),
+            (string) self::toast((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody()),
         );
     }
 
@@ -128,7 +143,7 @@ final class InboxSendTest extends AppTestCase
         $response = $this->send($app, self::VALID, ['X-Write' => '1']);
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('{"next":"/inbox/informace/zpravy#odeslano"}', (string) $response->getBody());
+        self::assertSame('{"next":"/inbox/nastenka/zpravy#odeslano"}', (string) $response->getBody());
         self::assertCount(1, $this->rows());
     }
 
@@ -141,8 +156,8 @@ final class InboxSendTest extends AppTestCase
 
         self::assertSame(403, $response->getStatusCode());
         self::assertStringContainsString('Zprávu se nepodařilo odeslat. Načti stránku a zkus to znovu.', (string) $response->getBody());
-        self::assertStringContainsString('<a class="highlight" href="/inbox/informace/zpravy">Zpět na formulář</a>', (string) $response->getBody());
-        $this->assertNotTheInformaceScreen((string) $response->getBody());
+        self::assertStringContainsString('<a class="highlight" href="/inbox/nastenka/zpravy">Zpět na formulář</a>', (string) $response->getBody());
+        $this->assertNotTheNastenkaScreen((string) $response->getBody());
         self::assertSame([], $this->rows());
     }
 
@@ -156,7 +171,7 @@ final class InboxSendTest extends AppTestCase
         self::assertSame(403, $response->getStatusCode());
         self::assertStringContainsString('<p>Zprávu můžeš poslat až po přihlášení.</p>', $html);
         self::assertStringContainsString('<a class="highlight" href="/inbox/profil">Přihlásit se</a>', $html);
-        $this->assertNotTheInformaceScreen($html);
+        $this->assertNotTheNastenkaScreen($html);
         self::assertSame([], $this->rows());
     }
 
@@ -185,7 +200,7 @@ final class InboxSendTest extends AppTestCase
         self::assertSame(1, substr_count($html, 'role="alert"'), 'only the one error');
         self::assertStringContainsString('Píšeš jako Kája.', $html);
         $this->assertTheFormHolds($html, $body);
-        $this->assertTheInformaceScreenOnTheZpravyView($html);
+        $this->assertTheNastenkaScreenOnTheZpravyView($html);
         self::assertSame([], $this->rows());
     }
 
@@ -204,7 +219,7 @@ final class InboxSendTest extends AppTestCase
         self::assertSame(429, $response->getStatusCode());
         self::assertStringContainsString('<p class="notice" role="alert">Za hodinu můžeš poslat nejvýš 5 zpráv. Zkus to později.</p>', $html);
         $this->assertTheFormHolds($html, $sixth);
-        $this->assertTheInformaceScreenOnTheZpravyView($html);
+        $this->assertTheNastenkaScreenOnTheZpravyView($html);
         self::assertCount(5, $this->rows());
     }
 
@@ -218,7 +233,7 @@ final class InboxSendTest extends AppTestCase
 
         self::assertSame(302, $first->getStatusCode());
         self::assertSame(302, $second->getStatusCode());
-        self::assertSame('/inbox/informace/zpravy#odeslano', $second->getHeaderLine('Location'));
+        self::assertSame('/inbox/nastenka/zpravy#odeslano', $second->getHeaderLine('Location'));
         self::assertCount(1, $this->rows());
     }
 
@@ -240,27 +255,27 @@ final class InboxSendTest extends AppTestCase
     }
 
     /**
-     * A 403 refusal is a page of its own, not the Informace screen: the loader files a
-     * section under its data-screen, and a refusal filed as Informace would stand in for it.
+     * A 403 refusal is a page of its own, not the Nástěnka screen: the loader files a
+     * section under its data-screen, and a refusal filed as Nástěnka would stand in for it.
      */
-    private function assertNotTheInformaceScreen(string $html): void
+    private function assertNotTheNastenkaScreen(string $html): void
     {
-        self::assertStringNotContainsString('data-screen="/inbox/informace"', $html);
-        self::assertStringContainsString('data-screen="/inbox/informace/zpravy"', $html, 'the request\'s own path');
+        self::assertStringNotContainsString('data-screen="/inbox/nastenka"', $html);
+        self::assertStringContainsString('data-screen="/inbox/nastenka/zpravy"', $html, 'the request\'s own path');
         self::assertStringNotContainsString('data-info-root', $html);
     }
 
-    /** A refused form comes back as the whole Informace screen, painted on its Zprávy view. */
-    private function assertTheInformaceScreenOnTheZpravyView(string $html): void
+    /** A refused form comes back as the whole Nástěnka screen, painted on its Zprávy view. */
+    private function assertTheNastenkaScreenOnTheZpravyView(string $html): void
     {
         self::assertStringContainsString('<!doctype html>', strtolower($html));
-        self::assertStringContainsString('data-screen="/inbox/informace"', $html);
+        self::assertStringContainsString('data-screen="/inbox/nastenka"', $html);
         self::assertStringContainsString('<div class="infoview" data-info-root data-view="inbox" data-morph-keep="data-view">', $html);
         self::assertMatchesRegularExpression('#<a class="tabs-tab" role="tab" id="info-tab-inbox" [^>]*aria-selected="true"[^>]* aria-current="page"#', $html);
-        // the Informace view is there too, behind the form
+        // the Notifikace view is there too, behind the form
         self::assertStringContainsString('Krizový kontakt akce', $html);
         self::assertStringContainsString('<h2>Notifikace</h2>', $html);
-        self::assertStringContainsString('class="tab is-active" href="/inbox/informace"', $html);
+        self::assertStringContainsString('class="tab is-active" href="/inbox/nastenka"', $html);
     }
 
     /**

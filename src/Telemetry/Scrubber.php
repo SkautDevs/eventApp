@@ -14,8 +14,10 @@ use Sentry\Event;
  * subscribe body (endpoint and keys together are the credential to push to a device),
  * a whole admin form (the message, its Podpis and the CSRF token), a whole participant's
  * message to the organisers (its text and contact: any body sent to a path that ends in
- * /zpravy, the send being POST /informace/zpravy), the Authorization and Cookie headers,
+ * /zpravy, the send being POST /nastenka/zpravy), the Authorization and Cookie headers,
  * and every stack frame's vars (its arguments: a session token or a device code is one).
+ * A parameter or a path counts however it is spelled: in another case, with letters
+ * percent-encoded, as an array (`kod[]=`), or inside an encoded address in another value.
  * The exception message is never touched — nothing secret is put there in the first place.
  */
 final class Scrubber
@@ -30,7 +32,8 @@ final class Scrubber
 
     public const string LOGIN_REDACTED = '<login redacted>';
 
-    private const array BODY_FIELDS = ['token'];
+    /** The names of a secret parameter or form field, lower case. */
+    private const array SECRETS = ['token', 'kod'];
 
     private const array HEADERS = ['authorization', 'cookie'];
 
@@ -49,23 +52,17 @@ final class Scrubber
                 }
             }
 
-            $path = is_string($request['url'] ?? null) ? (string) parse_url($request['url'], \PHP_URL_PATH) : '';
+            $path = self::path(is_string($request['url'] ?? null) ? $request['url'] : '');
             if (array_key_exists('data', $request) && str_ends_with($path, '/push/subscribe')) {
                 $request['data'] = self::SUBSCRIPTION_REDACTED;
             } elseif (array_key_exists('data', $request) && str_contains($path, '/admin/')) {
                 $request['data'] = self::ADMIN_REDACTED;
-            } elseif (array_key_exists('data', $request) && str_ends_with(rtrim($path, '/'), '/zpravy')) {
+            } elseif (array_key_exists('data', $request) && str_ends_with($path, '/zpravy')) {
                 $request['data'] = self::MESSAGE_REDACTED;
-            } elseif (array_key_exists('data', $request) && str_ends_with(rtrim($path, '/'), '/prihlaseni')) {
+            } elseif (array_key_exists('data', $request) && str_contains($path, '/prihlaseni')) {
                 $request['data'] = self::LOGIN_REDACTED;
-            } elseif (is_array($request['data'] ?? null)) {
-                foreach (self::BODY_FIELDS as $field) {
-                    if (array_key_exists($field, $request['data'])) {
-                        $request['data'][$field] = self::REDACTED;
-                    }
-                }
-            } elseif (is_string($request['data'] ?? null)) {
-                $request['data'] = preg_replace('~(^|&)(token)=[^&]*~', '$1$2=' . self::REDACTED, $request['data']) ?? self::REDACTED;
+            } elseif (array_key_exists('data', $request)) {
+                $request['data'] = self::redactAll($request['data']);
             }
 
             if (is_array($request['headers'] ?? null)) {
@@ -123,19 +120,67 @@ final class Scrubber
         return $event;
     }
 
-    /** redact() on a string, and on every string of an array. */
+    /** redact() on a string and on every string of an array, whose secret keys lose their whole value. */
     private static function redactAll(mixed $value): mixed
     {
-        return match (true) {
-            is_string($value) => self::redact($value),
-            is_array($value) => array_map(self::redactAll(...), $value),
-            default => $value,
-        };
+        if (is_string($value)) {
+            return self::redact($value);
+        }
+        if (!is_array($value)) {
+            return $value;
+        }
+        foreach ($value as $name => $item) {
+            $value[$name] = self::isSecret((string) $name) ? self::REDACTED : self::redactAll($item);
+        }
+
+        return $value;
     }
 
-    /** The `token` and `kod` query parameters, wherever a URL or a query string carries them. */
+    /**
+     * The value of every SECRETS parameter, wherever a URL or a query string carries one; an
+     * encoded address with one in it goes whole.
+     */
     public static function redact(string $value): string
     {
-        return preg_replace('~(^|[?&])(token|kod)=[^&#]*~', '${1}${2}=' . self::REDACTED, $value) ?? self::REDACTED;
+        return preg_replace_callback('~[^?&#]+~', static function (array $match): string {
+            $pair = explode('=', $match[0], 2);
+            if (count($pair) === 2 && self::isSecret($pair[0])) {
+                return $pair[0] . '=' . self::REDACTED;
+            }
+            $last = count($pair) - 1;
+            $decoded = rawurldecode($pair[$last]);
+            if ($decoded !== $pair[$last] && self::redact($decoded) !== $decoded) {
+                $pair[$last] = self::REDACTED;
+            }
+
+            return implode('=', $pair);
+        }, $value) ?? self::REDACTED;
+    }
+
+    /** Whether a parameter's name, or one of the keys in its brackets, is one of SECRETS as PHP would read it. */
+    private static function isSecret(string $name): bool
+    {
+        $keys = preg_split('~[\[\]]+~', self::decoded($name));
+
+        return $keys === false || array_intersect(array_map(static fn(string $key): string => trim($key, " \t\n\r+"), $keys), self::SECRETS) !== [];
+    }
+
+    /** The path of `$url` as the routes see it, lower case and without a slash at the end. */
+    private static function path(string $url): string
+    {
+        $path = parse_url($url, \PHP_URL_PATH);
+
+        // an address parse_url() cannot read counts whole
+        return rtrim(self::decoded(is_string($path) ? $path : $url), '/');
+    }
+
+    /** Lower case, with every percent-encoding undone, one inside another too. */
+    private static function decoded(string $text): string
+    {
+        while (($plain = rawurldecode($text)) !== $text) {
+            $text = $plain;
+        }
+
+        return strtolower($text);
     }
 }

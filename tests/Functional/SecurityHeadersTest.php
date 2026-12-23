@@ -16,7 +16,7 @@ final class SecurityHeadersTest extends AppTestCase
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'), $where);
         self::assertSame('same-origin', $response->getHeaderLine('Referrer-Policy'), $where);
         self::assertSame('DENY', $response->getHeaderLine('X-Frame-Options'), $where);
-        self::assertSame('geolocation=(), camera=(), microphone=(), payment=()', $response->getHeaderLine('Permissions-Policy'), $where);
+        self::assertSame('geolocation=(self), camera=(), microphone=(), payment=()', $response->getHeaderLine('Permissions-Policy'), $where);
         self::assertStringContainsString("frame-ancestors 'none'", $response->getHeaderLine('Content-Security-Policy'), $where);
     }
 
@@ -49,5 +49,17 @@ final class SecurityHeadersTest extends AppTestCase
 
         self::assertSame(404, $response->getStatusCode());
         self::assertSecurityHeaders($response, 'instance 404');
+    }
+
+    /** The servers' own copies, for the files PHP never sees, say the same as the middleware. */
+    public function testTheServersRepeatThePermissionsPolicy(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $value = 'Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"';
+        foreach (['docker/nginx.conf' => 2, 'www/.htaccess' => 1] as $file => $times) {
+            $source = (string) file_get_contents($root . '/' . $file);
+            self::assertSame($times, substr_count($source, $value), $file);
+            self::assertSame($times, preg_match_all('/Permissions-Policy "/', $source), $file . ': no other value');
+        }
     }
 }

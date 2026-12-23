@@ -7,7 +7,7 @@ namespace App\Event;
 /**
  * One quick link of an event's `content/links.php`: the `label` with an optional `suffix`
  * after it (a phone number) and `note` under it, the `href` (an absolute URL opens in a new
- * tab), a Font Awesome `icon`, and `highlight`, which makes it tonal on Informace and puts
+ * tab), a Font Awesome `icon`, and `highlight`, which makes it tonal on Nástěnka and puts
  * it on Domů as a CTA.
  */
 final readonly class Link

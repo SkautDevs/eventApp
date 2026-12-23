@@ -93,13 +93,14 @@ final class PairingStateTest extends TestCase
         self::assertFalse($this->session->has('pairingOutcome'));
     }
 
-    public function testALogoutDropsThePairingOnly(): void
+    public function testALogoutDropsThePairingAndAnyOutcome(): void
     {
         $this->pairing->begin(new Pairing('d3v1c3', '483291', 'https://kissj.example/pair', new \DateTimeImmutable('2027-05-21T09:10:00+02:00'), 5));
         $this->session->set('pairingOutcome', ['code' => 'gone', 'at' => $this->clock->now()->getTimestamp()]);
         $this->pairing->drop();
         self::assertNull($this->pairing->pending());
-        self::assertSame('Propojení s KissJ už neplatí, přihlas se znovu.', $this->pairing->outcomeLine());
+        self::assertNull($this->pairing->outcomeLine());
+        self::assertFalse($this->session->has('pairingOutcome'));
     }
 
     public function testAnUnknownCodeShowsNoLine(): void

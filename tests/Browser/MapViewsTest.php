@@ -25,6 +25,15 @@ final class MapViewsTest extends BrowserTestCase
         self::waitFor('const root = ' . self::ROOT . '; return root !== null && root.dataset.mapReady === "1";');
     }
 
+    /** A tap on Plán from the map, until the plan is drawn where Google's iframe lay, so that a tap on its controls reaches them. */
+    private static function openPlanFromTheMap(): void
+    {
+        self::openMap();
+        self::tap('[role="tab"][data-map-view="plan"]');
+        self::waitFor('return document.querySelector("[data-plan-img]").getBoundingClientRect().width > 0;');
+        self::waitForDrawnPage();
+    }
+
     /** The plan has an address of its own: the pill pushes it, and Back walks the views. */
     public function testThePillPushesThePlanAndBackReturnsToTheMap(): void
     {
@@ -69,9 +78,7 @@ final class MapViewsTest extends BrowserTestCase
 
     public function testZoomWidensThePlanAndStopsAtTheEnds(): void
     {
-        self::openMap();
-        self::tap('[role="tab"][data-map-view="plan"]');
-        self::waitFor('return document.querySelector("[data-plan-img]").getBoundingClientRect().width > 0;');
+        self::openPlanFromTheMap();
         $width = 'return document.querySelector("[data-plan-img]").getBoundingClientRect().width;';
         $before = (float) self::script($width);
 
@@ -89,9 +96,7 @@ final class MapViewsTest extends BrowserTestCase
     /** The zoom is remembered too, and a remembered one opens without a jump. */
     public function testAStoredZoomOpensAtItsWidth(): void
     {
-        self::openMap();
-        self::tap('[role="tab"][data-map-view="plan"]');
-        self::waitFor('return document.querySelector("[data-plan-img]").getBoundingClientRect().width > 0;');
+        self::openPlanFromTheMap();
         $box = (float) self::script('return document.querySelector("[data-plan]").clientWidth;');
         self::tap('[data-plan-zoom="in"]');
         self::waitFor('return sessionStorage.getItem("planZoom:obrok19") !== null;');
@@ -149,8 +154,8 @@ final class MapViewsTest extends BrowserTestCase
         self::waitFor('return ' . self::ROOT . '.dataset.view === "plan";');
 
         // to another tab through the loader, and back: the screen is shown, not re-rendered
-        self::tap('.tabbar a[href="/obrok19/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok19/informace"]\'); return s && !s.hidden;');
+        self::tap('.tabbar a[href="/obrok19/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok19/nastenka"]\'); return s && !s.hidden;');
         self::assertTrue(self::script('return document.querySelector(\'[data-screen="/obrok19/mapa"]\').hidden;'));
         self::tap('.tabbar a[href="/obrok19/mapa"]');
         self::waitFor('const s = document.querySelector(\'[data-screen="/obrok19/mapa"]\'); return s && !s.hidden && ' . self::ROOT . '.dataset.view === "plan";');

@@ -290,6 +290,49 @@ final class PairingFlowTest extends BrowserTestCase
 
         self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/profil";');
         self::assertSame('', self::script('return document.querySelector("meta[name=push-identity]").content;'), 'the form was sent again and logged in');
+        self::waitFor('const t = document.querySelector("[data-toast] strong"); return t !== null && t.textContent === "Přihlášení se teď nedaří, zkus to prosím později.";');
+        self::assertSame('', self::script('return location.hash;'), 'a reload would say it again');
+    }
+
+    /** The login was made and only its answer was lost: the landing's own toast is right, and no line contradicts it. */
+    public function testALostAnswerToALoginThatWorkedSaysNoFailure(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete";');
+        self::script(<<<'JS'
+            const send = window.fetch.bind(window);
+            window.fetch = (...request) => send(...request).then(() => new Response('Bad gateway', {status: 502}));
+            JS);
+
+        self::tap(self::CONFIRM);
+
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/profil" && location.hash === "";');
+        self::assertSame('1', self::script('return document.querySelector("meta[name=push-identity]").content;'));
+        self::assertSame(['Jsi přihlášen'], self::script('return Array.from(document.querySelectorAll("[data-toast] strong")).map(t => t.textContent);'));
+    }
+
+    /** A phone that knows it is offline: the page stays with its unused token, and the same tap works once the signal is back. */
+    public function testATapOnTheLoginPageOfflineKeepsThePage(): void
+    {
+        self::loggedOutObrok27();
+        self::visit(self::LOGIN_ADDRESS);
+        self::waitFor('return document.readyState === "complete" && navigator.serviceWorker.controller !== null;');
+        self::script('window.__same = 1;');
+        self::networkOffline(true);
+        try {
+            self::waitFor('return navigator.onLine === false;');
+            self::tap(self::CONFIRM);
+            self::waitFor('const t = document.querySelector("[data-toast]"); return t !== null && t.textContent.includes("Akci není možné provést, protože jsi offline.");');
+            self::assertSame(['/obrok27/prihlaseni', 1, false, null], self::script('const b = document.querySelector(arguments[0]); return [location.pathname, window.__same, b.disabled, b.getAttribute("aria-busy")];', [self::CONFIRM]));
+        } finally {
+            self::networkOffline(false);
+        }
+
+        self::waitFor('return navigator.onLine === true;');
+        self::tap(self::CONFIRM);
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/programy/vyber";', [], 20);
+        self::assertSame('1', self::script('return document.querySelector("meta[name=push-identity]").content;'));
     }
 
     /** Out by a tab is a full load, and so is Back to the page, whose token is still unused. */
@@ -300,8 +343,8 @@ final class PairingFlowTest extends BrowserTestCase
         self::waitFor('return document.readyState === "complete";');
         self::script('window.__same = 1;');
 
-        self::tap('.tabbar a[href="/obrok27/informace"]');
-        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/informace";');
+        self::tap('.tabbar a[href="/obrok27/nastenka"]');
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/obrok27/nastenka";');
         self::assertNull(self::script('return window.__same === undefined ? null : 1;'), 'the tab swapped the screen in place');
         self::assertNull(self::script('return document.querySelector(\'[data-screen="/obrok27/prihlaseni"]\');'));
         self::assertFalse(self::script('return document.referrer.includes("kod=");'));
@@ -335,7 +378,7 @@ final class PairingFlowTest extends BrowserTestCase
         }
     }
 
-    /** A tap with no signal goes to Domů with the offline toast, as the page sends no Referer to go back to. */
+    /** A tap whose request may have left, with no answer, goes to Domů with the offline toast, as the page sends no Referer to go back to. */
     public function testATapOnTheLoginPageWithoutSignalSaysSo(): void
     {
         self::loggedOutObrok27();

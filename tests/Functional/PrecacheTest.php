@@ -33,11 +33,11 @@ final class PrecacheTest extends AppTestCase
     public function testTheListNamesEveryScreenOfTheEvent(): void
     {
         self::assertSame(
-            ['/obrok19/', '/obrok19/programy', '/obrok19/mapa', '/obrok19/informace', '/obrok19/profil', '/obrok19/offline'],
+            ['/obrok19/', '/obrok19/programy', '/obrok19/mapa', '/obrok19/nastenka', '/obrok19/profil', '/obrok19/offline'],
             $this->listFor('obrok19')['documents'],
         );
         self::assertSame(
-            ['/korbo26/', '/korbo26/programy', '/korbo26/informace', '/korbo26/profil', '/korbo26/offline'],
+            ['/korbo26/', '/korbo26/programy', '/korbo26/nastenka', '/korbo26/profil', '/korbo26/offline'],
             $this->listFor('korbo26')['documents'],
         );
     }
@@ -60,12 +60,13 @@ final class PrecacheTest extends AppTestCase
                 '/obrok19/programy/vyber' => '/obrok19/programy',
                 '/obrok19/programy/moje' => '/obrok19/programy',
                 '/obrok19/mapa/plan' => '/obrok19/mapa',
-                '/obrok19/informace/zpravy' => '/obrok19/informace',
+                '/obrok19/nastenka/rozcestnik' => '/obrok19/nastenka',
+                '/obrok19/nastenka/zpravy' => '/obrok19/nastenka',
             ],
             $this->listFor('obrok19')['aliases'],
         );
 
-        // korbo26 has no Místa: only the four Program aliases, and still one document per screen
+        // korbo26 has no Místa: only Program's four aliases and Nástěnka's one, and still one document per screen
         $korbo26 = $this->listFor('korbo26');
         self::assertSame(
             [
@@ -73,10 +74,11 @@ final class PrecacheTest extends AppTestCase
                 '/korbo26/programy/harmonogram' => '/korbo26/programy',
                 '/korbo26/programy/vyber' => '/korbo26/programy',
                 '/korbo26/programy/moje' => '/korbo26/programy',
+                '/korbo26/nastenka/rozcestnik' => '/korbo26/nastenka',
             ],
             $korbo26['aliases'],
         );
-        self::assertSame(['/korbo26/', '/korbo26/programy', '/korbo26/informace', '/korbo26/profil', '/korbo26/offline'], $korbo26['documents']);
+        self::assertSame(['/korbo26/', '/korbo26/programy', '/korbo26/nastenka', '/korbo26/profil', '/korbo26/offline'], $korbo26['documents']);
     }
 
     public function testTheAliasesCountInTheVersion(): void
@@ -124,10 +126,10 @@ final class PrecacheTest extends AppTestCase
         self::assertSame(Precache::version($documents, $assets, [], []), Precache::version($documents, $assets, [], [], null));
     }
 
-    /** The worker reads `aliases` as an object, so an event without any sends {}, never []. */
+    /** The worker reads `aliases` as an object, so an event without any (one with no feature) sends {}, never []. */
     public function testAnEventWithoutAliasesSendsAnObject(): void
     {
-        $response = $this->request($this->createApp('minimal', fixtureEvent: true), 'GET', '/precache.json');
+        $response = $this->request($this->createApp('bare', fixtureEvent: true), 'GET', '/precache.json');
 
         self::assertStringContainsString('"aliases":{}', (string) $response->getBody());
     }
@@ -255,18 +257,19 @@ final class PrecacheTest extends AppTestCase
     }
 
     /**
-     * The Zprávy view opens offline from the Informace copy: its address is an alias of the
-     * Informace screen, not a document of its own, and an event without the inbox has neither.
+     * The Zprávy view opens offline from the Nástěnka copy: its address is an alias of the
+     * Nástěnka screen, not a document of its own, and an event without the inbox has only Rozcestník's.
      */
-    public function testAnEventWithInboxKeepsTheZpravyViewUnderInformace(): void
+    public function testAnEventWithInboxKeepsTheZpravyViewUnderNastenka(): void
     {
         $inbox = $this->listFor('inbox', fixtureEvent: true);
-        self::assertSame(['/inbox/', '/inbox/informace', '/inbox/profil', '/inbox/offline'], $inbox['documents']);
-        self::assertSame(['/inbox/informace/zpravy' => '/inbox/informace'], $inbox['aliases']);
+        self::assertSame(['/inbox/', '/inbox/nastenka', '/inbox/profil', '/inbox/offline'], $inbox['documents']);
+        self::assertSame(['/inbox/nastenka/rozcestnik' => '/inbox/nastenka', '/inbox/nastenka/zpravy' => '/inbox/nastenka'], $inbox['aliases']);
 
         $emergency = $this->listFor('emergency', fixtureEvent: true);
-        self::assertSame(['/emergency/', '/emergency/informace', '/emergency/profil', '/emergency/offline'], $emergency['documents']);
-        self::assertSame([], $emergency['aliases']);
+        self::assertSame(['/emergency/', '/emergency/nastenka', '/emergency/profil', '/emergency/offline'], $emergency['documents']);
+        self::assertSame(['/emergency/nastenka/rozcestnik' => '/emergency/nastenka'], $emergency['aliases']);
+        self::assertStringNotContainsString('/informace', json_encode([$inbox, $emergency], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
     public function testTheVersionChangesExactlyWhenAnAssetsContentDoes(): void
@@ -298,7 +301,7 @@ final class PrecacheTest extends AppTestCase
         $first = Precache::version($documents, $assets, []);
 
         // a tab enabled, a handbook added: the worker learns of either only through the version
-        self::assertNotSame($first, Precache::version([...$documents, '/x/informace'], $assets, []));
+        self::assertNotSame($first, Precache::version([...$documents, '/x/nastenka'], $assets, []));
         self::assertNotSame($first, Precache::version($documents, $assets, ['/x/handbook/download']));
         // an entry is not the same list in another place
         self::assertNotSame(Precache::version(['/x/a'], $assets, []), Precache::version([], $assets, ['/x/a']));

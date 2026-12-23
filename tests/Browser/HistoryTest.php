@@ -27,7 +27,7 @@ final class HistoryTest extends BrowserTestCase
 
     private const string PROGRAM_TAB = '.tabbar a[href="/korbo26/programy"]';
 
-    private const string INFO_TAB = '.tabbar a[href="/korbo26/informace"]';
+    private const string INFO_TAB = '.tabbar a[href="/korbo26/nastenka"]';
 
     /** A document that has finished loading and has the loader's state on its entry. */
     private static function waitForLoaded(string $path): void
@@ -44,17 +44,17 @@ final class HistoryTest extends BrowserTestCase
      */
     private static function touch(): void
     {
-        self::tap('[data-screen="/korbo26/informace"] h2');
+        self::tap('[data-screen="/korbo26/nastenka"] h2');
     }
 
-    /** Opened on Informace: one Back is Domů, from the copy the warm-up or the worker has. */
+    /** Opened on Nástěnka: one Back is Domů, from the copy the warm-up or the worker has. */
     public function testAPageOpenedFromOutsideHasDomuUnderIt(): void
     {
-        self::visit('/korbo26/informace');
-        self::waitForLoaded('/korbo26/informace');
+        self::visit('/korbo26/nastenka');
+        self::waitForLoaded('/korbo26/nastenka');
         self::script('window.__noReload = 1;');
         self::touch();
-        self::assertSame('/korbo26/informace', self::script('return location.pathname;'), 'the touch navigated nowhere');
+        self::assertSame('/korbo26/nastenka', self::script('return location.pathname;'), 'the touch navigated nowhere');
 
         self::$browser->back();
 
@@ -65,15 +65,15 @@ final class HistoryTest extends BrowserTestCase
 
     public function testHistoryIsChronologicalWithDomuAtTheBottom(): void
     {
-        self::visit('/korbo26/informace');
-        self::waitForLoaded('/korbo26/informace');
+        self::visit('/korbo26/nastenka');
+        self::waitForLoaded('/korbo26/nastenka');
         self::script('window.__noReload = 1;');
 
         self::tap('.tabbar a[href="/korbo26/programy"]');
         self::waitFor(self::SHOWN, ['/korbo26/programy']);
 
         self::$browser->back();
-        self::waitFor(self::SHOWN, ['/korbo26/informace']);
+        self::waitFor(self::SHOWN, ['/korbo26/nastenka']);
 
         self::$browser->back();
         self::waitFor(self::SHOWN, ['/korbo26/']);
@@ -82,17 +82,17 @@ final class HistoryTest extends BrowserTestCase
 
     public function testAReloadInsertsNothing(): void
     {
-        self::visit('/korbo26/informace');
-        self::waitForLoaded('/korbo26/informace');
+        self::visit('/korbo26/nastenka');
+        self::waitForLoaded('/korbo26/nastenka');
         $length = self::script('return history.length;');
         self::script('window.__beforeReload = 1;');
 
         self::$browser->getWebDriver()->navigate()->refresh();
         self::waitFor('return document.readyState === "complete" && !window.__beforeReload;');
-        self::waitForLoaded('/korbo26/informace');
+        self::waitForLoaded('/korbo26/nastenka');
 
         self::assertSame($length, self::script('return history.length;'));
-        self::assertSame('/korbo26/informace', self::script('return history.state.screen;'));
+        self::assertSame('/korbo26/nastenka', self::script('return history.state.screen;'));
     }
 
     public function testALinkFromInsideTheEventInsertsNothing(): void
@@ -100,9 +100,9 @@ final class HistoryTest extends BrowserTestCase
         self::visit('/korbo26/');
         self::waitForLoaded('/korbo26/');
         $length = self::script('return history.length;');
-        self::script('window.__before = 1; location.assign("/korbo26/informace");');
+        self::script('window.__before = 1; location.assign("/korbo26/nastenka");');
         self::waitFor('return !window.__before;');
-        self::waitForLoaded('/korbo26/informace');
+        self::waitForLoaded('/korbo26/nastenka');
 
         self::assertSame($length + 1, self::script('return history.length;'), 'one entry for the new document and nothing under it');
 
@@ -160,7 +160,7 @@ final class HistoryTest extends BrowserTestCase
         self::waitFor(self::VIEW, ['/korbo26/programy/moje', 'list']);
 
         self::tap(self::INFO_TAB);
-        self::waitFor(self::SHOWN, ['/korbo26/informace']);
+        self::waitFor(self::SHOWN, ['/korbo26/nastenka']);
         self::tap(self::PROGRAM_TAB);
 
         self::waitFor(self::VIEW, ['/korbo26/programy/moje', 'list']);
@@ -177,7 +177,7 @@ final class HistoryTest extends BrowserTestCase
         self::assertTrue(self::script('return document.activeElement === document.querySelector(arguments[0]);', [sprintf(self::PILL, 'overview')]));
 
         self::tap(self::INFO_TAB);
-        self::waitFor(self::SHOWN, ['/korbo26/informace']);
+        self::waitFor(self::SHOWN, ['/korbo26/nastenka']);
         self::tap(self::PROGRAM_TAB);
 
         self::waitFor(self::VIEW, ['/korbo26/programy/seznam', 'overview']);

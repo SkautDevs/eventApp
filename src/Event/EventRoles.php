@@ -8,7 +8,7 @@ namespace App\Event;
  * An event's semantic colour roles, the two hand-authored sets `light` and `dark` (role =>
  * CSS value), each in the config's own order, because the layout emits them into the
  * inline `<style>` in that order. A set the config does not declare is `[]`: an event
- * without a dark set is light-only and gets no mode control.
+ * without a dark set is light-only and gets no mode icon in its app bar.
  */
 final readonly class EventRoles
 {

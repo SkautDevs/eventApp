@@ -52,6 +52,18 @@ final class NoJsMapTest extends NoJsTestCase
         self::assertFalse(self::displayed('.plan-zoom'), $slug . ': nothing zooms the plan without a script');
     }
 
+    /** Kde jsem needs a script: without one neither the button, the dot nor a message is shown. */
+    public function testThereIsNoLocateButtonWithoutScript(): void
+    {
+        self::visit('/obrok27/mapa/plan');
+
+        self::assertTrue(self::displayed('.map-pane-plan .plan-img'));
+        foreach (['[data-plan-locate]', '.plan-me', '.plan-me-accuracy'] as $css) {
+            self::assertFalse(self::displayed($css), $css);
+        }
+        self::assertSame('', self::text('[data-plan-locate-status]'));
+    }
+
     /**
      * Programme 11 is at Plaza, which lies on obrok27's plan. Its sheet's pin leads to
      * `/obrok27/mapa/plan?misto=<id>#misto-<id>`: that marker alone is displayed, inside

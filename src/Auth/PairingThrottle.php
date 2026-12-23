@@ -8,10 +8,11 @@ use App\Time\SystemClock;
 use Psr\Clock\ClockInterface;
 
 /**
- * A limit on pairing starts, so one phone cannot burn kissj's cap on pending pairings.
- * Every start counts. A camp behind one NAT puts hundreds of readers on one address, so
- * the limit is per (event, address) and far above any honest rush: three hundred starts
- * per ten minutes, the same room SubscribeThrottle gives a camp.
+ * A limit on pairing starts, so one phone cannot burn kissj's cap on pending pairings, and on
+ * the confirms of a login address (LoginConfirmAction), each of which asks kissj about a token.
+ * Every start and every confirm counts, in one count. A camp behind one NAT puts hundreds of
+ * readers on one address, so the limit is per (event, address) and far above any honest rush:
+ * three hundred per ten minutes, the same room SubscribeThrottle gives a camp.
  */
 final class PairingThrottle
 {

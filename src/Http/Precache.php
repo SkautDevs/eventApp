@@ -30,7 +30,7 @@ final class Precache
     public static function build(EventConfig $event, RouteParserInterface $routes, AssetVersion $versions, ScriptVersion $scripts, array $stylesheets, array $menu, string $docroot, ?string $imageOrigin = null): array
     {
         // every tab, Domů first and Profil last, then the offline page; a tab's other addresses
-        // (MenuItem::$aliases: Program's and Místa's views, Informace's Zprávy) are no
+        // (MenuItem::$aliases: Program's and Místa's views, Nástěnka's views) are no
         // documents of their own: the worker finds them under the tab's own copy
         $documents = [];
         $aliases = [];

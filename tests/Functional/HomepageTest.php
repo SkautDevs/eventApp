@@ -61,7 +61,7 @@ final class HomepageTest extends AppTestCase
     {
         $app = $this->createApp('korbo26');
         $name = \App\EventConfig::load($this->eventsDir(), 'korbo26')->name;
-        self::assertStringContainsString('<span class="sr-only">' . htmlspecialchars($name) . ' – úvod</span>', (string) $this->request($app, 'GET', '/informace')->getBody());
+        self::assertStringContainsString('<span class="sr-only">' . htmlspecialchars($name) . ' – úvod</span>', (string) $this->request($app, 'GET', '/nastenka')->getBody());
     }
 
     public function testLongUrlsWrapInsteadOfBeingClipped(): void
@@ -72,7 +72,7 @@ final class HomepageTest extends AppTestCase
         }
     }
 
-    /** The crisis contact moved to Informace (InfoModuleTest); Domů carries none. */
+    /** The crisis contact moved to Nástěnka (InfoModuleTest); Domů carries none. */
     public function testTheEmergencyBoxIsNotOnTheHomeScreen(): void
     {
         $html = (string) $this->request($this->createApp('obrok27'), 'GET', '/')->getBody();
@@ -128,7 +128,7 @@ final class HomepageTest extends AppTestCase
         $html = $this->home($app);
 
         self::assertSame(1, substr_count($html, '<div class="news"'));
-        self::assertMatchesRegularExpression('#<div class="news" data-key="message-\d+">\s*<p><strong>Novější zpráva</strong> <small class="news-when" data-sent-at="2027-03-20T10:00:00\+01:00">[^<]+</small></p>\s*<p class="news-body">tělo</p>\s*</div>\s*<p data-key="news-all"><a class="btn" href="/blocks/informace">Všechny notifikace</a></p>#u', $html);
+        self::assertMatchesRegularExpression('#<div class="news" data-key="message-\d+">\s*<p><strong>Novější zpráva</strong> <small class="news-when" data-sent-at="2027-03-20T10:00:00\+01:00">[^<]+</small></p>\s*<p class="news-body">tělo</p>\s*</div>\s*<p data-key="news-all"><a class="btn" href="/blocks/nastenka">Všechny notifikace</a></p>#u', $html);
         self::assertStringNotContainsString('Starší notifikace', $html);
     }
 
@@ -539,10 +539,10 @@ final class HomepageTest extends AppTestCase
 
         // the server's day, and the device clock's once www/js/home/countdown.js redraws it
         self::assertMatchesRegularExpression('#<h2 class="home-date" data-home-date>(Pondělí|Úterý|Středa|Čtvrtek|Pátek|Sobota|Neděle) \d{1,2}\. \d{1,2}\.</h2>#u', $html);
-        // today's as full cards, the same markup as on Informace; the older one only there
+        // today's as full cards, the same markup as on Nástěnka; the older one only there
         self::assertMatchesRegularExpression('#<div class="news" data-key="message-\d+">\s*<p><strong>Dnešní zpráva</strong> <small class="news-when" data-sent-at="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+0[12]:00">[^<]+</small></p>\s*<p class="news-body">dnes</p>#u', $html);
         self::assertStringNotContainsString('Starší zpráva', $html);
-        self::assertStringContainsString('<a class="btn" href="/listed-past/informace">Starší notifikace</a>', $html);
+        self::assertStringContainsString('<a class="btn" href="/listed-past/nastenka">Starší notifikace</a>', $html);
         self::assertStringNotContainsString('class="emergency', $html);
         self::assertStringNotContainsString('data-countdown', $html);
         self::assertStringNotContainsString('Co tě čeká', $html);
@@ -642,7 +642,7 @@ final class HomepageTest extends AppTestCase
 
         self::assertSame(1, preg_match('#<section class="device-card".*?</section>#s', $html, $found));
         $card = $found[0];
-        self::assertStringStartsWith('<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden>', $card);
+        self::assertStringStartsWith('<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden tabindex="-1">', $card);
         $parts = [
             '<h2>Nastav si aplikaci</h2>',
             '<div class="device-step" data-install-step data-key="install-step" data-morph-keep="hidden" hidden>',
@@ -749,7 +749,7 @@ final class HomepageTest extends AppTestCase
         self::assertMatchesRegularExpression('#data-key="900"[^>]*data-deep-link>.*?<p class="next-lead" data-next-lead>Za 30 min#s', $html);
     }
 
-    /** A message to a programme the reader is auto-enrolled in is listed on Domů and on Informace alike. */
+    /** A message to a programme the reader is auto-enrolled in is listed on Domů and on Nástěnka alike. */
     public function testAMessageToAnAutoenrolledProgrammeShowsOnHomeAndInfo(): void
     {
         $messages = new MessageRepository(self::memoryDb());
@@ -760,7 +760,7 @@ final class HomepageTest extends AppTestCase
         ]);
         $this->pair($app);
 
-        foreach (['/', '/informace'] as $path) {
+        foreach (['/', '/nastenka'] as $path) {
             $html = (string) $this->request($app, 'GET', $path)->getBody();
             self::assertStringContainsString('Sraz před nástupem', $html, $path);
             self::assertStringContainsString('Slavnostní nástup', $html, $path);

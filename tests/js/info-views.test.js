@@ -1,26 +1,29 @@
 import {emitScreenMorphed} from '/js/events.js';
 import {draftKey, setupDraft} from '/js/inbox/index.js';
-import {infoViewFromPath, infoViewPath, setupViews} from '/js/inbox/views.js';
+import {infoViewFromPath, infoViewPath, setupViews} from '/js/info/views.js';
 import {assert, test} from './harness.js';
 
-test('infoViewFromPath reads the two addresses of Informace', () => {
-	assert.equal(infoViewFromPath('/obrok19/informace', '/obrok19/informace'), 'info');
-	assert.equal(infoViewFromPath('/obrok19/informace/zpravy', '/obrok19/informace'), 'inbox');
-	assert.equal(infoViewFromPath('/obrok19/mapa', '/obrok19/informace'), null);
-	assert.equal(infoViewFromPath('/obrok19/zpravy', '/obrok19/informace'), null, "the form's first address is gone");
-	assert.equal(infoViewFromPath('/obrok19/informace', ''), null, 'a root in no screen');
+test('infoViewFromPath reads the three addresses of Nástěnka', () => {
+	assert.equal(infoViewFromPath('/x/nastenka', '/x/nastenka'), 'news');
+	assert.equal(infoViewFromPath('/x/nastenka/rozcestnik', '/x/nastenka'), 'links');
+	assert.equal(infoViewFromPath('/x/nastenka/zpravy', '/x/nastenka'), 'inbox');
+	assert.equal(infoViewFromPath('/x/mapa', '/x/nastenka'), null);
+	assert.equal(infoViewFromPath('/x/zpravy', '/x/nastenka'), null, "the form's first address is gone");
+	assert.equal(infoViewFromPath('/x/nastenka/jinam', '/x/nastenka'), null);
+	assert.equal(infoViewFromPath('/x/nastenka', ''), null, 'a root in no screen');
 });
 
 test('infoViewPath is the inverse of infoViewFromPath', () => {
-	assert.equal(infoViewPath('info', '/obrok19/informace'), '/obrok19/informace');
-	assert.equal(infoViewPath('inbox', '/obrok19/informace'), '/obrok19/informace/zpravy');
-	['info', 'inbox'].forEach(view => {
-		assert.equal(infoViewFromPath(infoViewPath(view, '/o/informace'), '/o/informace'), view);
+	assert.equal(infoViewPath('news', '/x/nastenka'), '/x/nastenka');
+	assert.equal(infoViewPath('links', '/x/nastenka'), '/x/nastenka/rozcestnik');
+	assert.equal(infoViewPath('inbox', '/x/nastenka'), '/x/nastenka/zpravy');
+	['news', 'links', 'inbox'].forEach(view => {
+		assert.equal(infoViewFromPath(infoViewPath(view, '/x/nastenka'), '/x/nastenka'), view);
 	});
 });
 
-/** Informace's two panes and pills, in a screen whose path is `screen`, root on `view`. */
-function informace(screen, view) {
+/** Nástěnka's panes and pills, in a screen whose path is `screen`, root on `view`. */
+function nastenka(screen, view, views = ['news', 'links', 'inbox']) {
 	const host = document.createElement('div');
 	host.innerHTML =
 		'<section data-screen="' +
@@ -28,9 +31,10 @@ function informace(screen, view) {
 		'"><div class="infoview" data-info-root data-info-ready="1" data-view="' +
 		view +
 		'">' +
-		'<div id="info-test-info" role="tabpanel"></div><div id="info-test-inbox" role="tabpanel"></div>' +
-		'<div role="tablist"><a role="tab" href="#info-test-info" data-info-view="info">Informace</a>' +
-		'<a role="tab" href="#info-test-inbox" data-info-view="inbox">Zprávy</a></div></div></section>';
+		views.map(name => '<div id="info-test-' + name + '" role="tabpanel"></div>').join('') +
+		'<div role="tablist">' +
+		views.map(name => '<a role="tab" href="#info-test-' + name + '" data-info-view="' + name + '">' + name + '</a>').join('') +
+		'</div></div></section>';
 	document.body.appendChild(host);
 
 	return host;
@@ -38,7 +42,7 @@ function informace(screen, view) {
 
 test('a pill is a link: a plain click or Space switches the view, a modified click is left to the browser', () => {
 	// a root in no screen of this page's path: nothing is pushed, the view switches all the same
-	const host = informace('', 'info');
+	const host = nastenka('', 'news');
 	// after the root's listener: records what it left, then keeps the test page where it is
 	const prevented = [];
 	const record = event => {
@@ -49,16 +53,16 @@ test('a pill is a link: a plain click or Space switches the view, a modified cli
 	try {
 		const root = host.querySelector('[data-info-root]');
 		setupViews(root);
-		const [info, inbox] = Array.from(root.querySelectorAll('[role="tab"]'));
-		assert.equal(info.getAttribute('aria-selected'), 'true');
-		assert.equal(info.getAttribute('aria-current'), 'page');
-		assert.equal(info.tabIndex, 0);
+		const [news, links, inbox] = Array.from(root.querySelectorAll('[role="tab"]'));
+		assert.equal(news.getAttribute('aria-selected'), 'true');
+		assert.equal(news.getAttribute('aria-current'), 'page');
+		assert.equal(news.tabIndex, 0);
 		assert.equal(inbox.tabIndex, -1, 'the roving tabindex is put on at wiring');
 		const address = location.href;
 
 		inbox.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, metaKey: true}));
 		assert.equal(prevented.pop(), false);
-		assert.equal(root.dataset.view, 'info');
+		assert.equal(root.dataset.view, 'news');
 
 		inbox.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
 		assert.equal(prevented.pop(), true);
@@ -66,22 +70,26 @@ test('a pill is a link: a plain click or Space switches the view, a modified cli
 		assert.equal(inbox.getAttribute('aria-selected'), 'true');
 		assert.equal(inbox.getAttribute('aria-current'), 'page');
 		assert.equal(inbox.tabIndex, 0);
-		assert.equal(info.getAttribute('aria-selected'), 'false');
-		assert.equal(info.hasAttribute('aria-current'), false);
-		assert.equal(info.tabIndex, -1);
+		assert.equal(news.getAttribute('aria-selected'), 'false');
+		assert.equal(news.hasAttribute('aria-current'), false);
+		assert.equal(news.tabIndex, -1);
 		assert.equal(location.href, address, 'a root in no screen has no address to push');
 
 		const space = new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true});
-		info.dispatchEvent(space);
+		news.dispatchEvent(space);
 		assert.equal(space.defaultPrevented, true);
 		assert.equal(prevented.pop(), true);
-		assert.equal(root.dataset.view, 'info');
+		assert.equal(root.dataset.view, 'news');
 
 		const arrow = new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true});
-		info.dispatchEvent(arrow);
+		news.dispatchEvent(arrow);
 		assert.equal(arrow.defaultPrevented, true);
+		assert.equal(root.dataset.view, 'links');
+		assert.equal(document.activeElement, links, 'the focus follows the arrow');
+
+		links.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
 		assert.equal(root.dataset.view, 'inbox');
-		assert.equal(document.activeElement, inbox, 'the focus follows the arrow');
+		assert.equal(document.activeElement, inbox);
 	} finally {
 		document.removeEventListener('click', record);
 		host.remove();
@@ -89,13 +97,13 @@ test('a pill is a link: a plain click or Space switches the view, a modified cli
 });
 
 test('the wiring reads the view from the address, not from the markup', () => {
-	// a copy stored for the other address: the screen's own path is the Informace view
-	const host = informace(location.pathname, 'inbox');
+	// a copy stored for the other address: the screen's own path is Notifikace
+	const host = nastenka(location.pathname, 'inbox');
 	try {
 		const root = host.querySelector('[data-info-root]');
 		setupViews(root);
-		assert.equal(root.dataset.view, 'info');
-		assert.equal(root.querySelector('[data-info-view="info"]').getAttribute('aria-current'), 'page');
+		assert.equal(root.dataset.view, 'news');
+		assert.equal(root.querySelector('[data-info-view="news"]').getAttribute('aria-current'), 'page');
 	} finally {
 		host.remove();
 	}
@@ -104,7 +112,7 @@ test('the wiring reads the view from the address, not from the markup', () => {
 test('a pill tap pushes its address once and keeps the query; the view on show pushes nothing', () => {
 	const address = location.href;
 	const screen = location.pathname;
-	const host = informace(screen, 'info');
+	const host = nastenka(screen, 'news');
 	history.replaceState(history.state, '', screen + '?x=1');
 	const length = history.length;
 	try {
@@ -126,8 +134,45 @@ test('a pill tap pushes its address once and keeps the query; the view on show p
 	}
 });
 
+test('an event without the inbox has two views, walked the same way', () => {
+	const host = nastenka('', 'news', ['news', 'links']);
+	try {
+		const root = host.querySelector('[data-info-root]');
+		setupViews(root);
+		const [news, links] = Array.from(root.querySelectorAll('[role="tab"]'));
+		news.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true}));
+		assert.equal(root.dataset.view, 'links');
+		assert.equal(links.getAttribute('aria-current'), 'page');
+	} finally {
+		host.remove();
+	}
+});
+
+test('each view keeps its own scroll offset; one not seen yet starts at its top', () => {
+	const host = nastenka('', 'news');
+	host.style.height = '5000px';
+	try {
+		const root = host.querySelector('[data-info-root]');
+		setupViews(root);
+		const [news, links] = Array.from(root.querySelectorAll('[role="tab"]'));
+		window.scrollTo(0, 700);
+		links.click();
+		assert.equal(window.scrollY, 0);
+		window.scrollTo(0, 300);
+		news.click();
+		assert.equal(window.scrollY, 700);
+		news.click();
+		assert.equal(window.scrollY, 700, 'the view on show does not move');
+		links.click();
+		assert.equal(window.scrollY, 300);
+	} finally {
+		host.remove();
+		window.scrollTo(0, 0);
+	}
+});
+
 test('a morph puts back the view the reader is on', () => {
-	const host = informace('', 'info');
+	const host = nastenka('', 'news');
 	try {
 		const root = host.querySelector('[data-info-root]');
 		setupViews(root);
@@ -142,6 +187,34 @@ test('a morph puts back the view the reader is on', () => {
 		assert.equal(inbox.getAttribute('aria-current'), 'page');
 	} finally {
 		host.remove();
+	}
+});
+
+test("a morph that finds another view's address keeps each view's scroll offset", () => {
+	const address = location.href;
+	const screen = location.pathname;
+	const host = nastenka(screen, 'news');
+	host.style.height = '5000px';
+	try {
+		const root = host.querySelector('[data-info-root]');
+		setupViews(root);
+		window.scrollTo(0, 700);
+		// the screen is shown again on another view's address, and its held morph comes first
+		history.replaceState(history.state, '', screen + '/rozcestnik');
+		emitScreenMorphed(host);
+		assert.equal(root.dataset.view, 'links');
+		assert.equal(window.scrollY, 0, 'a view not seen yet starts at its top');
+		window.scrollTo(0, 300);
+		history.replaceState(history.state, '', screen);
+		emitScreenMorphed(host);
+		assert.equal(root.dataset.view, 'news');
+		assert.equal(window.scrollY, 700);
+		emitScreenMorphed(host);
+		assert.equal(window.scrollY, 700, 'a morph of the view on show does not move it');
+	} finally {
+		history.replaceState(null, '', address);
+		host.remove();
+		window.scrollTo(0, 0);
 	}
 });
 

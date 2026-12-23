@@ -10,10 +10,10 @@ use App\Inbox\Submission;
 use App\Module\Inbox\View\InboxPage;
 
 /**
- * The Zprávy view of Informace (templates/_inbox_pane.twig) for one reader: the form signed
+ * The Zprávy view of Nástěnka (templates/_inbox_pane.twig) for one reader: the form signed
  * with their nickname (or their participant number without one), filled with `$values`
  * under `$errors` and below the event's crisis numbers, or the login card for a reader who
- * is not paired. Info\InfoScreen builds it empty for both addresses of the screen, and
+ * is not paired. Info\InfoScreen builds it empty for every address of the screen, and
  * with what a refused send typed for SendAction.
  */
 final class FormPage

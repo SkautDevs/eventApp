@@ -84,7 +84,7 @@ final class ShowAction
         }
 
         return $this->twig->render($response, 'map.twig', TemplateContext::of(
-            new MapPage($view, $embedUrl, $image, $imageAlt, $markers, $mapPlaces, $misto, $embedSrc),
+            new MapPage($view, $embedUrl, $image, $imageAlt, $markers, $mapPlaces, $misto, $embedSrc, $bounds),
         ));
     }
 

@@ -18,7 +18,8 @@ final class HandbookModule implements ModuleInterface
 
     public function menuItem(): ?MenuItem
     {
-        // no tab of its own — the handbook is the first of the quick links on Informace
+        // no tab of its own — the handbook is one of the quick links on Nástěnka: the first, or the
+        // second under a paired reader's own registration in KissJ
         return null;
     }
 

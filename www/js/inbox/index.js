@@ -1,11 +1,11 @@
 /**
- * The Zprávy view of Informace (/informace/zpravy): the two views (views.js), and the
- * unsent message as a draft in localStorage, one per event. The form itself is a plain POST
+ * The Zprávy view of Nástěnka (/nastenka/zpravy; info/views.js switches to it): the unsent
+ * message as a draft in localStorage, one per event. The form itself is a plain POST
  * (shell/write.js sends it). Typing saves the draft; the form is filled from it when its
  * screen is wired, but only a form the server rendered empty, so the echo of a refused send
  * (422, 429) wins. The landing of a confirmed send, the Zprávy view with SENT_HASH, forgets
- * it. Informace is one of the loader's screens: each [data-info-root] is wired once
- * (data-info-ready), at evaluation for the document's own screen and on screen:shown for
+ * it. Nástěnka is one of the loader's screens: each [data-info-root] is wired once
+ * (data-inbox-ready), at evaluation for the document's own screen and on screen:shown for
  * one the loader inserted, the warm-up's hidden copy included.
  *
  * The draft names its owner, the participant id of the push-identity meta, because a
@@ -16,7 +16,6 @@
  */
 
 import {onScreenShown} from '../events.js';
-import {setupViews} from './views.js';
 
 /** The hash of the landing on the Zprávy view after a confirmed send (Module/Inbox/SendAction.php). */
 export const SENT_HASH = '#odeslano';
@@ -165,12 +164,11 @@ function takeSent() {
 }
 
 function init(root) {
-	if (!root || root.dataset.infoReady === '1') {
+	if (root.dataset.inboxReady === '1') {
 		return;
 	}
-	root.dataset.infoReady = '1';
+	root.dataset.inboxReady = '1';
 	takeSent();
-	setupViews(root);
 	setupDraft(root, pageStorage, pageKey, pageIdentity);
 }
 

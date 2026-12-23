@@ -22,6 +22,7 @@
  */
 
 import {emitInstallAccepted, onPushState, onScreenFreshness, onScreenMorphed, onScreenShown} from '../events.js';
+import {keepFocus} from '../ui/focus.js';
 
 let deferredPrompt = null;
 /** the kept offer's dialog is open: the step stays as it is under it */
@@ -89,6 +90,7 @@ const show = (root, selector, shown) => {
 };
 
 function drawDevice() {
+	const focused = document.activeElement && document.activeElement.closest('[data-device-card]') ? document.activeElement : null;
 	const inInstalled = installed || standalone();
 	const choice = done
 		? 'none'
@@ -112,6 +114,24 @@ function drawDevice() {
 		});
 		card.hidden = state.hidden || !something || (asks && !push.known);
 	});
+	if (focused && focused.getClientRects().length === 0) {
+		keepFocus(focused);
+	}
+}
+
+/**
+ * The app was installed from this page: step one is its done line, which is also said in the
+ * document's live region. The line itself is only unhidden, and the card may go with it.
+ */
+function finishInstall() {
+	const news = !installed;
+	installed = true;
+	drawDevice();
+	const live = document.querySelector('[data-screen-live]');
+	const line = document.querySelector('[data-install-done]');
+	if (news && live && line) {
+		live.textContent = line.textContent;
+	}
 }
 
 async function takeOffer() {
@@ -127,10 +147,11 @@ async function takeOffer() {
 	}
 	asking = false;
 	done = true;
-	installed = installed || accepted;
-	drawDevice();
 	if (accepted) {
+		finishInstall();
 		emitInstallAccepted();
+	} else {
+		drawDevice();
 	}
 }
 
@@ -141,8 +162,7 @@ window.addEventListener('beforeinstallprompt', event => {
 });
 window.addEventListener('appinstalled', () => {
 	deferredPrompt = null;
-	installed = true;
-	drawDevice();
+	finishInstall();
 });
 document.addEventListener('click', event => {
 	const button = event.target.closest ? event.target.closest('.install-btn') : null;

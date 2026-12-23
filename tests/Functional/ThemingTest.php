@@ -39,7 +39,7 @@ final class ThemingTest extends AppTestCase
     public function testTheButtonResetIsSaidOnce(): void
     {
         $css = (string) preg_replace('!/\*.*?\*/!s', '', CoreStylesheet::read());
-        $buttons = ['.day-chip', '.pager-zoom-btn', '.tabs-tab', '.pl-open'];
+        $buttons = ['.day-chip', '.pager-zoom-btn', '.tabs-tab', '.appbar-mode', '.pl-open'];
 
         self::assertSame(1, preg_match('/(\.day-chip,[^{]*)\{([^}]*)\}/', $css, $reset));
         $members = array_map('trim', explode(',', (string) preg_replace('/\s+/', ' ', $reset[1])));
@@ -132,10 +132,10 @@ final class ThemingTest extends AppTestCase
 
     public function testAppBarCarriesThePageTitle(): void
     {
-        $html = (string) $this->request($this->createApp(), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->createApp(), 'GET', '/nastenka')->getBody();
 
-        self::assertStringContainsString('<span class="appbar-title">Informace</span>', $html);
-        self::assertStringContainsString('Informace · Obrok 2019', $html);
+        self::assertStringContainsString('<span class="appbar-title">Nástěnka</span>', $html);
+        self::assertStringContainsString('Nástěnka · Obrok 2019', $html);
     }
 
     /** An event that declares a theme gets it next to the palette, as --theme-* properties. */
@@ -230,7 +230,7 @@ final class ThemingTest extends AppTestCase
     /** The whole point of the map being optional: no theme, no properties, still boots. */
     public function testEventWithoutAThemeEmitsNoneAndStillBoots(): void
     {
-        $response = $this->request($this->createApp('minimal', fixtureEvent: true), 'GET', '/informace');
+        $response = $this->request($this->createApp('minimal', fixtureEvent: true), 'GET', '/nastenka');
         $html = (string) $response->getBody();
 
         self::assertSame(200, $response->getStatusCode());
@@ -357,59 +357,63 @@ final class ThemingTest extends AppTestCase
     }
 
     /**
-     * An event with no dark set must not show a control that does nothing. Obrok 19
-     * is that event: it declares a hand-authored LIGHT set like every other event —
-     * it stopped being the frozen control when its bars went white — and no dark
-     * one, so it gets the roles and none of the mode plumbing. The control lives on
-     * Profil; the app bar carries no toggle any more.
+     * The app bar's sun or moon, its last child, on every page of the layout of an event with a
+     * dark set. The server sends it hidden and without a label or an icon: the mode is the
+     * reader's browser's, so www/js/shell/mode.js fills it and shows it.
      */
-    public function testTheModeControlOnlyExistsForAnEventWithADarkPalette(): void
+    public function testADarkEventsAppBarEndsWithTheModeIcon(): void
     {
-        $korbo = $this->createApp('korbo26');
-        $this->pair($korbo);
-        $obrok19 = $this->createApp();
-        $this->pair($obrok19);
+        $paths = ['/', '/programy', '/nastenka', '/profil', '/offline', '/neexistuje', '/prihlaseni?kod=' . str_repeat('ab12', 16)];
+        foreach (['korbo26', 'miquik26', 'navigamus27', 'obrok27'] as $slug) {
+            $app = $this->createApp($slug);
+            foreach ($paths as $path) {
+                $html = (string) $this->request($app, 'GET', $path)->getBody();
 
-        $darkProfile = (string) $this->request($korbo, 'GET', '/profil')->getBody();
-        $lightProfile = (string) $this->request($obrok19, 'GET', '/profil')->getBody();
-        $dark = (string) $this->request($korbo, 'GET', '/')->getBody();
-        $light = (string) $this->request($obrok19, 'GET', '/')->getBody();
-
-        self::assertStringContainsString('data-mode-control', $darkProfile);
-        self::assertStringContainsString(':root[data-mode="dark"]', $dark);
-        self::assertStringNotContainsString('data-mode-control', $lightProfile);
-        // the look is the browser's, so a logged-out Profil offers it too — on a dark-capable event only
-        self::assertStringContainsString('data-mode-control', (string) $this->request($this->createApp('korbo26'), 'GET', '/profil')->getBody());
-        self::assertStringNotContainsString('data-mode-control', (string) $this->request($this->createApp(), 'GET', '/profil')->getBody());
-
-        self::assertStringContainsString('--role-ground: #f7f7f5', $light);
-        self::assertStringNotContainsString('obrokColorMode', $light);
-        self::assertStringNotContainsString('prefers-color-scheme', $light);
-        self::assertStringNotContainsString('[data-mode="dark"]', $light);
-        self::assertStringContainsString('color-scheme: light;', $light);
+                self::assertMatchesRegularExpression('#<button type="button" class="appbar-mode" data-mode-toggle hidden><i class="fas" aria-hidden="true"></i></button>\s*</header>#', $html, $slug . $path);
+                self::assertSame(1, substr_count($html, 'data-mode-toggle'), $slug . $path);
+                self::assertStringContainsString(':root[data-mode="dark"]', $html, $slug . $path);
+            }
+        }
     }
 
-    /** The sun/moon toggle left the app bar for Profil's control: no page carries it. */
-    public function testNoPageCarriesTheOldToggle(): void
+    /**
+     * An event with no dark set must not show a control that does nothing. Obrok 19 is that
+     * event: it declares a hand-authored LIGHT set like every other event and no dark one, so
+     * it gets the roles and none of the mode plumbing.
+     */
+    public function testALightOnlyEventHasNoModeIconAndNoPlumbing(): void
     {
-        foreach (['korbo26', 'obrok27', 'obrok19'] as $slug) {
-            $app = $this->createApp($slug);
-            foreach (['/', '/profil', '/programy'] as $path) {
-                $html = (string) $this->request($app, 'GET', $path)->getBody();
-                self::assertStringNotContainsString('data-mode-toggle', $html, $slug . $path);
-                self::assertStringNotContainsString('appbar-mode', $html, $slug . $path);
+        $app = $this->createApp();
+        foreach (['/', '/programy', '/profil', '/neexistuje'] as $path) {
+            $html = (string) $this->request($app, 'GET', $path)->getBody();
+
+            self::assertStringContainsString('--role-ground: #f7f7f5', $html, $path);
+            foreach (['data-mode-toggle', 'appbar-mode', 'obrokColorMode', 'prefers-color-scheme', '[data-mode="dark"]'] as $part) {
+                self::assertStringNotContainsString($part, $html, $path);
             }
-            $this->pair($app);
-            self::assertStringNotContainsString('data-mode-toggle', (string) $this->request($app, 'GET', '/profil')->getBody(), $slug . ' paired');
+            self::assertStringContainsString('color-scheme: light;', $html, $path);
+        }
+    }
+
+    /** The switch left Profil for the app bar: no Vzhled there, logged in or not, and none of its rules. */
+    public function testProfilHasNoModeControl(): void
+    {
+        foreach (['korbo26', 'obrok27'] as $slug) {
+            $app = $this->createApp($slug);
+            foreach (['logged out', 'paired'] as $who) {
+                if ($who === 'paired') {
+                    $this->pair($app);
+                }
+                $html = (string) $this->request($app, 'GET', '/profil')->getBody();
+                foreach (['Vzhled', 'data-mode-control', 'name="mode"'] as $part) {
+                    self::assertStringNotContainsString($part, $html, $slug . ' ' . $who);
+                }
+            }
         }
         $css = CoreStylesheet::read();
-        self::assertStringNotContainsString('.appbar-mode', $css);
-        self::assertStringNotContainsString('.appbar-who', $css);
+        self::assertStringNotContainsString('mode-control', $css);
         // nor the profile link that sat beside the title, its tools box and its avatar: Profil is a tab
-        self::assertDoesNotMatchRegularExpression('/\.appbar-(?:profile|tools|avatar)\b/', $css);
-        self::assertStringNotContainsString('.mode-sun', $css);
-        self::assertStringNotContainsString('data-mode-toggle', (string) file_get_contents(dirname(__DIR__, 2) . '/www/js/profile/mode.js'));
-        self::assertStringNotContainsString('appbar-mode', (string) file_get_contents(dirname(__DIR__, 2) . '/www/events/obrok27/style.css'));
+        self::assertDoesNotMatchRegularExpression('/\.appbar-(?:profile|tools|avatar|who)\b/', $css);
     }
 
     /**
@@ -1058,9 +1062,9 @@ final class ThemingTest extends AppTestCase
     /** The bar is built from the event's features, not from a hardcoded list of four. */
     public function testTabBarOnlyShowsEnabledFeatures(): void
     {
-        $html = (string) $this->request($this->createApp('minimal', fixtureEvent: true), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->createApp('minimal', fixtureEvent: true), 'GET', '/nastenka')->getBody();
 
-        self::assertStringContainsString('<span>Informace</span>', $html);
+        self::assertStringContainsString('<span>Nástěnka</span>', $html);
         self::assertStringNotContainsString('<span>Místa</span>', $html);
         self::assertStringNotContainsString('<span>Program</span>', $html);
     }
@@ -1081,55 +1085,15 @@ final class ThemingTest extends AppTestCase
     }
 
     /**
-     * Profil's three-way control: one fieldset, three radios of one name, the stored choice
-     * or "system" checked by www/js/profile/mode.js, and "Podle systému" removes the stored key.
+     * The loader does nothing on a page without a screen or without Map; the mode icon must
+     * not share that fate, so it is a module of the shell's entry that imports nothing from the
+     * loader.
      */
-    public function testTheModeControlIsThreeRadiosOfOneName(): void
-    {
-        $app = $this->createApp('obrok27');
-        $this->pair($app);
-        $html = (string) $this->request($app, 'GET', '/profil')->getBody();
-        $js = (string) file_get_contents(dirname(__DIR__, 2) . '/www/js/profile/mode.js');
-
-        self::assertMatchesRegularExpression('#<fieldset class="mode-control" data-mode-control>\s*<legend>Vzhled</legend>#u', $html);
-        foreach (['light' => 'Světlý', 'dark' => 'Tmavý', 'system' => 'Podle systému'] as $value => $label) {
-            self::assertMatchesRegularExpression('#<label><input type="radio" name="mode" value="' . $value . '"> ' . $label . '</label>#u', $html);
-        }
-        self::assertSame(3, substr_count($html, 'name="mode"'));
-        // nothing is checked by the server: the choice lives in the reader's browser
-        self::assertStringNotContainsString('checked', substr($html, (int) strpos($html, 'data-mode-control'), 600));
-
-        self::assertStringContainsString("localStorage.getItem('obrokColorMode')", $js);
-        self::assertStringContainsString("localStorage.removeItem('obrokColorMode')", $js);
-        self::assertStringContainsString("localStorage.setItem('obrokColorMode'", $js);
-        self::assertStringContainsString('onScreenShown(sync);', $js);
-        self::assertStringContainsString("SCREEN_SHOWN = 'screen:shown';", (string) file_get_contents(dirname(__DIR__, 2) . '/www/js/events.js'));
-        self::assertStringNotContainsString("setAttribute('aria-pressed'", $js);
-    }
-
-    /**
-     * The look is the browser's, not the participant's: a logged-out Profil carries the
-     * control too, under the device card as on the paired one.
-     */
-    public function testALoggedOutProfileHasTheModeControlToo(): void
-    {
-        $html = (string) $this->request($this->createApp('obrok27'), 'GET', '/profil')->getBody();
-
-        self::assertStringContainsString('Nejsi přihlášen', $html);
-        self::assertMatchesRegularExpression('#<fieldset class="mode-control" data-mode-control>\s*<legend>Vzhled</legend>#u', $html);
-        self::assertGreaterThan(strpos($html, 'data-device-card'), strpos($html, 'data-mode-control'));
-    }
-
-    /**
-     * The loader does nothing on a page without a screen or without Map; the mode control
-     * must not share that fate, so it is a module of Profil's entry that imports nothing
-     * from the loader.
-     */
-    public function testTheModeControlIsWiredOutsideTheLoader(): void
+    public function testTheModeIconIsWiredOutsideTheLoader(): void
     {
         $graph = new ScriptGraph(dirname(__DIR__, 2) . '/www');
 
-        self::assertContains('profile/mode.js', $graph->imports('profile/index.js'));
-        self::assertSame([], array_values(array_filter($graph->imports('profile/mode.js'), static fn(string $file): bool => str_starts_with($file, 'loader/'))));
+        self::assertContains('shell/mode.js', $graph->imports('shell/index.js'));
+        self::assertSame([], array_values(array_filter($graph->imports('shell/mode.js'), static fn(string $file): bool => str_starts_with($file, 'loader/'))));
     }
 }

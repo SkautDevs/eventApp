@@ -176,7 +176,7 @@ final class WebPushSender implements PushSenderInterface
     /**
      * What the service worker receives. `programme` is the id of the programme a message is
      * for, or null for everyone: the worker forwards it to the open app (`news-updated`),
-     * which then refreshes the Program screen as well as Informace and the home screen.
+     * which then refreshes the Program screen as well as Nástěnka and the home screen.
      */
     public static function payload(string $title, string $body, ?string $icon, ?string $url, ?int $programme): string
     {

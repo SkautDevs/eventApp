@@ -12,8 +12,8 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	/* The bar's geometry, named once: the gap beside the brand and the brand's touch
-	   target. The bar carries the brand alone, so its right-hand end is empty. */
+	/* The bar's geometry, named once: the gap beside the brand and the touch target of
+	   the brand and of the mode icon at the right end. */
 	--appbar-gap: 8px;
 	--appbar-target: 44px;
 	gap: var(--appbar-gap);
@@ -43,20 +43,16 @@
 	text-decoration: none;
 }
 
-/* The brand never takes part in the bar's shrinking: it keeps its natural width,
-   exactly as it did when its automatic minimum (the WHOLE title — an item's
-   min-content ignores its overflow) held it there, so at an ordinary width the
-   title is never trimmed by even a fraction of a pixel. A proportional share would
-   have done that, and a fraction is all an ellipsis needs. What it may not do is
-   run past the bar's padding: at 200% zoom that is a 195px viewport. So it is capped
-   at the bar's own width, and only there does the title ellipsise, down to its own
-   4ch floor. */
+/* The brand is the one item of the bar that shrinks, and only once the row is full, so
+   at an ordinary width it keeps its natural width and the title is never trimmed by even
+   a fraction of a pixel, which is all an ellipsis needs. Where the row is full (a long
+   title at 320px, any title in the 195px of 200% zoom) the title ellipsises before the
+   mode icon, down to its own 4ch floor. */
 .appbar-brand {
 	gap: 10px;
 	min-height: var(--appbar-target);
-	flex-shrink: 0;
+	flex: 0 1 auto;
 	min-width: 0;
-	max-width: 100%;
 }
 
 .appbar-logo {
@@ -89,6 +85,31 @@
 	.appbar-logo {
 		display: none;
 	}
+}
+
+/* The sun or moon at the bar's right end (www/js/shell/mode.js), in the bar's own ink. The
+   target reaches into the bar's padding, so the glyph and not its box ends near the edge. */
+.appbar-mode {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: var(--appbar-target);
+	height: var(--appbar-target);
+	margin-right: -8px;
+	border-radius: var(--radius);
+	color: inherit;
+	font-size: var(--fs-xl);
+}
+
+/* its place is kept from the first paint, so nothing in the bar moves when the script shows it */
+.appbar-mode[hidden] {
+	visibility: hidden;
+}
+
+/* only a script can switch, so without one there is no icon and the title has the room */
+:root:not(.js) .appbar-mode {
+	display: none;
 }
 
 /* the second drawing of a mode pair stays out until its mode is on */
@@ -590,7 +611,7 @@ div.news {
 	color: var(--on-surface);
 }
 
-/* Informace lists the notifications under the day they were sent on */
+/* Nástěnka lists the notifications under the day they were sent on */
 .news-day h3 {
 	margin: 16px 8px 8px;
 }
@@ -761,7 +782,7 @@ div.news {
 	opacity: 0.75;
 }
 
-/* the view pills (Program's and Místa's) are links: shell.css's a:visited outranks
+/* the view pills (Program's, Místa's and Nástěnka's) are links: shell.css's a:visited outranks
    .tabs-tab, so the ink is said again for a visited one (the selected pill's rule below
    still wins) */
 .tabs-tab:visited {

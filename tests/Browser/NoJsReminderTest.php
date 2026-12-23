@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * A reminder without JavaScript, on the `blocks` fixture event with its registration window
  * open: an organiser picks it in Komu and sends it with the form alone, and the participant
- * who still has blocks to pick reads it on Informace and Domů. Nobody has a subscription, so
+ * who still has blocks to pick reads it on Nástěnka and Domů. Nobody has a subscription, so
  * no push goes out. The admin link opens with this class's own ADMIN_TOKEN_BLOCKS.
  */
 #[Group('browser')]
@@ -41,7 +41,7 @@ final class NoJsReminderTest extends NoJsTestCase
         self::assertSame('/blocks/admin/notify', self::path());
         self::assertStringContainsString('adresátů bez notifikací: 1', self::text('.stacked-form ~ .notify-log-entry p:nth-of-type(4)'));
         self::assertStringEndsWith('· Připomenutí: Nemají vybrané programy', self::text('.notify-log-entry > p'));
-        foreach (['/blocks/informace', '/blocks/'] as $path) {
+        foreach (['/blocks/nastenka', '/blocks/'] as $path) {
             self::visit($path);
             self::assertStringContainsString('Vyber si programy', self::text('.news'), $path);
         }

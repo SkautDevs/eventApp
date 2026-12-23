@@ -214,4 +214,29 @@ final class ChoiceTest extends BrowserTestCase
 
         self::assertSame(0, self::script(self::PLACES));
     }
+
+    /** The smallest phone, an unfolded block and a name, a place and a lecturer that nothing breaks: they wrap inside the card. */
+    public function testALongUnbrokenNameStaysInItsCard(): void
+    {
+        self::overrideViewport(320, 700);
+        try {
+            self::openABlock();
+            $seen = self::script(<<<'JS'
+                const card = document.querySelector('.vb-block[open] .vb-card');
+                const long = 'Nejneobhospodařovávatelnějšíprogramcelédlouhéakce'.repeat(2);
+                card.querySelector('.pl-open').textContent = long;
+                card.querySelector('.pl-meta').textContent = long;
+                const right = card.getBoundingClientRect().right;
+                const text = selector => {
+                    const range = document.createRange();
+                    range.selectNodeContents(card.querySelector(selector));
+                    return Array.from(range.getClientRects()).every(rect => rect.right <= right);
+                };
+                return {name: text('.pl-open'), meta: text('.pl-meta'), card: right <= innerWidth, overflow: document.documentElement.scrollWidth - innerWidth};
+                JS);
+            self::assertSame(['card' => true, 'meta' => true, 'name' => true, 'overflow' => 0], $seen);
+        } finally {
+            self::overrideViewport(self::VIEWPORT_WIDTH, self::VIEWPORT_HEIGHT);
+        }
+    }
 }

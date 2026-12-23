@@ -1,5 +1,5 @@
 import {SCREEN_FRESHNESS} from '/js/events.js';
-import {outdated, parseAliases, placeToast, resolveScreen, shouldInsertHome, syncFreshness} from '/js/loader/loader.js';
+import {outdated, parseAliases, placeToast, resolveScreen, sameReader, shouldInsertHome, syncFreshness} from '/js/loader/loader.js';
 import {assert, test} from './harness.js';
 
 const section = attributes => {
@@ -68,16 +68,16 @@ test('parseAliases reads the space-separated paths', () => {
 test('resolveScreen maps an alias to its screen and anything else to itself', () => {
 	const map = new Map([['/k/programy/moje', '/k/programy']]);
 	assert.equal(resolveScreen(map, '/k/programy/moje'), '/k/programy');
-	assert.equal(resolveScreen(map, '/k/informace'), '/k/informace');
+	assert.equal(resolveScreen(map, '/k/nastenka'), '/k/nastenka');
 });
 
 test('shouldInsertHome only on a fresh navigation from outside the event to another screen', () => {
-	const base = {screen: '/k/informace', home: '/k/', navigationType: 'navigate', state: null, referrer: '', eventUrl: 'http://x/k/'};
+	const base = {screen: '/k/nastenka', home: '/k/', navigationType: 'navigate', state: null, referrer: '', eventUrl: 'http://x/k/'};
 	assert.ok(shouldInsertHome(base));
 	assert.ok(!shouldInsertHome({...base, screen: '/k/'}));
 	assert.ok(!shouldInsertHome({...base, navigationType: 'reload'}));
 	assert.ok(!shouldInsertHome({...base, navigationType: 'back_forward'}));
-	assert.ok(!shouldInsertHome({...base, state: {screen: '/k/informace'}}));
+	assert.ok(!shouldInsertHome({...base, state: {screen: '/k/nastenka'}}));
 	assert.ok(!shouldInsertHome({...base, referrer: 'http://x/k/programy'}));
 	assert.ok(shouldInsertHome({...base, referrer: 'http://x/other/'}));
 });
@@ -127,4 +127,22 @@ test('placeToast drops the toast of an older check than the one already put in',
 	placeToast(entry, screenWith(null), 7);
 	assert.equal(entry.section.querySelector('[data-toast]').textContent, 'newer');
 	assert.equal(entry.toasted, 6);
+});
+
+test('sameReader compares the reader a screen was rendered for with the document it is shown in', () => {
+	const page = document.implementation.createHTMLDocument('');
+	page.head.innerHTML = '<meta name="push-identity" content="7">';
+	const section = reader => {
+		const element = document.createElement('section');
+		if (reader !== undefined) {
+			element.dataset.reader = reader;
+		}
+		return element;
+	};
+	assert.equal(sameReader(section('7'), page), true);
+	assert.equal(sameReader(section(''), page), false, 'a copy from before the login');
+	assert.equal(sameReader(section('8'), page), false);
+	assert.equal(sameReader(section(undefined), page), true, 'a copy that does not say, from before this release');
+	page.head.innerHTML = '';
+	assert.equal(sameReader(section(''), page), true, 'a document that does not say');
 });

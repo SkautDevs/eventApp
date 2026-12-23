@@ -30,7 +30,7 @@ final class OfflineTest extends BrowserTestCase
         self::$browser->reload();
         self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s && !s.hidden;');
 
-        foreach (['/korbo26/programy' => '.tl-card', '/korbo26/informace' => 'p'] as $path => $content) {
+        foreach (['/korbo26/programy' => '.tl-card', '/korbo26/nastenka' => 'p'] as $path => $content) {
             self::tap('.tabbar a[href="' . $path . '"]');
             self::waitFor(
                 'const s = document.querySelector(\'[data-screen="\' + arguments[0] + \'"]\'); return s && !s.hidden && s.querySelector(arguments[1]) !== null;',
@@ -135,13 +135,13 @@ final class OfflineTest extends BrowserTestCase
     /** Review Focus 4: the crisis line is the one thing that must be there with no signal. */
     public function testTheCrisisContactIsThereWithoutTheServer(): void
     {
-        self::visit('/obrok27/informace');
+        self::visit('/obrok27/nastenka/rozcestnik');
         self::waitForPrecache('obrok27');
 
         self::stopServer();
         self::$browser->reload();
-        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok27/informace"]\'); return s && !s.hidden;');
-        self::waitFor('return !!document.querySelector(".info-contact a.emergency-call[href=\'tel:+420704444015\']");');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok27/nastenka"]\'); return s && !s.hidden;');
+        self::waitFor('const a = document.querySelector(".info-contact a.emergency-call[href=\'tel:+420704444015\']"); return a !== null && a.getClientRects().length > 0;');
     }
 
     /**
@@ -207,8 +207,8 @@ final class OfflineTest extends BrowserTestCase
     {
         self::visit('/obrok19/mapa');
         self::waitFor('const root = document.querySelector("[data-map-root]"); return root !== null && root.dataset.mapReady === "1" && root.dataset.view === "google";');
-        self::tap('.tabbar a[href="/obrok19/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok19/informace"]\'); return s && !s.hidden;');
+        self::tap('.tabbar a[href="/obrok19/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok19/nastenka"]\'); return s && !s.hidden;');
 
         self::networkOffline(true);
         try {
@@ -273,9 +273,10 @@ final class OfflineTest extends BrowserTestCase
         self::freezeServerClock(self::BEFORE_KORBO);
         self::resetStubState();
         self::visit('/korbo26/');
+        // before any other page: one still loading when the worker claims its pages stays without it
+        $cache = self::waitForPrecache('korbo26');
         self::pair();
         self::visit('/korbo26/programy');
-        $cache = self::waitForPrecache('korbo26');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
         self::script('document.querySelector(\'.tl-card[data-key="1"]\').click(); window.__marker = true;');
         self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
@@ -412,6 +413,8 @@ final class OfflineTest extends BrowserTestCase
             $drawn = self::script('return document.querySelector(".entry-qr path").getAttribute("d");');
             self::assertNotEmpty($drawn);
             self::waitForCachedPage($cache, '/blocks/profil', $drawn);
+            // both copies hold it, so both are there to be purged
+            self::waitForCachedPage($cache, '/blocks/profil?x-screen=1', $drawn);
 
             if ($end === 'logout') {
                 self::logOut('blocks');
@@ -486,8 +489,8 @@ final class OfflineTest extends BrowserTestCase
     {
         self::visit('/korbo26/');
         self::waitForPrecache('korbo26');
-        self::tap('.tabbar a[href="/korbo26/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
         self::stopServer();
 
         // counts the loader's revalidations (cache: 'no-cache') and their answers
@@ -503,15 +506,15 @@ final class OfflineTest extends BrowserTestCase
                 }
                 return promise;
             };
-            navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {data: {type: 'screen-updated', path: '/korbo26/informace'}}));
+            navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {data: {type: 'screen-updated', path: '/korbo26/nastenka'}}));
             JS);
         self::waitFor('return window.__checks.length === 1 && window.__checks[0].done;');
         self::assertSame('1', self::script('return window.__checks[0].fromCache;'), 'answered from the cache, and marked so');
 
         self::tap('.tabbar a[href="/korbo26/profil"]');
         self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/profil"]\'); return s && !s.hidden;');
-        self::tap('.tabbar a[href="/korbo26/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
         // shown again: still due, so asked again
         self::waitFor('return window.__checks.filter(check => check.done).length >= 2;');
     }
@@ -597,20 +600,6 @@ final class OfflineTest extends BrowserTestCase
         self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
     }
 
-    /** Wait until the worker's cache $cache holds the page $path, and its HTML contains $needle. */
-    /** A stopped server leaves navigator.onLine true; a phone with no signal does not. */
-    private static function networkOffline(bool $offline): void
-    {
-        $devTools = self::devTools();
-        if ($offline) {
-            $devTools->execute('Network.enable');
-        }
-        $devTools->execute('Network.emulateNetworkConditions', ['offline' => $offline, 'latency' => 0, 'downloadThroughput' => -1, 'uploadThroughput' => -1]);
-        if (!$offline) {
-            $devTools->execute('Network.disable');
-        }
-    }
-
     /** Both taps of the logout on the event's Profil on show, and the logged-out page after them. */
     private static function logOut(string $slug): void
     {
@@ -622,6 +611,7 @@ final class OfflineTest extends BrowserTestCase
         self::waitFor('const m = document.querySelector(\'meta[name="push-identity"]\'); return document.readyState === "complete" && m !== null && m.content === "";', [], 20);
     }
 
+    /** Wait until the worker's cache $cache holds the page $path, and its HTML contains $needle. */
     private static function waitForCachedPage(string $cache, string $path, string $needle): void
     {
         self::waitForAsync(<<<'JS'

@@ -33,7 +33,7 @@ Options -Indexes
 	Header always set X-Content-Type-Options "nosniff" env=!REDIRECT_PHP_ROUTED
 	Header always set Referrer-Policy "same-origin" env=!REDIRECT_PHP_ROUTED
 	Header always set X-Frame-Options "DENY" env=!REDIRECT_PHP_ROUTED
-	Header always set Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=()" env=!REDIRECT_PHP_ROUTED
+	Header always set Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()" env=!REDIRECT_PHP_ROUTED
 
 	# The service worker must always be revalidated. A stale sw.js is a stale push
 	# handler for every returning visitor, and browsers cap but do not ignore the

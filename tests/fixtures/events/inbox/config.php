@@ -3,7 +3,7 @@
 // A fixture event with the participants' inbox: the emergency event's contact, with
 // `inbox` enabled and its promise line in content/inbox.php (InboxPageTest, InboxSendTest).
 // fixtures/registered.json makes participant 42 one the local source knows, so a page that
-// reads the participant (Informace) keeps them logged in.
+// reads the participant (Nástěnka) keeps them logged in.
 return [
     'name' => 'Inbox Test Event',
     'features' => ['info', 'push', 'inbox'],

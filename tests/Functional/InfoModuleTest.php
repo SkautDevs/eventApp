@@ -12,7 +12,7 @@ use LogicException;
 use Psr\Clock\ClockInterface;
 use Tests\FixedClock;
 
-/** Informace: the crisis contact, every notification under day headings, and the quick links. */
+/** Nástěnka: the notifications under day headings, Rozcestník (the crisis contact, the quick links, the FAQ) and the pill between the views. */
 final class InfoModuleTest extends AppTestCase
 {
     private MessageRepository $messages;
@@ -52,23 +52,133 @@ final class InfoModuleTest extends AppTestCase
         };
     }
 
+    /** The first view is the notifications alone: the contact and the links are Rozcestník's. */
+    public function testNastenkaShowsNotifikaceFirst(): void
+    {
+        $app = $this->createApp('blocks', [MessageRepository::class => $this->messages], fixtureEvent: true);
+        $this->messages->add(event: 'blocks', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
+
+        $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
+
+        self::assertStringContainsString('<title>Nástěnka · Blocks Test Event</title>', $html);
+        self::assertStringContainsString('<span class="appbar-title">Nástěnka</span>', $html);
+        self::assertMatchesRegularExpression('#<a class="tab is-active" href="/blocks/nastenka"[^>]*>\s*<i class="fas fa-thumbtack" aria-hidden="true"></i>\s*<span>Nástěnka</span>#', $html);
+        self::assertStringContainsString('<div class="infoview" data-info-root data-view="news" data-morph-keep="data-view">', $html);
+        $news = self::panes($html)['news'];
+        self::assertStringContainsString('<h2>Notifikace</h2>', $news);
+        self::assertSame(1, preg_match('#<section class="news-day" data-key="news-\d{8}">#', $news));
+        self::assertStringContainsString('Pro všechny', $news);
+        self::assertStringNotContainsString('link-card', $news);
+        self::assertStringNotContainsString('Časté otázky', $news);
+
+        // blocks has no crisis contact to keep out, this event has
+        $panes = self::panes((string) $this->request($this->createApp('emergency', fixtureEvent: true), 'GET', '/nastenka')->getBody());
+        self::assertStringContainsString('class="emergency', $panes['links']);
+        self::assertStringNotContainsString('class="emergency', $panes['news']);
+    }
+
     public function testTheCrisisContactCallsAtOneTap(): void
     {
-        $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
+        $html = self::panes((string) $this->request($this->app(), 'GET', '/nastenka/rozcestnik')->getBody())['links'];
 
         self::assertStringContainsString('<section class="emergency info-contact" aria-labelledby="info-contact-title">', $html);
         self::assertStringContainsString('<h2 id="info-contact-title">Krizový kontakt akce</h2>', $html);
         self::assertStringContainsString('+420 704 444 015', $html);
         self::assertMatchesRegularExpression('#<a class="btn btn-primary emergency-call" href="tel:\+420704444015">\s*Zavolat#', $html);
-        // first on the screen, above the notifications and the links
-        self::assertLessThan(strpos($html, '<h2>Notifikace</h2>'), strpos($html, 'Krizový kontakt akce'));
-        self::assertLessThan(strpos($html, '<h2>Rychlé odkazy</h2>'), strpos($html, '<h2>Notifikace</h2>'));
+    }
+
+    /** In this order: whom to call, where to go, what is asked often. */
+    public function testRozcestnikHoldsTheContactTheLinksAndTheFaq(): void
+    {
+        $html = (string) $this->request($this->app(), 'GET', '/nastenka/rozcestnik')->getBody();
+
+        self::assertStringContainsString('data-info-root data-view="links"', $html);
+        self::assertStringContainsString('data-screen="/obrok27/nastenka"', $html);
+        preg_match_all('#<h2[^>]*>([^<]+)</h2>#', self::panes($html)['links'], $headings);
+        self::assertSame(['Krizový kontakt akce', 'Rychlé odkazy', 'Časté otázky'], $headings[1]);
+    }
+
+    /** The reader's own registration is the first card; it needs a login and the event's kissjUrl. */
+    public function testAPairedReaderGetsTheirKissjRegistrationFirst(): void
+    {
+        $app = $this->app();
+        self::assertStringNotContainsString('Moje registrace v KissJ', (string) $this->request($app, 'GET', '/nastenka/rozcestnik')->getBody());
+
+        $this->loginAs($app, 1);
+        $html = self::panes((string) $this->request($app, 'GET', '/nastenka/rozcestnik')->getBody())['links'];
+        self::assertMatchesRegularExpression('#<ul class="link-list">\s*<li data-key="link-kissj">\s*<a class="link-card is-highlight" href="https://kissj.net/v2/event/obrok27" target="_blank" rel="noopener">.*?Moje registrace v KissJ.*?</li>\s*<li data-key="link-handbook">#s', $html);
+
+        $_SESSION = [];
+        $without = $this->createApp('emergency', [MessageRepository::class => $this->messages], fixtureEvent: true);
+        $this->loginAs($without, 1);
+        self::assertStringNotContainsString('Moje registrace v KissJ', (string) $this->request($without, 'GET', '/nastenka/rozcestnik')->getBody());
+    }
+
+    /** Native <details>, keyed by the question so a reordered list keeps the open ones open; the answer is plain text. */
+    public function testTheFaqIsGroupsOfQuestions(): void
+    {
+        $html = self::panes((string) $this->request($this->createApp('blocks', fixtureEvent: true), 'GET', '/nastenka/rozcestnik')->getBody())['links'];
+
+        self::assertStringContainsString('<h2>Časté otázky</h2>', $html);
+        self::assertMatchesRegularExpression('#<h3>Na akci</h3>\s*<details class="faq-item" data-key="faq-Kde se platí\?" data-morph-keep="open">\s*<summary>Kde se platí\?</summary>\s*<p class="faq-answer">U stánku.\nJen hotově, &lt;b&gt;ne&lt;/b&gt; kartou: https://platby.example/</p>\s*</details>#u', $html);
+        self::assertSame(2, substr_count($html, '<details class="faq-item"'));
+        self::assertStringNotContainsString('<details class="faq-item" open', $html);
+
+        $without = (string) $this->request($this->app('korbo26'), 'GET', '/nastenka/rozcestnik')->getBody();
+        self::assertStringNotContainsString('Časté otázky', $without);
+        self::assertStringNotContainsString('faq-', $without);
+    }
+
+    /** Two siblings under one data-key would be one to the morph: a repeated title, question or address gets its number. */
+    public function testRepeatedContentHasKeysOfItsOwn(): void
+    {
+        $app = $this->createApp('repeated', fixtureEvent: true);
+        $links = self::panes((string) $this->request($app, 'GET', '/nastenka/rozcestnik')->getBody())['links'];
+
+        preg_match_all('#<(?:section class="faq-group"|details class="faq-item"|li) data-key="([^"]*)"#', $links, $keys);
+        self::assertSame([
+            'link-https://web.example/', 'link-https://web.example/-2',
+            'faq-Jídlo', 'faq-Kdy?', 'faq-Kde?', 'faq-Kdy?-2',
+            'faq-Jídlo-2', 'faq-Kdy?',
+        ], $keys[1]);
+
+        preg_match_all('#<p data-key="(link-[^"]*)">#', (string) $this->request($app, 'GET', '/')->getBody(), $highlights);
+        self::assertSame(['link-https://web.example/', 'link-https://web.example/-2'], $highlights[1]);
+    }
+
+    /** The pill is always there, so a Rozcestník with nothing to list says so; with anything it does not. */
+    public function testAnEmptyRozcestnikSaysSo(): void
+    {
+        $empty = self::panes((string) $this->request($this->createApp('minimal', fixtureEvent: true), 'GET', '/nastenka/rozcestnik')->getBody())['links'];
+        self::assertMatchesRegularExpression('#^\s*<p class="empty">Zatím tu nic není\.</p>\s*</div>\s*$#u', $empty);
+
+        foreach (['emergency', 'blocks'] as $slug) {
+            self::assertStringNotContainsString('Zatím tu nic není.', (string) $this->request($this->createApp($slug, fixtureEvent: true), 'GET', '/nastenka/rozcestnik')->getBody(), $slug);
+        }
+    }
+
+    /** No redirect: the old addresses are gone. */
+    public function testInformaceIsGone(): void
+    {
+        self::assertSame(404, $this->request($this->app(), 'GET', '/informace')->getStatusCode());
+        self::assertSame(404, $this->request($this->app(), 'GET', '/informace/zpravy')->getStatusCode());
+    }
+
+    public function testZpravyKeepsTheContactAboveTheForm(): void
+    {
+        $app = $this->createApp('inbox', fixtureEvent: true);
+        $this->loginAs($app, 1, 'Kája');
+
+        $html = self::panes((string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody())['inbox'];
+
+        self::assertStringContainsString('emergency-call', $html);
+        self::assertLessThan((int) strpos($html, 'data-inbox-form'), (int) strpos($html, 'emergency-call'));
     }
 
     /** The spaces of a number written the way people write it go; the + stays. */
     public function testThePhoneNumberIsDialable(): void
     {
-        $html = (string) $this->request($this->createApp('emergency', fixtureEvent: true), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->createApp('emergency', fixtureEvent: true), 'GET', '/nastenka/rozcestnik')->getBody();
 
         self::assertStringContainsString('href="tel:+420000000000"', $html);
         self::assertStringContainsString('<span class="emergency-number">+420 000 000 000</span>', $html);
@@ -76,19 +186,19 @@ final class InfoModuleTest extends AppTestCase
 
     public function testAnEventWithoutAnEmergencyFileShowsNoContact(): void
     {
-        $html = (string) $this->request($this->app('miquik26'), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->app('miquik26'), 'GET', '/nastenka')->getBody();
 
-        self::assertSame(200, $this->request($this->app('miquik26'), 'GET', '/informace')->getStatusCode());
+        self::assertSame(200, $this->request($this->app('miquik26'), 'GET', '/nastenka')->getStatusCode());
         self::assertStringNotContainsString('class="emergency', $html);
         self::assertStringContainsString('<h2>Notifikace</h2>', $html);
     }
 
     public function testTheQuickLinksAreCardsWithTheHandbookFirst(): void
     {
-        $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->app(), 'GET', '/nastenka')->getBody();
 
         self::assertStringContainsString('<h2>Rychlé odkazy</h2>', $html);
-        self::assertMatchesRegularExpression('#<ul class="link-list">\s*<li>\s*<a class="link-card is-highlight" href="/obrok27/handbook/download"#', $html);
+        self::assertMatchesRegularExpression('#<ul class="link-list">\s*<li data-key="link-handbook">\s*<a class="link-card is-highlight" href="/obrok27/handbook/download"#', $html);
         // an external link opens in a new tab and carries the outward mark, hidden from the accessibility tree
         self::assertStringContainsString('href="https://obrok.skaut.cz/" target="_blank" rel="noopener"', $html);
         self::assertStringContainsString('obrok.skaut.cz', $html);
@@ -99,7 +209,7 @@ final class InfoModuleTest extends AppTestCase
 
     public function testNoMessagesSaysSo(): void
     {
-        $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->app(), 'GET', '/nastenka')->getBody();
 
         self::assertStringContainsString('Zatím žádné notifikace.', $html);
         self::assertStringNotContainsString('news-day', $html);
@@ -112,7 +222,7 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Starší zpráva', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null, at: new \DateTimeImmutable('-2 days'));
         $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Novější zpráva', body: "řádek\nřádek", signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
-        $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
 
         self::assertSame(2, preg_match_all('#<section class="news-day" data-key="news-(\d{8})">\s*<h3>[^<]+</h3>#', $html, $days));
         self::assertSame(
@@ -136,7 +246,7 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->setHidden('obrok27', $hidden, true, 'Lung');
         $this->messages->add(event: 'obrok27', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: '<b>tučně</b>', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
-        $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->app(), 'GET', '/nastenka')->getBody();
 
         self::assertStringNotContainsString('Překlep', $html);
         self::assertStringContainsString('&lt;b&gt;tučně&lt;/b&gt;', $html);
@@ -148,10 +258,10 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->add(event: 'obrok27', programmeId: 999999, role: null, subcamp: null, pending: null, targetLabel: 'Cizí', title: 'Cizí program', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $app = $this->app();
 
-        self::assertStringNotContainsString('Jen pro přihlášené', (string) $this->request($app, 'GET', '/informace')->getBody());
+        self::assertStringNotContainsString('Jen pro přihlášené', (string) $this->request($app, 'GET', '/nastenka')->getBody());
 
         $this->pair($app);
-        $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
         self::assertStringContainsString('Jen pro přihlášené', $html);
         self::assertStringNotContainsString('Cizí program', $html);
     }
@@ -168,7 +278,7 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($ist, 1);
-        $html = (string) $this->request($ist, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($ist, 'GET', '/nastenka')->getBody();
         self::assertMatchesRegularExpression('#<p><strong>Jen IST</strong> <small[^>]*>[^<]*</small></p>\s*<p class="news-programme">Pro: IST</p>#u', $html);
         self::assertStringContainsString('Pro všechny', $html);
         self::assertSame(1, substr_count($html, 'class="news-programme"'), 'the message for everyone has no Pro: line');
@@ -179,7 +289,7 @@ final class InfoModuleTest extends AppTestCase
             if ($participant !== null) {
                 $this->loginAs($app, $participant);
             }
-            $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+            $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
             self::assertStringContainsString('Pro všechny', $html, $reader);
             self::assertStringNotContainsString('Jen IST', $html, $reader);
             self::assertStringNotContainsString('Pro: ', $html, $reader);
@@ -199,7 +309,7 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
 
         $this->loginAs($orange, 1);
-        $html = (string) $this->request($orange, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($orange, 'GET', '/nastenka')->getBody();
         self::assertMatchesRegularExpression('#<p><strong>Jen oranžoví</strong> <small[^>]*>[^<]*</small></p>\s*<p class="news-programme">Pro: Oranžový subcamp</p>#u', $html);
         self::assertStringContainsString('Pro všechny', $html);
         self::assertSame(1, substr_count($html, 'class="news-programme"'), 'the message for everyone has no Pro: line');
@@ -210,7 +320,7 @@ final class InfoModuleTest extends AppTestCase
             if ($participant !== null) {
                 $this->loginAs($app, $participant);
             }
-            $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+            $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
             self::assertStringContainsString('Pro všechny', $html, $reader);
             self::assertStringNotContainsString('Jen oranžoví', $html, $reader);
             self::assertStringNotContainsString('Pro: ', $html, $reader);
@@ -221,7 +331,7 @@ final class InfoModuleTest extends AppTestCase
 
     /**
      * The `blocks` fixture event with one reminder of each kind, one for a deal nobody has, and
-     * a message for everyone, as $participant reads Informace; the titles in the page's order.
+     * a message for everyone, as $participant reads Nástěnka; the titles in the page's order.
      *
      * @return list<string>
      */
@@ -241,7 +351,7 @@ final class InfoModuleTest extends AppTestCase
         if ($participant !== null) {
             $this->loginAs($app, $participant);
         }
-        $response = $this->request($app, 'GET', '/informace');
+        $response = $this->request($app, 'GET', '/nastenka');
         self::assertSame(200, $response->getStatusCode());
         $html = (string) $response->getBody();
         self::assertStringNotContainsString('Pro: ', $html);
@@ -333,7 +443,7 @@ final class InfoModuleTest extends AppTestCase
         $this->pair($app);
         $provider->failure = new \App\Program\SessionExpiredException();
 
-        $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
         self::assertStringNotContainsString('Jen pro přihlášené', $html);
         self::assertStringNotContainsString('tab-avatar', $html);
         self::assertStringContainsString('Propojení s KissJ už neplatí, přihlas se znovu.', (string) $this->request($app, 'GET', '/profil')->getBody());
@@ -349,7 +459,7 @@ final class InfoModuleTest extends AppTestCase
         $this->pair($app);
         $provider->failure = new \App\Program\ProgramUnavailableException('kissj is down');
 
-        $response = $this->request($app, 'GET', '/informace');
+        $response = $this->request($app, 'GET', '/nastenka');
         $html = (string) $response->getBody();
         self::assertSame(200, $response->getStatusCode());
         self::assertStringContainsString('Pro všechny', $html);
@@ -367,7 +477,7 @@ final class InfoModuleTest extends AppTestCase
 
     /**
      * Fail closed: a role message needs the reader's role, which comes with the participant
-     * read. When that read fails, an outage or kissj's 401, Informace and Domů leave the role
+     * read. When that read fails, an outage or kissj's 401, Nástěnka and Domů leave the role
      * message out and keep the message for everyone.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('participantReadFailures')]
@@ -379,11 +489,11 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->add(event: 'roles', programmeId: null, role: 'ist', subcamp: null, pending: null, targetLabel: 'IST', title: 'Jen IST', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $this->messages->add(event: 'roles', programmeId: null, role: null, subcamp: null, pending: null, targetLabel: 'Všem', title: 'Pro všechny', body: 'b', signature: 'Lung', sent: 0, removed: 0, unreached: null);
         $this->loginAs($app, 1);
-        self::assertStringContainsString('Jen IST', (string) $this->request($app, 'GET', '/informace')->getBody(), 'participant 1 holds ist');
+        self::assertStringContainsString('Jen IST', (string) $this->request($app, 'GET', '/nastenka')->getBody(), 'participant 1 holds ist');
 
         $provider->failure = $failure;
 
-        foreach (['/informace', '/'] as $path) {
+        foreach (['/nastenka', '/'] as $path) {
             $response = $this->request($app, 'GET', $path);
             self::assertSame(200, $response->getStatusCode(), $path);
             $html = (string) $response->getBody();
@@ -408,7 +518,7 @@ final class InfoModuleTest extends AppTestCase
     }
 
     /**
-     * The loader's warm-up (X-Screen) and the worker's fill (X-Worker-Fill) read Informace
+     * The loader's warm-up (X-Screen) and the worker's fill (X-Worker-Fill) read Nástěnka
      * too, the worker because it is in the precache; neither is the reader looking, so the
      * toast waits for the next full page.
      */
@@ -418,16 +528,16 @@ final class InfoModuleTest extends AppTestCase
         self::leaveToast($app);
 
         foreach (['X-Screen', Toasts::WORKER_FILL_HEADER] as $header) {
-            $response = $this->request($app, 'GET', '/informace', null, [$header => '1']);
+            $response = $this->request($app, 'GET', '/nastenka', null, [$header => '1']);
             self::assertSame(200, $response->getStatusCode(), $header);
             self::assertNull(self::toast((string) $response->getBody()), $header);
             self::assertSame('', $response->getHeaderLine(Toasts::HEADER), $header);
         }
 
-        self::assertStringContainsString('<strong>Uloženo</strong><span>Druhý řádek</span>', (string) self::toast((string) $this->request($app, 'GET', '/informace')->getBody()));
+        self::assertStringContainsString('<strong>Uloženo</strong><span>Druhý řádek</span>', (string) self::toast((string) $this->request($app, 'GET', '/nastenka')->getBody()));
     }
 
-    /** Any write's toast, not only a sent message's, is said on the first full Informace, once. */
+    /** Any write's toast, not only a sent message's, is said on the first full Nástěnka, once. */
     public function testAnotherWritesToastIsShownOnceOnTheFirstFullPage(): void
     {
         $app = $this->app();
@@ -435,11 +545,11 @@ final class InfoModuleTest extends AppTestCase
         self::assertInstanceOf(Toasts::class, $toasts);
         $toasts->loggedIn();
 
-        $first = $this->request($app, 'GET', '/informace');
+        $first = $this->request($app, 'GET', '/nastenka');
         self::assertStringContainsString('<p><strong>Jsi přihlášen</strong></p>', (string) self::toast((string) $first->getBody()));
         self::assertSame('1', $first->getHeaderLine(Toasts::HEADER));
 
-        $second = $this->request($app, 'GET', '/informace');
+        $second = $this->request($app, 'GET', '/nastenka');
         self::assertNull(self::toast((string) $second->getBody()));
         self::assertSame('', $second->getHeaderLine(Toasts::HEADER));
     }
@@ -457,7 +567,7 @@ final class InfoModuleTest extends AppTestCase
         $provider->failure = new \App\Program\SessionExpiredException();
         self::leaveToast($app);
 
-        $response = $this->request($app, 'GET', '/informace');
+        $response = $this->request($app, 'GET', '/nastenka');
         $html = (string) $response->getBody();
 
         self::assertStringContainsString('<strong>Uloženo</strong><span>Druhý řádek</span>', (string) self::toast($html));
@@ -465,96 +575,110 @@ final class InfoModuleTest extends AppTestCase
         self::assertStringNotContainsString('tab-avatar', $html, 'the page itself renders logged out');
     }
 
-    /** @return array{string, string} the Informace pane and the Zprávy pane of a page with both views */
+    /** @return array<string, string> each pane's content by its view, in the page's order */
     private static function panes(string $html): array
     {
-        self::assertSame(1, preg_match('#<div class="info-pane" id="info-view-info" role="tabpanel" aria-labelledby="info-tab-info">(.*?)<div class="info-pane" id="info-view-inbox" role="tabpanel" aria-labelledby="info-tab-inbox">(.*?)<div class="tabs-wrap"#s', $html, $panes), 'both panes, then the pills');
+        self::assertSame(1, preg_match('#data-info-root[^>]*>(.*?)<div class="tabs-wrap"#s', $html, $root), 'the panes, then the pills');
+        $parts = preg_split('#<div class="info-pane" id="info-view-(\w+)" role="tabpanel" aria-labelledby="info-tab-\1">#', $root[1], -1, PREG_SPLIT_DELIM_CAPTURE);
+        self::assertIsArray($parts);
+        $panes = [];
+        for ($i = 1; $i < count($parts); $i += 2) {
+            $panes[$parts[$i]] = $parts[$i + 1];
+        }
 
-        return [$panes[1], $panes[2]];
+        return $panes;
     }
 
-    /** @return array{string, string} the Informace pill and the Zprávy pill */
+    /** @return array<string, string> each pill by its view, in the page's order */
     private static function pills(string $html): array
     {
-        self::assertSame(1, preg_match('#<div class="tabs" role="tablist" aria-label="Zobrazení informací">\s*<span class="tabs-indicator" aria-hidden="true"></span>\s*(<a class="tabs-tab"[^>]*>.*?</a>)\s*(<a class="tabs-tab"[^>]*>.*?</a>)\s*</div>#s', $html, $pills), 'the two pills');
+        self::assertSame(1, preg_match('#<div class="tabs[^"]*" role="tablist" aria-label="Zobrazení nástěnky">\s*<span class="tabs-indicator" aria-hidden="true"></span>(.*?)</div>#s', $html, $tabs), 'the pill');
+        preg_match_all('#<a class="tabs-tab"[^>]* data-info-view="(\w+)"[^>]*>.*?</a>#s', $tabs[1], $pills);
 
-        return [$pills[1], $pills[2]];
+        return array_combine($pills[1], $pills[0]);
     }
 
-    /** One screen, two addresses: /informace paints the Informace view, /informace/zpravy the Zprávy view. */
-    public function testBothAddressesAreTheOneInformaceScreenOnTheirOwnView(): void
+    /** One screen, an address for each view, the view it names painted. */
+    public function testEveryAddressIsTheOneNastenkaScreenOnItsOwnView(): void
     {
         $app = $this->app('obrok19');
 
-        foreach (['/informace' => 'info', '/informace/zpravy' => 'inbox'] as $path => $view) {
+        foreach (['/nastenka' => 'news', '/nastenka/rozcestnik' => 'links', '/nastenka/zpravy' => 'inbox'] as $path => $view) {
             $response = $this->request($app, 'GET', $path);
             $html = (string) $response->getBody();
 
             self::assertSame(200, $response->getStatusCode(), $path);
-            self::assertStringContainsString('data-screen="/obrok19/informace"', $html, $path);
+            self::assertStringContainsString('data-screen="/obrok19/nastenka"', $html, $path);
             self::assertStringContainsString('<div class="infoview" data-info-root data-view="' . $view . '" data-morph-keep="data-view">', $html, $path);
             self::assertSame(1, substr_count($html, 'data-info-root'), $path);
-            [$info, $inbox] = self::panes($html);
-            self::assertStringContainsString('<h2>Notifikace</h2>', $info, $path);
-            self::assertStringContainsString('Napiš organizátorům</h2>', $inbox, $path);
+            $panes = self::panes($html);
+            self::assertSame(['news', 'links', 'inbox'], array_keys($panes), $path);
+            self::assertStringContainsString('<h2>Notifikace</h2>', $panes['news'], $path);
+            self::assertStringContainsString('<h2>Rychlé odkazy</h2>', $panes['links'], $path);
+            self::assertStringContainsString('Napiš organizátorům</h2>', $panes['inbox'], $path);
 
-            [$infoPill, $inboxPill] = self::pills($html);
-            $shown = $view === 'info' ? $infoPill : $inboxPill;
-            $other = $view === 'info' ? $inboxPill : $infoPill;
-            self::assertStringContainsString('aria-selected="true"', $shown, $path);
-            self::assertStringContainsString('aria-current="page"', $shown, $path);
-            self::assertStringContainsString('aria-selected="false"', $other, $path);
-            self::assertStringNotContainsString('aria-current="page"', $other, $path);
-            // the Informace tab is lit on both
-            self::assertStringContainsString('class="tab is-active" href="/obrok19/informace"', $html, $path);
+            foreach (self::pills($html) as $name => $pill) {
+                self::assertStringContainsString('aria-selected="' . ($name === $view ? 'true' : 'false') . '"', $pill, $path);
+                self::assertSame($name === $view, str_contains($pill, 'aria-current="page"'), $path . ' ' . $name);
+            }
+            // the Nástěnka tab is lit on every one
+            self::assertStringContainsString('class="tab is-active" href="/obrok19/nastenka"', $html, $path);
         }
     }
 
-    /** The pills are links to the two addresses, so a reader without JavaScript switches views too. */
-    public function testThePillsAreLinksToTheTwoAddresses(): void
+    /** The pills are links to the views' addresses, so a reader without JavaScript switches views too. */
+    public function testThePillHasItsViews(): void
     {
-        [$info, $inbox] = self::pills((string) $this->request($this->app('obrok19'), 'GET', '/informace')->getBody());
+        $views = [
+            'news' => ['', 'fa-bell', 'Notifikace'],
+            'links' => ['/rozcestnik', 'fa-map-signs', 'Rozcestník'],
+            'inbox' => ['/zpravy', 'fa-envelope', 'Zprávy'],
+        ];
+        foreach (['obrok19' => 3, 'korbo26' => 2] as $slug => $count) {
+            $pills = self::pills((string) $this->request($this->app($slug), 'GET', '/nastenka')->getBody());
 
-        self::assertMatchesRegularExpression('#^<a class="tabs-tab" role="tab" id="info-tab-info" href="/obrok19/informace" aria-controls="info-view-info" aria-selected="true" data-info-view="info" aria-current="page" data-morph-keep="aria-selected aria-current">#', $info);
-        self::assertStringContainsString('<i class="fas fa-info-circle" aria-hidden="true"></i> <span class="tabs-label">Informace</span>', $info);
-        self::assertMatchesRegularExpression('#^<a class="tabs-tab" role="tab" id="info-tab-inbox" href="/obrok19/informace/zpravy" aria-controls="info-view-inbox" aria-selected="false" data-info-view="inbox" data-morph-keep="aria-selected aria-current">#', $inbox);
-        self::assertStringContainsString('<i class="fas fa-envelope" aria-hidden="true"></i> <span class="tabs-label">Zprávy</span>', $inbox);
-        foreach ([$info, $inbox] as $pill) {
-            self::assertStringNotContainsString('tabindex', $pill, 'the roving tabindex is the script\'s');
+            self::assertSame(array_slice(array_keys($views), 0, $count), array_keys($pills), $slug);
+            foreach ($pills as $view => $pill) {
+                [$path, $icon, $label] = $views[$view];
+                self::assertStringStartsWith('<a class="tabs-tab" role="tab" id="info-tab-' . $view . '" href="/' . $slug . '/nastenka' . $path . '" aria-controls="info-view-' . $view . '"', $pill);
+                self::assertStringContainsString('data-morph-keep="aria-selected aria-current"', $pill);
+                self::assertStringContainsString('<i class="fas ' . $icon . '" aria-hidden="true"></i> <span class="tabs-label">' . $label . '</span>', $pill);
+                self::assertStringNotContainsString('tabindex', $pill, 'the roving tabindex is the script\'s');
+            }
         }
     }
 
     /**
-     * /informace itself carries the paired reader's form in its Zprávy pane: the script's
-     * in-place switch shows that pane without a fetch, and offline /informace/zpravy opens
+     * /nastenka itself carries the paired reader's form in its Zprávy pane: the script's
+     * in-place switch shows that pane without a fetch, and offline /nastenka/zpravy opens
      * from the worker's copy of either address.
      */
-    public function testTheInformaceAddressCarriesTheFormOfAPairedReader(): void
+    public function testTheNastenkaAddressCarriesTheFormOfAPairedReader(): void
     {
         // participant 1 is the one obrok19's fixture knows, so the screen's read keeps them logged in
         $app = $this->app('obrok19');
         $this->loginAs($app, 1, 'Kája');
 
-        $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
 
-        self::assertStringContainsString('data-view="info"', $html);
-        [, $inbox] = self::panes($html);
-        self::assertMatchesRegularExpression('#<form method="post" action="/obrok19/informace/zpravy" class="stacked-form inbox-form" data-write data-inbox-form>#', $inbox);
+        self::assertStringContainsString('data-view="news"', $html);
+        $inbox = self::panes($html)['inbox'];
+        self::assertMatchesRegularExpression('#<form method="post" action="/obrok19/nastenka/zpravy" class="stacked-form inbox-form" data-write data-inbox-form>#', $inbox);
         self::assertStringContainsString('Píšeš jako Kája.', $inbox);
     }
 
-    public function testTheInformaceTabDeclaresTheZpravyAddress(): void
+    public function testTheNastenkaTabDeclaresItsOtherAddresses(): void
     {
         $html = (string) $this->request($this->app('obrok19'), 'GET', '/programy')->getBody();
 
-        self::assertMatchesRegularExpression('#<a class="tab" href="/obrok19/informace" data-screen-aliases="/obrok19/informace/zpravy">#', $html);
+        self::assertMatchesRegularExpression('#<a class="tab" href="/obrok19/nastenka" data-screen-aliases="/obrok19/nastenka/rozcestnik /obrok19/nastenka/zpravy">#', $html);
     }
 
     /** The pill is the only way to the form: the card that used to lead there is gone. */
     public function testThereIsNoCardToTheForm(): void
     {
         $inbox = $this->createApp('inbox', [MessageRepository::class => $this->messages], fixtureEvent: true);
-        foreach ([[$this->app('obrok19'), '/informace'], [$this->app('obrok19'), '/informace/zpravy'], [$inbox, '/informace']] as [$app, $path]) {
+        foreach ([[$this->app('obrok19'), '/nastenka'], [$this->app('obrok19'), '/nastenka/zpravy'], [$inbox, '/nastenka']] as [$app, $path]) {
             $html = (string) $this->request($app, 'GET', $path)->getBody();
 
             self::assertStringNotContainsString('info-inbox', $html, $path);
@@ -564,7 +688,7 @@ final class InfoModuleTest extends AppTestCase
     }
 
     /**
-     * An event without Program reads no programme list for Informace: its notifications for
+     * An event without Program reads no programme list for Nástěnka: its notifications for
      * the reader's programmes go by the registered ones, which the participant read brings.
      */
     public function testWithoutProgramsTheListIsNotRead(): void
@@ -579,25 +703,23 @@ final class InfoModuleTest extends AppTestCase
         $this->messages->add(event: 'emergency', programmeId: 5, role: null, subcamp: null, pending: null, targetLabel: 'Program', title: 'Speed dating posunut', body: 'a', signature: 'Lung', sent: 0, removed: 0, unreached: 0);
         $this->loginAs($app, 1);
 
-        $response = $this->request($app, 'GET', '/informace');
+        $response = $this->request($app, 'GET', '/nastenka');
         self::assertSame(200, $response->getStatusCode());
         $html = (string) $response->getBody();
         self::assertStringContainsString('Speed dating posunut', $html);
         self::assertStringContainsString('Speed dating (i pro zadané :D)', $html);
     }
 
-    /** An event without the inbox keeps the one view it always had: no root, no pills, no second address. */
-    public function testAnEventWithoutInboxHasOneViewAndNoPills(): void
+    /** An event without the inbox has the two views and no address for the third. */
+    public function testAnEventWithoutInboxHasNoZpravyView(): void
     {
         $app = $this->createApp('emergency', [MessageRepository::class => $this->messages], fixtureEvent: true);
-        $html = (string) $this->request($app, 'GET', '/informace')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka')->getBody();
 
-        self::assertStringContainsString('Krizový kontakt akce', $html);
-        self::assertStringNotContainsString('data-info-root', $html);
-        self::assertStringNotContainsString('info-pane', $html);
-        self::assertStringNotContainsString('tabs-tab', $html);
-        self::assertStringNotContainsString('data-screen-aliases', $html);
-        self::assertSame(404, $this->request($app, 'GET', '/informace/zpravy')->getStatusCode());
+        self::assertSame(['news', 'links'], array_keys(self::panes($html)));
+        self::assertStringContainsString('Krizový kontakt akce', self::panes($html)['links']);
+        self::assertStringContainsString('data-screen-aliases="/emergency/nastenka/rozcestnik"', $html);
+        self::assertSame(404, $this->request($app, 'GET', '/nastenka/zpravy')->getStatusCode());
         self::assertSame(404, $this->request($app, 'GET', '/zpravy')->getStatusCode());
     }
 
@@ -607,7 +729,7 @@ final class InfoModuleTest extends AppTestCase
         $app = $this->app('obrok19');
         self::leaveToast($app);
 
-        $html = (string) $this->request($app, 'GET', '/informace/zpravy')->getBody();
+        $html = (string) $this->request($app, 'GET', '/nastenka/zpravy')->getBody();
 
         self::assertNotNull(self::toast($html));
         self::assertLessThan((int) strpos($html, 'data-info-root'), (int) strpos($html, 'data-toast'));
@@ -623,27 +745,27 @@ final class InfoModuleTest extends AppTestCase
 
     public function testTheTabBarHasFiveTabs(): void
     {
-        $html = (string) $this->request($this->app(), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->app(), 'GET', '/nastenka')->getBody();
 
         preg_match('#<nav class="tabbar"[^>]*>(.*?)</nav>#s', $html, $nav);
         preg_match_all('#<a class="tab[^"]*" href="([^"]+)"[^>]*>.*?<span>([^<]+)</span>#s', $nav[1], $tabs);
-        self::assertSame(['/obrok27/', '/obrok27/programy', '/obrok27/mapa', '/obrok27/informace', '/obrok27/profil'], $tabs[1]);
-        self::assertSame(['Program', 'Místa', 'Informace', 'Profil'], array_slice($tabs[2], 1));
-        self::assertStringContainsString('class="tab is-active" href="/obrok27/informace" data-screen-aliases="/obrok27/informace/zpravy" aria-current="page"', $html);
-        self::assertStringContainsString('<i class="fas fa-info-circle" aria-hidden="true"></i>', $nav[1]);
+        self::assertSame(['/obrok27/', '/obrok27/programy', '/obrok27/mapa', '/obrok27/nastenka', '/obrok27/profil'], $tabs[1]);
+        self::assertSame(['Program', 'Místa', 'Nástěnka', 'Profil'], array_slice($tabs[2], 1));
+        self::assertStringContainsString('class="tab is-active" href="/obrok27/nastenka" data-screen-aliases="/obrok27/nastenka/rozcestnik /obrok27/nastenka/zpravy" aria-current="page"', $html);
+        self::assertStringContainsString('<i class="fas fa-thumbtack" aria-hidden="true"></i>', $nav[1]);
         // logged out, the Profil tab holds the person icon
         self::assertMatchesRegularExpression('#<a class="tab tab-profile" href="/obrok27/profil">\s*<i class="fas fa-user-circle" aria-hidden="true"></i>#', $nav[1]);
     }
 
-    /** The Zprávy view is an address of Informace, kept under its copy, not a document of its own. */
+    /** The Zprávy view is an address of Nástěnka, kept under its copy, not a document of its own. */
     public function testThePrecacheNamesTheFourScreensProfilAndOffline(): void
     {
         $list = json_decode((string) $this->request($this->app(), 'GET', '/precache.json')->getBody(), true);
 
         self::assertSame(
-            ['/obrok27/', '/obrok27/programy', '/obrok27/mapa', '/obrok27/informace', '/obrok27/profil', '/obrok27/offline'],
+            ['/obrok27/', '/obrok27/programy', '/obrok27/mapa', '/obrok27/nastenka', '/obrok27/profil', '/obrok27/offline'],
             $list['documents'],
         );
-        self::assertSame('/obrok27/informace', $list['aliases']['/obrok27/informace/zpravy']);
+        self::assertSame('/obrok27/nastenka', $list['aliases']['/obrok27/nastenka/zpravy']);
     }
 }

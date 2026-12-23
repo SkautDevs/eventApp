@@ -133,6 +133,77 @@ div.map iframe {
 	display: none;
 }
 
+/* Kde jsem (www/js/map/locate.js). The reader's dot is `state`, "you are here", in a double
+   ring that tells it from a place's marker where an event's two fills are one colour; like
+   a marker it keeps its size at every zoom. */
+.plan-me {
+	position: absolute;
+	width: 18px;
+	height: 18px;
+	margin: -9px 0 0 -9px;
+	border-radius: 50%;
+	background-color: var(--state);
+	border: 3px solid var(--on-state);
+	box-shadow: 0 0 0 2px var(--state);
+	pointer-events: none;
+}
+
+/* the circle is cut at the plan's edges: one wider than the plan adds no room to scroll */
+.plan-me-area {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/* The accuracy, at the plan's own scale (the script sets left, top and width in % of it).
+   `scrim` is the dark role in both sets, and a plan is a pale drawing in both. The wash is
+   faint enough to read the plan through, so it stays when the circle covers all of it. */
+.plan-me-accuracy {
+	position: absolute;
+	aspect-ratio: 1;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	border: 1px solid var(--scrim);
+}
+
+.plan-me-accuracy::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background-color: var(--scrim);
+	opacity: 0.15;
+}
+
+.plan-me[hidden],
+.plan-me-accuracy[hidden] {
+	display: none;
+}
+
+/* why there is no dot: over the plan's foot, above the buttons, and only while it has
+   something to say; the element itself stays, so a screen reader hears the change */
+.plan-locate-status {
+	position: absolute;
+	left: 8px;
+	right: 8px;
+	bottom: 60px;
+	margin: 0;
+	text-align: right;
+	pointer-events: none;
+}
+
+.plan-locate-status > span:not([hidden]) {
+	display: inline-block;
+	padding: 6px 12px;
+	border-radius: var(--radius);
+	background-color: var(--structure);
+	color: var(--on-structure);
+	border: var(--edge-width) solid var(--edge);
+	font-size: var(--fs-sm);
+	text-align: left;
+}
+
 .plan-zoom {
 	position: absolute;
 	right: 8px;
@@ -165,4 +236,10 @@ div.map iframe {
 .plan-zoom-btn[disabled] {
 	opacity: 0.25;
 	cursor: default;
+}
+
+/* the watch is on: "you are here" */
+.plan-zoom-btn[aria-pressed="true"] {
+	background-color: var(--state);
+	color: var(--on-state);
 }

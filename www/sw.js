@@ -52,8 +52,9 @@ let versionChecked = false;
  * purge was rendered for the identity before it, so every HTML write captures the count
  * when its request starts and is dropped if a purge has happened since (unpurged()). One
  * case stays open: a login during the very first install is a POST the not-yet-active
- * worker never sees, so nothing is purged and install stores what it fetched; the next
- * login or logout purges and refills, which repairs it.
+ * worker never sees, so nothing is purged and install stores what it fetched. The next page
+ * from the network (reconcile()), login or logout repairs it, and until then the loader asks
+ * the server for a fragment whose data-reader is not the page's.
  */
 let purges = 0;
 
@@ -377,7 +378,7 @@ self.addEventListener('fetch', event => {
 			// shell says so in a toast — never the browser's own error page, which an installed
 			// iOS app has no Back button out of. Known to be offline, it is not even tried.
 			event.respondWith(self.navigator.onLine === false
-				? offlineRedirect(request)
+				? offlineRedirect(request, false)
 				: fetch(request).then(response => purgeHtml().catch(() => null).then(() => refillInPlace(event, response)), () => offlineRedirect(request)));
 		}
 		return;
@@ -489,9 +490,11 @@ function refillInPlace(event, response) {
  * with one from elsewhere — it is the event's home, never a bare "#offline" on nothing.
  * A plain form gets a 303, so the browser follows it with a GET. A write sent by
  * www/js/shell/write.js (`X-Write: 1`) gets the target as `{"next"}`, as the server would
- * answer it, and lands there in place of its entry.
+ * answer it, and lands there in place of its entry. `tried` false adds `sent: false`: the
+ * write certainly never left the phone, so a login by an address from KissJ keeps its page
+ * and its unused token (a fetch that failed may have reached the server all the same).
  */
-function offlineRedirect(request) {
+function offlineRedirect(request, tried = true) {
 	let target = SCOPE;
 	if (request.referrer) {
 		try {
@@ -505,7 +508,7 @@ function offlineRedirect(request) {
 		}
 	}
 	if (request.headers.get('X-Write') === '1') {
-		return new Response(JSON.stringify({next: target + '#offline'}), {headers: {'Content-Type': 'application/json'}});
+		return new Response(JSON.stringify({next: target + '#offline', ...(tried ? {} : {sent: false})}), {headers: {'Content-Type': 'application/json'}});
 	}
 	return Response.redirect(target + '#offline', 303);
 }
@@ -621,7 +624,7 @@ function fragmentFromCache(event) {
 			return {response, stored};
 		});
 		event.waitUntil(network.then(result => result.stored).catch(() => null));
-		return hit || network.then(result => result.response);
+		return hit ? fromCache(hit) : network.then(result => result.response);
 	});
 }
 
@@ -638,7 +641,10 @@ function fragmentFromNetwork(event) {
 	}, () => match(key).then(hit => (hit ? fromCache(hit) : Response.error())));
 }
 
-/** A cached copy handed to a revalidation, marked so the loader does not take it for news (www/js/loader/loader.js). */
+/**
+ * A cached fragment, marked: the loader does not take one for news, nor shows one rendered for
+ * another reader while the server answers (www/js/loader/loader.js).
+ */
 function fromCache(response) {
 	const headers = new Headers(response.headers);
 	headers.set('X-From-Cache', '1');
@@ -740,7 +746,7 @@ self.addEventListener('push', event => {
 		icon: data.icon || undefined,
 		data: {url: typeof data.url === 'string' ? data.url : null},
 	})
-		// the open app refreshes Informace and the home screen — and the Program screen for a programme message —
+		// the open app refreshes Nástěnka and the home screen — and the Program screen for a programme message —
 		// now, rather than whenever the reader next opens the tab
 		.then(() => self.clients.matchAll({type: 'window', includeUncontrolled: true}))
 		.then(list => list

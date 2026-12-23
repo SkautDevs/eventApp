@@ -51,6 +51,32 @@ export function centreScroll(x, y, boxW, boxH, canvasW, canvasH) {
 }
 
 /**
+ * Scrolls the plan of a map root so that the centre of `el`, a child of its canvas, is in the
+ * middle of the box. False, having done nothing, while the image has not loaded: the canvas
+ * has no height yet.
+ */
+export function centreOn(root, el) {
+	const box = root.querySelector('[data-plan]');
+	const canvas = root.querySelector('[data-plan-canvas]');
+	if (!box || !canvas || canvas.offsetHeight === 0) {
+		return false;
+	}
+	// the element's box is pulled back by half its size (map.css)
+	const at = centreScroll(
+		el.offsetLeft + el.offsetWidth / 2,
+		el.offsetTop + el.offsetHeight / 2,
+		box.clientWidth,
+		box.clientHeight,
+		canvas.offsetWidth,
+		canvas.offsetHeight,
+	);
+	box.scrollLeft = at.left;
+	box.scrollTop = at.top;
+
+	return true;
+}
+
+/**
  * The place of one map root; `plan` is its setupPlan(). sync() puts the address's place on
  * show; listen() runs it on the moments below, and is called after setupViews(), so a
  * popstate reaches the views first.
@@ -125,23 +151,9 @@ export function setupPlace(root, plan) {
 			}
 			return;
 		}
-		const box = plan.box();
-		const canvas = root.querySelector('[data-plan-canvas]');
-		if (!box || !canvas || canvas.offsetHeight === 0) {
-			return;
+		if (centreOn(root, marker)) {
+			centred = key;
 		}
-		// the marker's centre: its box is pulled back by half its size (map.css)
-		const at = centreScroll(
-			marker.offsetLeft + marker.offsetWidth / 2,
-			marker.offsetTop + marker.offsetHeight / 2,
-			box.clientWidth,
-			box.clientHeight,
-			canvas.offsetWidth,
-			canvas.offsetHeight,
-		);
-		box.scrollLeft = at.left;
-		box.scrollTop = at.top;
-		centred = key;
 	}
 
 	/** Puts the reader's own scale back once a place's zoom is no longer wanted. */

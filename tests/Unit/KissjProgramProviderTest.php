@@ -865,6 +865,11 @@ final class KissjProgramProviderTest extends TestCase
             );
         }
         $done = ['slug' => 'sfh', 'name' => 'Bezpečný skauting', 'isDone' => true, 'url' => null];
+        // a slug sent twice would be two items under one key: the first stays, and the read holds
+        self::assertEquals(
+            [new Deal('sfh', 'Bezpečný skauting', true, null), new Deal('7', 'Dotazník', false, null)],
+            $this->answering(self::session(['id' => 7, 'deals' => [$done, ['slug' => '7', 'name' => 'Dotazník', 'isDone' => false, 'url' => null], ['name' => 'Podruhé', 'isDone' => false] + $done]]))->getParticipant(self::TOKEN)->registration?->deals,
+        );
         self::assertEquals(
             [new Deal('sfh', 'Bezpečný skauting', true, null)],
             $this->answering(self::session(['id' => 7, 'deals' => [$done]]))->getParticipant(self::TOKEN)->registration?->deals,

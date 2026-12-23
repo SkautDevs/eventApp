@@ -22,7 +22,7 @@ final class ModuleRegistryTest extends TestCase
         self::assertSame(InfoModule::class, ModuleRegistry::classFor('info'));
     }
 
-    /** Informace replaced both; nothing is kept for an old config. */
+    /** Nástěnka replaced both; nothing is kept for an old config. */
     public function testNewsAndLinksAreGone(): void
     {
         foreach (['news', 'links'] as $feature) {
@@ -67,7 +67,7 @@ final class ModuleRegistryTest extends TestCase
         self::assertSame([ProgramsModule::class], ModuleRegistry::classesFor($event));
     }
 
-    public function testInboxIsAFeatureThatFollowsInformace(): void
+    public function testInboxIsAFeatureThatFollowsNastenka(): void
     {
         self::assertSame(InboxModule::class, ModuleRegistry::classFor('inbox'));
 

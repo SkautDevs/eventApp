@@ -27,22 +27,22 @@ final class ScreenStateTest extends BrowserTestCase
         // from here on a screen fetch would fail: the tap must be served from the warm copy
         self::script('window.__noReload = 1; window.fetch = () => Promise.reject(new TypeError("offline"));');
 
-        self::tap('.tabbar a[href="/korbo26/informace"]');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
 
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
         self::assertSame(1, self::script('return window.__noReload;'));
-        self::assertSame(1, self::script('return document.querySelectorAll(\'[data-screen="/korbo26/informace"]\').length;'));
+        self::assertSame(1, self::script('return document.querySelectorAll(\'[data-screen="/korbo26/nastenka"]\').length;'));
     }
 
     /** The tab you are on scrolls its screen to the top instead of reloading the app. */
     public function testTheCurrentTabScrollsToTheTopAndReloadsNothing(): void
     {
-        self::visit('/korbo26/informace');
+        self::visit('/korbo26/nastenka');
         // tall enough to scroll whatever the news holds
-        self::script('const pad = document.createElement("div"); pad.style.height = "3000px"; document.querySelector(\'[data-screen="/korbo26/informace"]\').append(pad); window.__noReload = 1; window.scrollTo(0, 400);');
+        self::script('const pad = document.createElement("div"); pad.style.height = "3000px"; document.querySelector(\'[data-screen="/korbo26/nastenka"]\').append(pad); window.__noReload = 1; window.scrollTo(0, 400);');
         self::waitFor('return window.scrollY > 0;');
 
-        self::tap('.tabbar a[href="/korbo26/informace"]');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
 
         self::waitFor('return window.scrollY === 0;');
         self::assertSame(1, self::script('return window.__noReload;'));
@@ -61,8 +61,8 @@ final class ScreenStateTest extends BrowserTestCase
         $tab = '.tabbar a[data-screen-aliases]';
         self::assertSame('/korbo26/programy', self::script('return document.querySelector(arguments[0]).getAttribute("href");', [$tab]));
 
-        self::tap('.tabbar a[href="/korbo26/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
         self::tap($tab);
         self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s && !s.hidden;');
 

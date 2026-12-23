@@ -23,8 +23,8 @@ final class NoJsShellTest extends NoJsTestCase
     private const string NOTICE = 'Bez JavaScriptu nefungují notifikace, offline režim, instalace ani volba vzhledu.';
 
     /**
-     * Every tab followed as a link opens its page; on Program every view pill and on Místa
-     * every map pill is followed too, each landing on its view's address with that view
+     * Every tab followed as a link opens its page; on Program and Nástěnka every view pill
+     * and on Místa every map pill is followed too, each landing on its view's address with that view
      * alone on show (an event with one Místa view has no pills: its one view is shown).
      */
     public function testEveryTabAndViewOpensAsAPage(): void
@@ -50,6 +50,9 @@ final class NoJsShellTest extends NoJsTestCase
                 if (self::present('.pg[data-pg-root]')) {
                     self::walkPills($slug, '.tabs-tab[data-pg-view]', 'data-pg-view', '.pg', '#pg-view-');
                 }
+                if (self::present('.infoview[data-info-root]')) {
+                    self::walkPills($slug, '.tabs-tab[data-info-view]', 'data-info-view', '.infoview', '#info-view-');
+                }
                 if (self::present('.tabs-tab[data-map-view]')) {
                     self::walkPills($slug, '.tabs-tab[data-map-view]', 'data-map-view', '.mapview', '#map-view-');
                 } elseif (self::present('[data-map], [data-plan]')) {
@@ -61,6 +64,20 @@ final class NoJsShellTest extends NoJsTestCase
     }
 
     /** Profil is the last tab, a plain link to its page, and lit there as the current one. */
+    public function testNastenkasQuestionsOpenWithoutScript(): void
+    {
+        self::visit('/obrok27/nastenka');
+        self::assertSame('Nástěnka', self::text('.tabbar a.tab[aria-current="page"] span'));
+        self::follow('#info-tab-links');
+        self::assertSame('/obrok27/nastenka/rozcestnik', self::path());
+        self::assertFalse(self::displayed('.faq-item .faq-answer'), 'folded');
+
+        self::$browser->findElement(WebDriverBy::cssSelector('.faq-item summary'))->click();
+
+        self::assertTrue(self::displayed('.faq-item .faq-answer'));
+        self::assertSame('Odpověď doplní organizátoři.', self::text('.faq-item .faq-answer'));
+    }
+
     public function testProfilIsTheLastTab(): void
     {
         self::visit('/korbo26/');
@@ -107,7 +124,7 @@ final class NoJsShellTest extends NoJsTestCase
         }
     }
 
-    /** What only a script can drive is not offered: the device card, the mode control, the network banner. */
+    /** What only a script can drive is not offered: the device card, the mode icon, the network banner. */
     public function testScriptOnlyPartsAreHidden(): void
     {
         foreach (self::EVENTS as $slug) {
@@ -117,11 +134,11 @@ final class NoJsShellTest extends NoJsTestCase
                 self::assertFalse(self::displayed('[data-device-card]'), $path . ': the device card');
                 self::assertFalse(self::displayed('[data-netstate]'), $path . ': the network banner');
             }
-            // on the page that carries it: obrok27 has a dark set, obrok19 none
+            // the app bar's icon: obrok27 has a dark set, obrok19 none
             if ($slug === 'obrok27') {
-                self::assertFalse(self::displayed('[data-mode-control]'), $slug . ': the mode control');
+                self::assertFalse(self::displayed('[data-mode-toggle]'), $slug . ': the mode icon');
             } else {
-                self::assertCount(0, self::$browser->findElements(WebDriverBy::cssSelector('[data-mode-control]')), $slug);
+                self::assertCount(0, self::$browser->findElements(WebDriverBy::cssSelector('[data-mode-toggle]')), $slug);
             }
 
             self::visit('/' . $slug . '/mapa');

@@ -5,7 +5,7 @@
    does not start, so every way in and out of the page is a full navigation #}
 {% set standalone = standalone|default(false) %}
 {# an event is dark-capable only if it hand-authored a full dark role set; one that
-   did not gets none of the mode plumbing (and Profil shows no mode control) #}
+   did not gets none of the mode plumbing (and its app bar has no sun or moon) #}
 {% set hasDark = event.roles.dark is defined and event.roles.dark is not empty %}
 <!DOCTYPE html>
 <html lang="cs">
@@ -31,7 +31,7 @@
 	   the mode follows in the same script, before first paint rather than from the
 	   deferred modules: the mode has to be on the root element by the time the
 	   stylesheet applies, or the reader sees a frame of the wrong theme. A stored choice
-	   wins forever once made; until then the device's own setting decides. #}
+	   wins; without one the device's own setting decides. #}
 	<script nonce="{{ cspNonce }}">document.documentElement.classList.add('js');{% if hasDark %}
 		try {
 			const stored = localStorage.getItem('obrokColorMode');
@@ -76,7 +76,9 @@
 			{% endfor %}
 			}
 		}
-		{# and the explicit choice last, so it wins over the media query either way #}
+		{# and the explicit choice last, so it wins over the media query either way: light needs
+		   only the browser's own controls and scrollbars back, its roles are the base #}
+		:root[data-mode="light"] { color-scheme: light; }
 		:root[data-mode="dark"] {
 			color-scheme: dark;
 		{% for name, value in event.roles.dark %}
@@ -140,6 +142,11 @@
 		{% endif %}
 		<span class="appbar-title">{{ pageTitle }}</span>
 	</a>
+	{%~ if hasDark %}
+	{# The sun or moon, on every page of the layout. www/js/shell/mode.js gives it its icon and its
+	   label, what a tap gives, and shows it; until then the sheet keeps its place. #}
+	<button type="button" class="appbar-mode" data-mode-toggle hidden><i class="fas" aria-hidden="true"></i></button>
+	{%~ endif %}
 </header>
 
 {# <main> is a stack of screens, not one screen: the first is server-rendered here and
@@ -151,7 +158,9 @@
 	{# data-fetched-at is when the provider data on this screen was fetched (the request
 	   time when it used none); data-stale marks an old copy served because kissj failed.
 	   The handler has already run when this renders, so both are final here. The network
-	   banner above the tab bar (www/js/shell/netstate.js) reads them off whichever screen is visible. #}
+	   banner above the tab bar (www/js/shell/netstate.js) reads them off whichever screen is visible.
+	   data-reader is the participant it was rendered for, as push-identity above, '' for nobody:
+	   the loader tells a stored copy from before a login by it. #}
 	<section class="screen"
 		aria-label="{{ pageTitle }}"
 		data-screen="{{ screenPath }}"{% if standalone %} data-standalone{% endif %}
@@ -159,6 +168,7 @@
 		data-title="{{ pageTitle }}"
 		data-doc-title="{{ pageTitle == event.name ? event.name : pageTitle ~ ' · ' ~ event.name }}"
 		data-tab="{{ activeTab }}"
+		data-reader="{{ auth_identity().participantId ?? '' }}"
 		data-fetched-at="{{ data_freshness().fetchedAt }}"{% if data_freshness().stale %} data-stale="1"{% endif %}
 		tabindex="-1"><h1 class="sr-only">{{ pageTitle }}</h1>{% block content %}{% endblock %}</section>
 </main>

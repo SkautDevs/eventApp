@@ -265,6 +265,8 @@ final class LocalProgramProvider implements ProgramProviderInterface
         $registrations = $this->registrations($this->readState());
         // participant 1 exists in every event, as participantId() has it
         $registrations[1] ??= [];
+        // a paid participant with no programme is listed too, as kissj lists one
+        $registrations += array_fill_keys(array_keys($statuses ?? []), []);
         ksort($registrations);
         $programmes = array_column($this->getPrograms(), 'id');
 

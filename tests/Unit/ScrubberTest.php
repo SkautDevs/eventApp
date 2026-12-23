@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Telemetry\Scrubber;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sentry\Event;
 
@@ -71,6 +72,65 @@ final class ScrubberTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string, string}> a query with the token in place of {T}, and what is left of it */
+    public static function alteredSpellings(): iterable
+    {
+        yield 'an array' => ['kod[]={T}&page=2', 'kod[]=<redacted>&page=2'];
+        yield 'a keyed array' => ['kod[a][b]={T}', 'kod[a][b]=<redacted>'];
+        yield 'encoded brackets' => ['kod%5B%5D={T}', 'kod%5B%5D=<redacted>'];
+        yield 'an encoded letter' => ['%6Bod={T}&page=2', '%6Bod=<redacted>&page=2'];
+        yield 'every letter encoded, twice' => ['%256b%256F%2564={T}', '%256b%256F%2564=<redacted>'];
+        yield 'upper case' => ['page=2&KOD={T}', 'page=2&KOD=<redacted>'];
+        yield 'mixed case' => ['Kod={T}', 'Kod=<redacted>'];
+        yield 'a space PHP drops' => ['%20kod={T}', '%20kod=<redacted>'];
+        yield 'a plus PHP drops' => ['+kod={T}', '+kod=<redacted>'];
+        yield 'nested in another name' => ['a[kod]={T}', 'a[kod]=<redacted>'];
+        yield 'nested in an address' => ['next=%2Fblocks%2Fprihlaseni%3Fkod%3D{T}&page=2', 'next=<redacted>&page=2'];
+        yield 'nested, encoded twice' => ['next=%252Fprihlaseni%253FKod%253D{T}', 'next=<redacted>'];
+        yield 'the equals sign encoded' => ['kod%3D{T}', '<redacted>'];
+        yield 'the admin token' => ['Token[]={T}', 'Token[]=<redacted>'];
+        yield 'another parameter' => ['kody=2&pokod[]=3&next=%2Fblocks%2Fprogramy%3Fden%3D20270520', 'kody=2&pokod[]=3&next=%2Fblocks%2Fprogramy%3Fden%3D20270520'];
+    }
+
+    #[DataProvider('alteredSpellings')]
+    public function testAnAlteredSpellingOfASecretIsScrubbedToo(string $query, string $left): void
+    {
+        $query = str_replace('{T}', str_repeat('ab12', 16), $query);
+        $url = 'https://app.example/blocks/prihlaseni?' . $query;
+        $event = Event::createEvent();
+        $event->setTransaction('GET ' . $url);
+        $event->setRequest(['url' => $url, 'method' => 'GET', 'query_string' => $query, 'headers' => ['Referer' => [$url]]]);
+
+        $scrubbed = Scrubber::scrub($event);
+
+        $request = $scrubbed->getRequest();
+        self::assertTrue($left === $request['query_string'], 'the query is not ' . $left);
+        self::assertTrue('https://app.example/blocks/prihlaseni?' . $left === $request['url'], 'the address');
+        self::assertFalse(str_contains(print_r($scrubbed, true), str_repeat('ab12', 16)));
+    }
+
+    /** @return iterable<string, array{string, mixed}> the address and the body of a login's POST */
+    public static function alteredLogins(): iterable
+    {
+        $token = str_repeat('ab12', 16);
+        yield 'another case' => ['/blocks/PRIHLASENI', ['x' => $token]];
+        yield 'an encoded letter' => ['/blocks/%70rihlaseni', ['x' => $token]];
+        yield 'a slash at the end' => ['/blocks/prihlaseni/', 'x=' . $token];
+        yield 'encoded twice' => ['/blocks/%2570rihlaseni', 'x=' . $token];
+        yield 'a longer path' => ['/blocks/prihlaseni/dal', ['x' => $token]];
+        yield 'another path, a nested field' => ['/blocks/profil', ['form' => ['Kod' => [$token]]]];
+        yield 'another path, an altered string' => ['/blocks/profil', 'a=1&%6bod[]=' . $token];
+    }
+
+    #[DataProvider('alteredLogins')]
+    public function testAnAlteredLoginPostKeepsNoToken(string $path, mixed $data): void
+    {
+        $event = Event::createEvent();
+        $event->setRequest(['url' => 'https://app.example' . $path, 'method' => 'POST', 'data' => $data]);
+
+        self::assertFalse(str_contains(print_r(Scrubber::scrub($event), true), str_repeat('ab12', 16)));
+    }
+
     public function testASubscribeBodyIsReplacedWhole(): void
     {
         $event = Event::createEvent();
@@ -135,7 +195,7 @@ final class ScrubberTest extends TestCase
     {
         $event = Event::createEvent();
         $event->setRequest([
-            'url' => 'https://app.example/obrok27/informace/zpravy',
+            'url' => 'https://app.example/obrok27/nastenka/zpravy',
             'method' => 'POST',
             'data' => ['kind' => 'help', 'body' => 'Ztratil jsem spacak', 'contact' => '777 123 456'],
         ]);
@@ -147,7 +207,7 @@ final class ScrubberTest extends TestCase
     {
         $event = Event::createEvent();
         $event->setRequest([
-            'url' => 'https://app.example/obrok27/informace/zpravy',
+            'url' => 'https://app.example/obrok27/nastenka/zpravy',
             'method' => 'POST',
             'data' => 'kind=help&body=Ztratil+jsem+spacak&contact=777123456',
         ]);

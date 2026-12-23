@@ -1,4 +1,4 @@
-{# The Zprávy view of Informace (Napiš organizátorům), rendered with `inbox` (InboxPage):
+{# The Zprávy view of Nástěnka (Napiš organizátorům), rendered with `inbox` (InboxPage):
    the login card for a reader who is not logged in, else the form. The form keeps
    data-inbox-form and its field names: www/js/inbox/ keeps the draft by them. #}
 		<h2>Napiš organizátorům</h2>
@@ -6,8 +6,8 @@
 			<p class="inbox-login">Napsat můžeš po přihlášení.</p>
 			{% include '_pair_card.twig' with {eventName: event.shortName ?? event.name} %}
 		{% else %}
-			{# urgent cases are a call, not a message read later: the numbers the Informace view
-			   shows, here too (the screen is precached, and a tel: link dials offline); none
+			{# urgent cases are a call, not a message read later: Rozcestník's numbers,
+			   here too (the screen is precached, and a tel: link dials offline); none
 			   without a contact #}
 			{% if inbox.emergency.contacts ?? false %}
 				<section class="emergency inbox-urgent" aria-labelledby="inbox-urgent-title">

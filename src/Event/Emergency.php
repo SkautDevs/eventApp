@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Event;
 
 /**
- * An event's `content/emergency.php`, Informace's crisis contact: the `contacts` (each
+ * An event's `content/emergency.php`, Nástěnka's crisis contact: the `contacts` (each
  * with a `Zavolat` button) and the `info` lines under them, each `[]` when the file has
  * none.
  */

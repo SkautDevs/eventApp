@@ -1,7 +1,87 @@
 @charset "utf-8";
-/* Informace: the crisis contact and the list of quick links. */
+/* Nástěnka: the switch between its views, and Rozcestník's parts: the crisis contact, the
+   quick links and the FAQ. */
 
-/* --- the crisis contact (Informace, and the call buttons above the Zprávy form) */
+/* --- the views and their pill --------------------------------------------- */
+
+/* The Program screen's column (programs.css, .screen[data-tab="programs"]): the screen
+   drops the shared top padding and keeps exactly the bottom chrome's height below the
+   column, so the docked pill's in-flow position at the foot of a long pane coincides with
+   its docked one on top of the tab bar. */
+.screen[data-tab="info"] {
+	padding: 0 0 calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + var(--netstate-height));
+}
+
+/* the shown view takes the height, the pill docks in flow at the bottom; a hidden pane stays
+   in the document (display: none), so a half-typed text survives a switch */
+.infoview {
+	display: flex;
+	flex-direction: column;
+	min-height: var(--screen-height);
+}
+
+/* the shared padding of a screen, inside the pane: the top, and the gap that keeps the last
+   line off the pill */
+.info-pane {
+	display: none;
+	flex: 1 0 auto;
+	padding: 8px 0 16px;
+}
+
+.infoview[data-view="news"] #info-view-news,
+.infoview[data-view="links"] #info-view-links,
+.infoview[data-view="inbox"] #info-view-inbox {
+	display: block;
+}
+
+/* Two segments are halves; three (.tabs-three, with the inbox) take shares after their
+   labels, so all three fit whole down to 320px in every event's fonts and shapes
+   (tests/Browser/InfoViewsTest). The indicator moves by left and width, as Program's does
+   (shell.css), because the segments are not one size. */
+.infoview .tabs {
+	--pill-news: 50%;
+	--pill-links: 50%;
+	--pill-inbox: 0%;
+}
+
+.infoview .tabs-three {
+	--pill-news: 35%;
+	--pill-links: 37%;
+	--pill-inbox: 28%;
+}
+
+.infoview .tabs-tab {
+	gap: 4px;
+	padding-inline: 4px;
+}
+
+.infoview .tabs-tab[data-info-view="news"] {
+	flex: 0 0 var(--pill-news);
+}
+
+.infoview .tabs-tab[data-info-view="links"] {
+	flex: 0 0 var(--pill-links);
+}
+
+.infoview .tabs-tab[data-info-view="inbox"] {
+	flex: 0 0 var(--pill-inbox);
+}
+
+.infoview .tabs-indicator {
+	width: var(--pill-news);
+}
+
+.infoview[data-view="links"] .tabs-indicator {
+	left: var(--pill-news);
+	width: var(--pill-links);
+}
+
+.infoview[data-view="inbox"] .tabs-indicator {
+	left: calc(var(--pill-news) + var(--pill-links));
+	width: var(--pill-inbox);
+}
+
+/* --- the crisis contact (Rozcestník, and the call buttons above the Zprávy form) */
 
 /* Tonal like a notice, because there is no alarm colour yet (that waits for
    the 2027 palette). Each number carries its own full-width Zavolat button:
@@ -72,7 +152,7 @@
 	font-size: var(--fs-sm);
 }
 
-/* --- the quick links (Informace): one card per link ----------------------- */
+/* --- the quick links (Rozcestník): one card per link --------------------- */
 
 .link-list {
 	margin: 0 8px;
@@ -83,4 +163,62 @@
 
 .link-list li + li {
 	margin-top: 8px;
+}
+
+/* --- the FAQ (Rozcestník): one <details> per question --------------------- */
+
+.faq {
+	margin-top: 24px;
+}
+
+.faq-group {
+	margin: 0 8px;
+	text-align: left;
+}
+
+.faq-group h3 {
+	margin: 16px 0 4px;
+}
+
+.faq-item {
+	border-bottom: 1px solid var(--edge);
+}
+
+/* the whole row opens the question, a fingertip tall; the chevron replaces the browser's marker */
+.faq-item > summary {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: 14px;
+	align-items: center;
+	min-height: 44px;
+	padding: 8px 6px 8px 0;
+	font-weight: 700;
+	list-style: none;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.faq-item > summary::-webkit-details-marker {
+	display: none;
+}
+
+.faq-item > summary::after {
+	content: "";
+	width: 9px;
+	height: 9px;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: translateY(-2px) rotate(45deg);
+}
+
+.faq-item[open] > summary::after {
+	transform: translateY(2px) rotate(225deg);
+}
+
+/* plain text whose line breaks are meant, like a message's body */
+.faq-answer {
+	margin: 0;
+	padding: 0 0 12px;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
 }

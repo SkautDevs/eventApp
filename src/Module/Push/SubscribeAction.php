@@ -114,7 +114,7 @@ final class SubscribeAction
                     title: $event->name,
                     body: 'Notifikace jsou zapnuté. Další notifikace z akce ti budou chodit sem.',
                     icon: $event->assets->notificationIcon,
-                    url: RouteContext::fromRequest($request)->getBasePath() . '/informace',
+                    url: RouteContext::fromRequest($request)->getBasePath() . '/nastenka',
                 );
             } catch (\Throwable) {
                 // an exception proves nothing about the subscription

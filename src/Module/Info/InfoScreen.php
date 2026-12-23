@@ -25,16 +25,17 @@ use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 
 /**
- * The Informace screen (templates/info.twig), for ShowAction on both its addresses and for
- * Inbox\SendAction's refused form: the event's crisis contact, every notification the
- * organisers sent (not hidden on the admin page) under the day it was sent, newest first,
- * and the quick links with the handbook first; with `inbox`, the Zprávy view's form beside
- * them (FormPage), filled with `$values` under `$errors`, and the view `$view` painted.
+ * The Nástěnka screen (templates/info.twig), for ShowAction on each of its addresses and for
+ * Inbox\SendAction's refused form, with every view in it and `$view` painted: Notifikace,
+ * every notification the organisers sent (not hidden on the admin page) under the day it was
+ * sent, newest first; Rozcestník, the event's crisis contact, the quick links (a paired
+ * reader's KissJ registration, the handbook, the event's own) and the FAQ; and with `inbox`
+ * Zprávy, the message form (FormPage), filled with `$values` under `$errors`.
  *
  * A message for everyone is there for every reader; a programme message appears only to a
  * paired participant whose programmes include it (the registered ones and the auto-enrolled
  * ones, Audience::mine()), under that programme's name (a failing call just leaves those out;
- * a failing programme list leaves out the auto-enrolled ones — Informace logs out only on
+ * a failing programme list leaves out the auto-enrolled ones — Nástěnka logs out only on
  * `SessionExpiredException`), and in that programme's sheet on `/programy` for everyone. A
  * role message appears only to a paired participant whose role it is, under `Pro: <label>`,
  * and a subcamp message only to one in that subcamp, under `Pro: <name> subcamp` (a failing
@@ -59,7 +60,7 @@ final class InfoScreen
     ) {}
 
     /**
-     * @param 'info'|'inbox' $view the view the address names (only `info` without the inbox)
+     * @param 'news'|'links'|'inbox' $view the view the address names (`inbox` only with the inbox)
      * @param list<string> $errors
      */
     public function render(ServerRequestInterface $request, ResponseInterface $response, string $view, Submission $values, array $errors): ResponseInterface
@@ -89,16 +90,20 @@ final class InfoScreen
             $mine[$program->id] = $program->name;
         }
         $pending = $participant === null ? [] : Pending::holding($participant, $programmes, $sections, $window, $now);
-        // after the read, so a reader it logged out gets the login card, not the form
-        $inbox = $event->isEnabled('inbox') ? $this->form->pane($this->auth->identity(), $values, $errors) : null;
+        // after the read, so a reader it logged out gets the login card, not the form, and no
+        // link to a registration
+        $identity = $this->auth->identity();
+        $inbox = $event->isEnabled('inbox') ? $this->form->pane($identity, $values, $errors) : null;
 
         $page = new InfoPage(
             // optional: an event without content/emergency.php shows no contact
             emergency: $event->emergency(),
             groups: NotificationList::groups(NotificationList::items($messages, $mine, $now, $participant?->role, $participant?->subcamp, $pending)),
             links: $event->links(),
+            registrationUrl: $identity !== null ? $event->kissjUrl : null,
+            faq: $event->faq(),
             toast: $toast,
-            view: $inbox !== null ? $view : 'info',
+            view: $view,
             inbox: $inbox,
         );
 

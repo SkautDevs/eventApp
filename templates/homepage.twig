@@ -2,7 +2,7 @@
 
 {% set activeTab = 'homepage' %}
 
-{# A notification as a full card, the same markup as on Informace. #}
+{# A notification as a full card, the same markup as on Nástěnka. #}
 {% macro news(item) %}
 	<div class="news" data-key="message-{{ item.id }}">
 		<p><strong>{{ item.title }}</strong> <small class="news-when" data-sent-at="{{ item.at }}">{{ item.when }}</small></p>
@@ -116,10 +116,14 @@
 		{% include '_device.twig' %}
 	{% endif %}
 
-	{# only the urgent ones — the full list is on Informace. Keyed, as the notifikace buttons
+	{# only the urgent ones — the full list is on Nástěnka. Keyed, as the notifikace buttons
 	   above are: unkeyed, the morph would turn one of these paragraphs into another when a
-	   button comes or goes, and leave a link's target on it. #}
+	   button comes or goes, and leave a link's target on it. A second link to one address
+	   has its number in the key. #}
+	{% set hrefs = [] %}
 	{% for link in links|filter(link => link.highlight ?? false) %}
-		<p data-key="link-{{ link.href }}"><a class="highlight" href="{{ link.href }}"{% if link.href starts with 'http://' or link.href starts with 'https://' %} target="_blank" rel="noopener"{% endif %}>{{ link.label }} {% if link.icon %}<i class="{{ link.icon }}"></i>{% endif %}{% if link.suffix ?? false %} {{ link.suffix }}{% endif %}</a></p>
+		{% set hrefs = hrefs|merge([link.href]) %}
+		{% set nth = hrefs|filter(href => href == link.href)|length %}
+		<p data-key="link-{{ link.href }}{{ nth > 1 ? '-' ~ nth }}"><a class="highlight" href="{{ link.href }}"{% if link.href starts with 'http://' or link.href starts with 'https://' %} target="_blank" rel="noopener"{% endif %}>{{ link.label }} {% if link.icon %}<i class="{{ link.icon }}"></i>{% endif %}{% if link.suffix ?? false %} {{ link.suffix }}{% endif %}</a></p>
 	{% endfor %}
 {% endblock %}

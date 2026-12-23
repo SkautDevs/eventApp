@@ -51,14 +51,14 @@ final class NetworkBannerTest extends BrowserTestCase
     {
         self::visit('/korbo26/');
         self::waitForPrecache('korbo26');
-        // the warm-up has put Informace into the document, so a tap shows it without a fetch
-        self::waitFor('return document.querySelector(\'[data-screen="/korbo26/informace"]\') !== null;');
+        // the warm-up has put Nástěnka into the document, so a tap shows it without a fetch
+        self::waitFor('return document.querySelector(\'[data-screen="/korbo26/nastenka"]\') !== null;');
         self::assertSame(1, self::script('return document.querySelectorAll("[data-netstate]").length;'));
         self::assertNull(self::banner(), 'online and fresh: no banner');
 
         self::script("window.pgClock = function () { return Date.parse('2027-05-20T10:45:00+02:00'); };");
         self::stamp('/korbo26/', '2027-05-20T10:20:00+02:00');
-        self::stamp('/korbo26/informace', '2027-05-20T08:30:00+02:00');
+        self::stamp('/korbo26/nastenka', '2027-05-20T08:30:00+02:00');
         self::assertNull(self::banner(), 'an old copy online is not stale');
 
         self::stopServer();
@@ -70,8 +70,8 @@ final class NetworkBannerTest extends BrowserTestCase
             self::assertSame(self::script(self::EXPECTED, ['2027-05-20T10:20:00+02:00', 'před 25 min']), self::banner());
 
             // a screen fetched earlier: the time changes with the switch, not a minute later
-            self::tap('.tabbar a[href="/korbo26/informace"]');
-            self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
+            self::tap('.tabbar a[href="/korbo26/nastenka"]');
+            self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
             self::assertSame(self::script(self::EXPECTED, ['2027-05-20T08:30:00+02:00', 'před 2 h']), self::banner());
 
             // the age ticks with the clock
@@ -148,14 +148,14 @@ final class NetworkBannerTest extends BrowserTestCase
     {
         self::overrideViewport(self::VIEWPORT_WIDTH, 480);
         try {
-            // obrok19's Informace: the crisis line, the handbook and five links
-            self::visit('/obrok19/informace');
+            // obrok19's Rozcestník: the handbook and its links
+            self::visit('/obrok19/nastenka/rozcestnik');
             self::fakeOffline();
-            self::assertGreaterThan(0, self::script('return document.documentElement.scrollHeight - window.innerHeight;'), 'Informace scrolls at this height');
+            self::assertGreaterThan(0, self::script('return document.documentElement.scrollHeight - window.innerHeight;'), 'Rozcestník scrolls at this height');
 
             self::script('window.scrollTo(0, document.documentElement.scrollHeight);');
             $gap = self::script(<<<'JS'
-                const section = document.querySelector('[data-screen="/obrok19/informace"]');
+                const section = document.querySelector('[data-screen="/obrok19/nastenka"]');
                 const last = section.lastElementChild.getBoundingClientRect();
                 return document.querySelector('[data-netstate]').getBoundingClientRect().top - last.bottom;
                 JS);

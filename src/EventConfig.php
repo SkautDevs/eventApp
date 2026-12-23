@@ -11,6 +11,8 @@ use App\Event\EventHandbook;
 use App\Event\EventHomepage;
 use App\Event\EventMap;
 use App\Event\EventRoles;
+use App\Event\FaqGroup;
+use App\Event\FaqItem;
 use App\Event\Link;
 
 /**
@@ -18,7 +20,7 @@ use App\Event\Link;
  * typed properties for every key the app reads, with the maps (`colors`, `theme`, the role
  * sets) in the config's own key order, since the layout emits them into the inline
  * `<style>` in that order. It is the `event` Twig global as it is. Its per-event content
- * files under `content/` are read by links(), emergency() and inboxPromise().
+ * files under `content/` are read by links(), emergency(), faq() and inboxPromise().
  */
 final readonly class EventConfig
 {
@@ -116,10 +118,10 @@ final readonly class EventConfig
         }
 
         if (in_array('info', $features, true) && !in_array('push', $features, true)) {
-            throw new \RuntimeException(sprintf('Event config "%s" enables info without push: Informace lists the sent notifications', $slug));
+            throw new \RuntimeException(sprintf('Event config "%s" enables info without push: Nástěnka lists the sent notifications', $slug));
         }
         if (in_array('inbox', $features, true) && !in_array('info', $features, true)) {
-            throw new \RuntimeException(sprintf('Event config "%s" enables inbox without info: its form is a view of Informace', $slug));
+            throw new \RuntimeException(sprintf('Event config "%s" enables inbox without info: its form is a view of Nástěnka', $slug));
         }
 
         $colors = self::stringMap($data['colors'], $slug, 'colors');
@@ -201,7 +203,7 @@ final readonly class EventConfig
             throw new \RuntimeException(sprintf('Event config "%s" has an invalid kissjUrl (expected an absolute https:// URL)', $slug));
         }
 
-        return new self(
+        $event = new self(
             slug: $slug,
             dir: dirname($file),
             name: $data['name'],
@@ -222,10 +224,14 @@ final readonly class EventConfig
             handbook: is_array($handbook) ? EventHandbook::fromArray($handbook) : null,
             kissjUrl: $kissjUrl,
         );
+        // a FAQ of the wrong shape refuses to boot; read here for that alone
+        $event->faq();
+
+        return $event;
     }
 
     /**
-     * Informace's quick links and Domů's highlighted ones, from `content/links.php`, in the
+     * Nástěnka's quick links and Domů's highlighted ones, from `content/links.php`, in the
      * file's order; `[]` for an event without the file.
      *
      * @return list<Link>
@@ -242,12 +248,75 @@ final readonly class EventConfig
         return $links;
     }
 
-    /** Informace's crisis contact, from `content/emergency.php`; null for an event without the file. */
+    /** Nástěnka's crisis contact, from `content/emergency.php`; null for an event without the file. */
     public function emergency(): ?Emergency
     {
         $content = $this->content('emergency');
 
         return $content === null ? null : Emergency::fromArray($content);
+    }
+
+    /**
+     * Rozcestník's frequently asked questions, from `content/faq.php`
+     * (`['groups' => [['title' => …, 'items' => [['question' => …, 'answer' => …]]]]]`), in the
+     * file's order; `[]` for an event without the file. The texts are trimmed. A group without
+     * items and an item without both texts are left out; any other shape throws, at boot.
+     *
+     * @return list<FaqGroup>
+     */
+    public function faq(): array
+    {
+        if (!is_file($this->dir . '/content/faq.php')) {
+            return [];
+        }
+        $groups = [];
+        foreach ($this->faqRows($this->content('faq')['groups'] ?? null, 'a list of groups', 'group') as $index => $group) {
+            $title = is_string($group['title'] ?? null) ? trim($group['title']) : '';
+            if ($title === '') {
+                throw $this->invalidFaq(sprintf('a title for group %d', $index + 1));
+            }
+            $inGroup = sprintf(' of the group "%s"', $title);
+            $items = [];
+            foreach ($this->faqRows($group['items'] ?? [], 'a list as the items' . $inGroup, 'item', $inGroup) as $position => $row) {
+                $question = $row['question'] ?? '';
+                $answer = $row['answer'] ?? '';
+                if (!is_string($question) || !is_string($answer)) {
+                    throw $this->invalidFaq(sprintf('a question and an answer that are strings in item %d', $position + 1) . $inGroup);
+                }
+                if (trim($question) !== '' && trim($answer) !== '') {
+                    $items[] = new FaqItem(trim($question), trim($answer));
+                }
+            }
+            if ($items !== []) {
+                $groups[] = new FaqGroup($title, $items);
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * `$rows` when it is a list of arrays, else the exception that says what was expected or
+     * which row, `$what` and its place in the file counted from 1, is no array.
+     *
+     * @return list<array<mixed>>
+     */
+    private function faqRows(mixed $rows, string $expected, string $what, string $of = ''): array
+    {
+        if (!is_array($rows) || !array_is_list($rows)) {
+            throw $this->invalidFaq($expected);
+        }
+        $arrays = [];
+        foreach ($rows as $index => $row) {
+            $arrays[] = is_array($row) ? $row : throw $this->invalidFaq(sprintf('an array as %s %d', $what, $index + 1) . $of);
+        }
+
+        return $arrays;
+    }
+
+    private function invalidFaq(string $expected): \RuntimeException
+    {
+        return new \RuntimeException(sprintf('Event "%s" has an invalid content/faq.php (expected %s)', $this->slug, $expected));
     }
 
     /**

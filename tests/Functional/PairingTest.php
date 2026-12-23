@@ -224,10 +224,8 @@ final class PairingTest extends AppTestCase
         self::assertStringContainsString('data-confirm="Opravdu odhlásit?"', $html);
         self::assertStringNotContainsString('data-pairing-poll', $html);
         self::assertStringNotContainsString('Nejsi přihlášen', $html);
-        // the device card, before the mode control
         self::assertStringContainsString('data-device-card', $html);
         self::assertStringContainsString('Notifikace máš zapnuté.', $html);
-        self::assertLessThan(strpos($html, 'data-mode-control') ?: PHP_INT_MAX, strpos($html, 'data-device-card'));
         // the identity is the Profil tab's on every screen, not Profil's only
         self::assertStringContainsString('<span class="tab-avatar" aria-hidden="true">JN</span>', $this->html($app, '/'));
     }
@@ -361,13 +359,13 @@ final class PairingTest extends AppTestCase
     public function testNoPageNamesATieCode(): void
     {
         $app = $this->korbo();
-        foreach (['/', '/profil', '/programy', '/informace'] as $path) {
+        foreach (['/', '/profil', '/programy', '/nastenka'] as $path) {
             self::assertStringNotContainsString('TIE', $this->html($app, $path), $path . ' logged out');
         }
         $this->request($app, 'POST', '/profil/propojit');
         self::assertStringNotContainsString('TIE', $this->html($app, '/profil'), 'pending');
         $this->poll($app);
-        foreach (['/', '/profil', '/programy', '/informace'] as $path) {
+        foreach (['/', '/profil', '/programy', '/nastenka'] as $path) {
             self::assertStringNotContainsString('TIE', $this->html($app, $path), $path . ' paired');
         }
     }
@@ -403,7 +401,10 @@ final class PairingTest extends AppTestCase
     public function testAnApprovalClearsAnEarlierOutcome(): void
     {
         $app = $this->korbo();
-        $app->getContainer()->get(\App\Auth\Authenticator::class)->sessionGone();
+        $this->pair($app);
+        $auth = $app->getContainer()->get(\App\Auth\Authenticator::class);
+        $auth->sessionGone((string) $auth->identity()?->sessionToken);
+        self::assertSame('gone', $_SESSION['korbo26']['pairingOutcome']['code']);
         $this->pair($app);
 
         self::assertArrayNotHasKey('pairingOutcome', $_SESSION['korbo26']);
@@ -831,7 +832,7 @@ final class PairingTest extends AppTestCase
         $this->poll($app);
         $token = $_SESSION['korbo26']['identity']['sessionToken'];
         self::assertMatchesRegularExpression('/^stub-1-[0-9a-f]{16}$/', $token);
-        foreach (['/', '/profil', '/programy', '/informace'] as $path) {
+        foreach (['/', '/profil', '/programy', '/nastenka'] as $path) {
             foreach ([[], ['X-Screen' => '1']] as $headers) {
                 $html = (string) $this->request($app, 'GET', $path, headers: $headers)->getBody();
                 self::assertStringNotContainsString($token, $html, $path);
@@ -1426,7 +1427,11 @@ final class PairingTest extends AppTestCase
         foreach (['logged out' => $loggedOut, 'paired' => $paired] as $who => $html) {
             self::assertSame(1, preg_match('#<section class="profile-settings".*#s', $html, $settings), $who);
             self::assertStringContainsString('<h2>Nastavení appky</h2>', $settings[0], $who);
-            self::assertStringContainsString('<h2>Nastav si aplikaci</h2>', $settings[0], $who);
+            // the card's headings are under the section's
+            self::assertStringContainsString('<h3>Nastav si aplikaci</h3>', $settings[0], $who);
+            self::assertStringContainsString('<h4>1. Ulož si Obrok 27 na plochu</h4>', $settings[0], $who);
+            self::assertStringContainsString('<h4>2. Zapni si notifikace</h4>', $settings[0], $who);
+            self::assertSame(1, substr_count($settings[0], '<h2>'), $who);
             self::assertStringContainsString('<h3>O aplikaci</h3>', $settings[0], $who);
             self::assertStringContainsString('src="events/obrok27/SKAUT_horizontalni_logo_podklad_bily.svg"', $settings[0], $who);
             self::assertStringContainsString('Obrok 27 pořádá <a href="https://www.skaut.cz/" target="_blank" rel="noopener">Junák - český skaut</a>', $settings[0], $who);

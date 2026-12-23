@@ -60,7 +60,7 @@ final class NotificationTimesTest extends BrowserTestCase
         self::seed('Dopoledne', '2027-05-20 10:00:00');
         // the server rendered these against its own today; the page redraws them at once
         self::pinClock('2027-05-21T00:10:00+02:00');
-        self::visit('/korbo26/informace');
+        self::visit('/korbo26/nastenka');
         self::waitFor('return document.readyState === "complete";');
 
         // minutes win over the calendar, across midnight; the day before is "včera"
@@ -92,12 +92,12 @@ final class NotificationTimesTest extends BrowserTestCase
         self::assertSame('Neděle 23. 5.', self::script('return document.querySelector("[data-home-date]").textContent;'));
     }
 
-    /** A notification card reads from the left, on Informace and on Domů. */
+    /** A notification card reads from the left, on Nástěnka and on Domů. */
     public function testTheNotificationCardsAreLeftAligned(): void
     {
         self::seed('Dnešní zpráva', (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Prague')))->format('Y-m-d H:i:s'));
 
-        foreach (['/korbo26/informace', '/korbo26/'] as $path) {
+        foreach (['/korbo26/nastenka', '/korbo26/'] as $path) {
             self::visit($path);
             self::waitFor('return document.readyState === "complete";');
             $alignment = self::script(<<<'JS'

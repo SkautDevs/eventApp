@@ -44,7 +44,7 @@ final class RevokeAction
         $auth = $this->auth;
         $identity = $auth->identity();
         if ($identity !== null) {
-            $this->deviceSession->end($identity);
+            $this->deviceSession->end($identity->sessionToken);
         }
         $auth->logout();
         $this->pairingState->drop();

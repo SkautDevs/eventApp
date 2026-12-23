@@ -179,14 +179,15 @@ final class PairingState
     }
 
     /**
-     * Drops the pairing (with its last check and its return target) only: the logout.
-     * Written unconditionally, as the logout always wrote its session, whether or not a
-     * pairing was pending.
+     * The logout: drops the pairing (with its last check and its return target) and any
+     * outcome, such as an expired login address's, which says nothing to a reader who has just
+     * logged out. Written unconditionally, as the logout always wrote its session, whether or
+     * not a pairing was pending.
      */
     public function drop(): void
     {
         $this->session->transact(static function (array &$bag): void {
-            unset($bag[self::PAIRING_KEY], $bag[self::CHECK_KEY], $bag[self::RETURN_KEY]);
+            unset($bag[self::PAIRING_KEY], $bag[self::OUTCOME_KEY], $bag[self::CHECK_KEY], $bag[self::RETURN_KEY]);
         });
     }
 

@@ -17,7 +17,7 @@ final class Obrok27Test extends AppTestCase
     public function testEveryEnabledFeatureRenders(): void
     {
         $app = $this->createApp('obrok27');
-        foreach (['/informace', '/mapa', '/programy', '/profil'] as $uri) {
+        foreach (['/nastenka', '/mapa', '/programy', '/profil'] as $uri) {
             self::assertSame(200, $this->request($app, 'GET', $uri)->getStatusCode(), $uri);
         }
     }
@@ -36,11 +36,11 @@ final class Obrok27Test extends AppTestCase
 
     public function testActiveTabIsGreenWithDeepBlueInk(): void
     {
-        $html = (string) $this->request($this->createApp('obrok27'), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->createApp('obrok27'), 'GET', '/nastenka')->getBody();
 
         self::assertStringContainsString('--role-state: #e0ff00', $html);
         self::assertStringContainsString('--role-on-state: #15133f', $html);
-        self::assertStringContainsString('class="tab is-active" href="/obrok27/informace"', $html);
+        self::assertStringContainsString('class="tab is-active" href="/obrok27/nastenka"', $html);
     }
 
     public function testHomeTabUsesTheShortEventName(): void

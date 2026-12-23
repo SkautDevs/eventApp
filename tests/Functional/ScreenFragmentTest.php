@@ -17,7 +17,7 @@ final class ScreenFragmentTest extends AppTestCase
         '/' => 'homepage',
         '/programy' => 'programs',
         '/mapa' => 'map',
-        '/informace' => 'info',
+        '/nastenka' => 'info',
         '/profil' => 'profile',
     ];
 
@@ -68,8 +68,8 @@ final class ScreenFragmentTest extends AppTestCase
         }
     }
 
-    /** The app bar is the event's mark and the screen's title, nothing else: Profil is a tab. */
-    public function testTheAppBarCarriesOnlyTheTitle(): void
+    /** The app bar is the event's mark, the screen's title and the mode icon, nothing else: Profil is a tab. */
+    public function testTheAppBarCarriesNoLinkToProfil(): void
     {
         $app = $this->createApp('obrok27');
 
@@ -90,8 +90,8 @@ final class ScreenFragmentTest extends AppTestCase
     public function testProfilIsTheLastTabOnEveryEvent(): void
     {
         $expected = [
-            'korbo26' => ['/korbo26/', '/korbo26/programy', '/korbo26/informace', '/korbo26/profil'],
-            'obrok27' => ['/obrok27/', '/obrok27/programy', '/obrok27/mapa', '/obrok27/informace', '/obrok27/profil'],
+            'korbo26' => ['/korbo26/', '/korbo26/programy', '/korbo26/nastenka', '/korbo26/profil'],
+            'obrok27' => ['/obrok27/', '/obrok27/programy', '/obrok27/mapa', '/obrok27/nastenka', '/obrok27/profil'],
         ];
         foreach ($expected as $slug => $hrefs) {
             $app = $this->createApp($slug);
@@ -345,8 +345,8 @@ final class ScreenFragmentTest extends AppTestCase
 
         self::assertMatchesRegularExpression(
             '~<nav class="tabbar" aria-label="Hlavní menu">\s*<span class="progress" data-progress aria-hidden="true"></span>~',
-            (string) $this->request($app, 'GET', '/informace')->getBody(),
+            (string) $this->request($app, 'GET', '/nastenka')->getBody(),
         );
-        self::assertStringNotContainsString('data-progress', (string) $this->request($app, 'GET', '/informace', null, ['X-Screen' => '1'])->getBody());
+        self::assertStringNotContainsString('data-progress', (string) $this->request($app, 'GET', '/nastenka', null, ['X-Screen' => '1'])->getBody());
     }
 }

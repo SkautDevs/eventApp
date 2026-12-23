@@ -467,10 +467,14 @@ final class ProgramRegisterTest extends BrowserTestCase
             }
             held = true;
             return new Promise(resolve => {
-                window.__releaseLanding = () => {
-                    resolve(response);
-                    response.then(() => { setTimeout(() => { window.__landingDone = true; }, 300); });
-                };
+                // the server has answered, so the first write's toast is taken: a landing still
+                // queued behind the worker's refill would take the second write's instead
+                response.then(() => {
+                    window.__releaseLanding = () => {
+                        resolve(response);
+                        setTimeout(() => { window.__landingDone = true; }, 300);
+                    };
+                });
             });
         };
         JS;
@@ -874,8 +878,88 @@ final class ProgramRegisterTest extends BrowserTestCase
     }
 
     /**
+     * The worker's stored Program can be from before the login: one made while the worker was
+     * still installing is a write it never saw. The reader is not shown that copy, whose sheet
+     * offers a login to somebody logged in, and whose morph would wait for as long as the
+     * sheet is open. The sheet is opened in the very task that shows the screen, before any
+     * answer to a later check can land.
+     */
+    public function testAStoredCopyFromBeforeTheLoginIsNotShown(): void
+    {
+        self::pairOverAnOldCopy();
+
+        self::script(self::OPEN_ON_SHOW);
+        self::tap('.checklist [data-key="programmes"] a');
+        self::waitForSheet('12');
+        self::assertSame('Zapsat program', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer").textContent;'));
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Šifry', '12');
+        self::assertTrue(self::script('return window.__marker === true;'), 'a new document was loaded');
+    }
+
+    /** The same copy without a signal: nobody can give a newer one, so it is shown, in place. */
+    public function testAStoredCopyFromBeforeTheLoginIsShownOffline(): void
+    {
+        self::pairOverAnOldCopy();
+        self::stopServer();
+
+        try {
+            self::script(self::OPEN_ON_SHOW);
+            self::tap('.checklist [data-key="programmes"] a');
+            self::waitForSheet('12');
+            self::assertNotNull(self::script('return document.querySelector(".sheet-body.is-open .sheet-footer [data-key=unpaired]");'));
+            self::assertTrue(self::script('return window.__marker === true;'), 'a new document was loaded');
+        } finally {
+            self::startServer();
+        }
+    }
+
+    /** Opens programme 12's sheet in the task that shows the Program screen, after its wiring. */
+    private const string OPEN_ON_SHOW = <<<'JS'
+        document.addEventListener('screen:shown', event => {
+            const link = event.target.querySelector('.vb-card .pl-open[data-pg-open="12"]');
+            if (link) {
+                link.click();
+            }
+        });
+        JS;
+
+    /** `blocks`' Domů for its paired participant 1, no other screen loaded, the worker's Program fragment the logged-out one. */
+    private static function pairOverAnOldCopy(): void
+    {
+        self::resetStubState('blocks');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::pinClock(self::BLOCKS_OPEN);
+        self::coldScreens();
+        self::visit('/blocks/');
+        $cache = self::waitForPrecache('blocks');
+        self::$browser->manage()->deleteAllCookies();
+        $old = self::asyncScript(<<<'JS'
+            const done = arguments[arguments.length - 1];
+            fetch('/blocks/programy', {headers: {'X-Screen': '1'}, cache: 'no-cache'}).then(r => r.text()).then(done, () => done(''));
+            JS);
+        self::assertStringContainsString('data-key="unpaired"', (string) $old);
+        self::pair('blocks');
+        self::visit('/blocks/');
+        self::waitFor('return document.querySelector(\'[data-screen="/blocks/"] .checklist [data-key="programmes"]\') !== null;');
+        // the worker's own refill for the new reader first, so it cannot come after
+        self::assertTrue(self::waitForAsync(<<<'JS'
+            const done = arguments[arguments.length - 1];
+            caches.open(arguments[0]).then(async cache => {
+                const copy = await cache.match('/blocks/programy?x-screen=1');
+                if (!copy || (await copy.text()).includes('data-key="unpaired"')) {
+                    return false;
+                }
+                await cache.put('/blocks/programy?x-screen=1', new Response(arguments[1], {headers: {'Content-Type': 'text/html; charset=utf-8'}}));
+                return true;
+            }).then(done, () => done(false));
+            JS, [$cache, $old]));
+        self::script('window.__marker = true;');
+    }
+
+    /**
      * A reminder to pick programmes is asked for no longer than it holds: the pick in the sheet
-     * that fills the last block takes it off Domů and Informace, on the screens kept in the
+     * that fills the last block takes it off Domů and Nástěnka, on the screens kept in the
      * stack and in the worker's stored copies alike, without a new document.
      */
     public function testTheLastPickTakesTheReminderAway(): void
@@ -891,9 +975,9 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::visit('/blocks/');
         $cache = self::waitForPrecache('blocks');
         self::pair('blocks');
-        self::visit('/blocks/informace');
+        self::visit('/blocks/nastenka');
         $listed = 'return document.querySelector(\'[data-screen="\' + arguments[0] + \'"]:not([hidden])\') !== null && [...document.querySelectorAll(\'[data-screen="\' + arguments[0] + \'"] .news strong\')].some(el => el.textContent === "Vyber si programy") === arguments[1];';
-        self::waitFor($listed, ['/blocks/informace', true]);
+        self::waitFor($listed, ['/blocks/nastenka', true]);
         self::script('window.__marker = true;');
         self::tap('.tabbar a.tab[href="/blocks/"]');
         self::waitFor($listed, ['/blocks/', true]);
@@ -908,7 +992,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::tap('.sheet.is-open .sheet-close');
         self::waitFor('return document.querySelector(".sheet.is-open") === null;');
 
-        foreach (['/blocks/', '/blocks/informace'] as $path) {
+        foreach (['/blocks/', '/blocks/nastenka'] as $path) {
             self::tap('.tabbar a.tab[href="' . $path . '"]');
             self::waitFor($listed, [$path, false]);
             self::assertTrue(self::waitForAsync(<<<'JS'

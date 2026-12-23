@@ -110,7 +110,42 @@ final class MapTest extends AppTestCase
         self::assertStringNotContainsString('misto-2', $html);
         self::assertStringNotContainsString('misto-3', $html);
         self::assertLessThan(strpos($html, 'id="misto-4"'), strpos($html, 'id="misto-1"'), 'markers in the places order');
-        self::assertMatchesRegularExpression('#<div class="plan" data-plan>\s*<div class="plan-canvas" data-plan-canvas>\s*<img class="plan-img" src="/events/obrok19/plan-example\.png" alt="Plán areálu" data-plan-img>\s*<span class="plan-marker" id="misto-1"#', $html);
+        self::assertMatchesRegularExpression('#<div class="plan" data-plan [^>]*>\s*<div class="plan-canvas" data-plan-canvas>\s*<img class="plan-img" src="/events/obrok19/plan-example\.png" alt="Plán areálu" data-plan-img>\s*<div class="plan-me-area" [^>]*>.*?</div>\s*<span class="plan-marker" id="misto-1"#s', $html);
+    }
+
+    /**
+     * Kde jsem: a plan with bounds carries them and the button, first in the zoom pair's
+     * span, with the dot, its accuracy circle and the three messages hidden until a script
+     * shows them. What the script owns is kept from the morph.
+     */
+    public function testAPlanWithBoundsOffersKdeJsem(): void
+    {
+        foreach (['map-places', 'map-places-plan'] as $slug) {
+            $html = (string) $this->request($this->createApp($slug, fixtureEvent: true), 'GET', '/mapa/plan')->getBody();
+
+            self::assertStringContainsString('<div class="plan" data-plan data-north="50.01" data-south="50" data-west="15" data-east="15.02">', $html, $slug);
+            self::assertMatchesRegularExpression('#<span class="plan-zoom">\s*<button type="button" class="plan-zoom-btn" data-plan-locate aria-label="Kde jsem"><i class="fas fa-location-arrow" aria-hidden="true"></i></button>\s*<button type="button" class="plan-zoom-btn" data-plan-zoom="out"#', $html, $slug);
+            self::assertMatchesRegularExpression('#<span class="plan-me-accuracy" data-plan-me-accuracy hidden data-morph-keep="hidden"></span>#', $html, $slug);
+            self::assertMatchesRegularExpression('#<span class="plan-me" data-key="me" data-plan-me aria-hidden="true" hidden data-morph-keep="hidden"></span>\s*</div>\s*</div>\s*<p class="plan-locate-status" data-plan-locate-status role="status">#', $html, $slug);
+            foreach (['outside' => 'Jsi mimo plán areálu.', 'denied' => 'Poloha není povolená. Povol ji v nastavení prohlížeče.', 'failed' => 'Polohu se nepodařilo zjistit.'] as $key => $text) {
+                self::assertStringContainsString('<span data-key="' . $key . '" data-locate-says="' . $key . '" hidden data-morph-keep="hidden">' . $text . '</span>', $html, $slug);
+            }
+            // no frame is handed the permission the page's header allows itself
+            self::assertDoesNotMatchRegularExpression('/<iframe[^>]* allow=/', $html, $slug);
+        }
+    }
+
+    public function testAPlanWithoutBoundsHasNoKdeJsem(): void
+    {
+        foreach (['map-plan', 'map-plan-only'] as $slug) {
+            $html = (string) $this->request($this->createApp($slug, fixtureEvent: true), 'GET', '/mapa/plan')->getBody();
+
+            self::assertStringContainsString('<div class="plan" data-plan>', $html, $slug);
+            self::assertStringContainsString('data-plan-zoom="in"', $html, $slug);
+            foreach (['data-plan-locate', 'plan-me', 'data-north', 'Kde jsem'] as $absent) {
+                self::assertStringNotContainsString($absent, $html, $slug);
+            }
+        }
     }
 
     public function testMistoShowsItsMarkerAndCentresTheEmbed(): void
@@ -129,7 +164,7 @@ final class MapTest extends AppTestCase
     {
         $html = $this->mapPlaces('/mapa?misto=3');
 
-        self::assertSame(substr_count($html, 'class="plan-marker"'), substr_count($html, ' hidden data-morph-keep="hidden"'), 'no marker is shown');
+        self::assertSame(substr_count($html, 'class="plan-marker"'), preg_match_all('/class="plan-marker"[^>]* hidden data-morph-keep="hidden"/', $html), 'no marker is shown');
         self::assertStringContainsString('<iframe src="https://www.google.com/maps/d/embed?mid=test&amp;ll=51.000000,15.000000&amp;z=18"', $html);
         self::assertStringContainsString('id="map-tab-plan" href="/map-places/mapa/plan?misto=3#misto-3"', $html);
     }
@@ -182,7 +217,7 @@ final class MapTest extends AppTestCase
         self::assertSame(200, $response->getStatusCode());
         $html = (string) $response->getBody();
         self::assertSame(2, substr_count($html, 'class="plan-marker"'));
-        self::assertSame(2, substr_count($html, ' hidden data-morph-keep="hidden"'), 'every marker hidden');
+        self::assertSame(2, preg_match_all('/class="plan-marker"[^>]* hidden data-morph-keep="hidden"/', $html), 'every marker hidden');
         self::assertStringContainsString('<iframe src="https://www.google.com/maps/d/embed?mid=test" data-embed="https://www.google.com/maps/d/embed?mid=test"', $html);
         self::assertStringContainsString('id="map-tab-plan" href="/map-places/mapa/plan" ', $html);
         self::assertStringContainsString('id="map-tab-google" href="/map-places/mapa" ', $html);

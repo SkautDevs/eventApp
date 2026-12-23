@@ -41,6 +41,28 @@ final class AuthenticatorTest extends TestCase
         self::assertFalse($auth->isLogged());
     }
 
+    /**
+     * A read sent before a login by an address from KissJ comes back with the earlier session's
+     * 401 only after it: the login that replaced that session stays, and Profil says nothing.
+     */
+    public function testASessionThatIsGoneTakesOnlyItsOwnIdentity(): void
+    {
+        $session = new Session();
+        $auth = self::authenticator($session);
+        $auth->store(new Identity(3, 'Tomáš', 'the-new-session'));
+        $session->set('toast', ['title' => 'Jsi přihlášen', 'line' => null, 'at' => time()]);
+
+        $auth->sessionGone('the-earlier-session');
+        self::assertSame(3, $auth->identity()?->participantId);
+        self::assertFalse($session->has('pairingOutcome'));
+        self::assertTrue($session->has('toast'));
+
+        $auth->sessionGone('the-new-session');
+        self::assertNull($auth->identity());
+        self::assertSame('gone', $session->get('pairingOutcome')['code']);
+        self::assertFalse($session->has('toast'));
+    }
+
     public function testAStoredSkautisIdentityFromBeforeTheRemovalCountsAsLoggedOut(): void
     {
         // a session written by the old code must not crash the app bar

@@ -46,8 +46,8 @@ export function planScroll(scrollLeft, scrollTop, x, y, from, to) {
 /**
  * Wires the plan of one map root: its zoom buttons, the pinch, the remembered scale. Returns
  * `apply(zoom, ax, ay)`, `restore()` (back to the remembered scale, 1 when none, writing
- * nothing: map/place.js undoes a place's zoom with it), the scale on show (`zoom()`) and
- * the scrolling box (`box()`).
+ * nothing: map/place.js undoes a place's zoom with it) and the scale on show
+ * (`zoom()`).
  */
 export function setupPlan(root, slug) {
 	const zoomKey = 'planZoom:' + slug;
@@ -154,6 +154,5 @@ export function setupPlan(root, slug) {
 		apply: applyZoom,
 		restore: () => applyZoom(storedZoom()),
 		zoom: () => zoom,
-		box: () => root.querySelector('[data-plan]'),
 	};
 }

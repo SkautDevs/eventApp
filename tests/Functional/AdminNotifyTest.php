@@ -491,7 +491,7 @@ final class AdminNotifyTest extends AppTestCase
 
         self::assertSame(303, $response->getStatusCode());
         self::assertNull($this->sender->calls[0][5]);
-        self::assertSame('/korbo26/informace', $this->sender->calls[0][4]);
+        self::assertSame('/korbo26/nastenka', $this->sender->calls[0][4]);
         self::assertCount(10, $this->sender->calls[0]);
         self::assertNull($this->sender->calls[0][6], 'a message for everyone names no programme');
         self::assertNull($this->sender->calls[0][7], 'nor a role');
@@ -848,15 +848,15 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame([], $this->messages->visible('korbo26'));
 
         $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
-        self::assertStringContainsString('Zobrazit v Informacích', $html);
-        self::assertStringContainsString('Skryto z Informací (Jana', $html);
+        self::assertStringContainsString('Zobrazit na Nástěnce', $html);
+        self::assertStringContainsString('Skryto z Nástěnky (Jana', $html);
 
         $show = $this->request($app, 'POST', '/admin/notify/' . $id . '/hidden', ['csrf' => $csrf, 'hidden' => '0', 'signature' => 'Petr']);
         self::assertSame(303, $show->getStatusCode());
         self::assertCount(1, $this->messages->visible('korbo26'));
         $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
         self::assertStringContainsString('Znovu zobrazeno (Petr', $html);
-        self::assertStringContainsString('Skrýt z Informací', $html);
+        self::assertStringContainsString('Skrýt z Nástěnky', $html);
     }
 
     public function testHidingNeedsAPodpis(): void
@@ -926,7 +926,7 @@ final class AdminNotifyTest extends AppTestCase
             self::assertSame('no-store', $response->getHeaderLine('Cache-Control'), $what);
             self::assertSame('no-referrer', $response->getHeaderLine('Referrer-Policy'), $what);
         }
-        $news = $this->request($app, 'GET', '/informace');
+        $news = $this->request($app, 'GET', '/nastenka');
         self::assertSame('same-origin', $news->getHeaderLine('Referrer-Policy'));
         self::assertNotSame('no-store', $news->getHeaderLine('Cache-Control'));
     }
@@ -1324,7 +1324,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertSame([1, 2], $this->sender->calls[0][5]);
         self::assertNull($this->sender->calls[0][6], 'a role message names no programme');
         self::assertSame('ist', $this->sender->calls[0][7], 'the sender is told the role, for its target tag');
-        self::assertSame('/roles/informace', $this->sender->calls[0][4]);
+        self::assertSame('/roles/nastenka', $this->sender->calls[0][4]);
         $logged = $this->messages->page('roles', 1)[0];
         self::assertSame(['ist', null, 'IST', 1], [$logged->role, $logged->programmeId, $logged->targetLabel, $logged->unreached]);
         $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
@@ -1423,7 +1423,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertNull($this->sender->calls[0][6], 'a subcamp message names no programme');
         self::assertNull($this->sender->calls[0][7], 'nor a role');
         self::assertSame('orange', $this->sender->calls[0][8], 'the sender is told the subcamp, for its target tag');
-        self::assertSame('/roles/informace', $this->sender->calls[0][4]);
+        self::assertSame('/roles/nastenka', $this->sender->calls[0][4]);
         $logged = $this->messages->page('roles', 1)[0];
         self::assertSame(['orange', null, null, 'Oranžový subcamp', 1], [$logged->subcamp, $logged->role, $logged->programmeId, $logged->targetLabel, $logged->unreached]);
         // a subcamp code, but no participant id, no title, no body
@@ -1719,7 +1719,7 @@ final class AdminNotifyTest extends AppTestCase
         self::assertCount(1, $this->sender->calls);
         $call = $this->sender->calls[0];
         self::assertSame([1], $call[5]);
-        self::assertSame(['/blocks/informace', null, null, null, 'programmes'], [$call[4], $call[6], $call[7], $call[8], $call[9]]);
+        self::assertSame(['/blocks/nastenka', null, null, null, 'programmes'], [$call[4], $call[6], $call[7], $call[8], $call[9]]);
         self::assertSame(['https://push.example/one'], array_column((new SubscriptionRepository($this->pdo))->forEvent('blocks', $call[5]), 'endpoint'));
         $logged = $this->messages->page('blocks', 1)[0];
         self::assertSame(['programmes', null, null, null, 'Nemají vybrané programy', 0], [$logged->pending, $logged->programmeId, $logged->role, $logged->subcamp, $logged->targetLabel, $logged->unreached]);
@@ -1845,6 +1845,7 @@ final class AdminNotifyTest extends AppTestCase
         $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => ['pending:programmes'], 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
 
         self::assertSame(422, $response->getStatusCode());
+        self::assertStringContainsString('Vybraný program neexistuje.', (string) $response->getBody());
         self::assertSame([], $this->sender->calls);
         self::assertSame(0, $this->messages->count('blocks'));
     }

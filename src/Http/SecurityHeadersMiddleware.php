@@ -11,8 +11,9 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 /**
  * The response headers that cost nothing and break nothing here: the app serves no
- * user-uploaded file, never frames itself, and asks for none of the powerful
- * features. The Content-Security-Policy is CspMiddleware's, because it needs a
+ * user-uploaded file, never frames itself, and asks for one of the powerful features,
+ * the reader's position, for its own pages alone (`geolocation=(self)`: Kde jsem on Plán;
+ * no frame in them, Google's map included, may be given it). The Content-Security-Policy is CspMiddleware's, because it needs a
  * per-request nonce; www/.htaccess and docker/nginx.conf repeat these four for static
  * files and deliberately not the CSP, which does nothing on a non-document. Still no
  * HSTS — that needs TLS to exist first, see docs/deployment.md.
@@ -28,7 +29,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         'X-Content-Type-Options' => 'nosniff',
         'Referrer-Policy' => 'same-origin',
         'X-Frame-Options' => 'DENY',
-        'Permissions-Policy' => 'geolocation=(), camera=(), microphone=(), payment=()',
+        'Permissions-Policy' => 'geolocation=(self), camera=(), microphone=(), payment=()',
     ];
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface

@@ -122,9 +122,9 @@ final class PushSubscribeTest extends AppTestCase
         $welcome = $this->sender->welcomes[0];
         self::assertSame('obrok19', $welcome['event']);
         self::assertSame(self::SUB['endpoint'], $welcome['endpoint']);
-        self::assertStringEndsWith('/informace', (string) $welcome['url']);
+        self::assertStringEndsWith('/nastenka', (string) $welcome['url']);
         self::assertNotSame('', $welcome['title']);
-        // the screen is Informace and what arrives there are notifikace, not novinky
+        // the screen is Nástěnka and what arrives there are notifikace, not novinky
         self::assertSame('Notifikace jsou zapnuté. Další notifikace z akce ti budou chodit sem.', $welcome['body']);
         self::assertSame([], $this->sender->calls, 'a welcome is not a message to the whole event');
     }

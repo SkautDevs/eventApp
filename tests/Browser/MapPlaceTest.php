@@ -161,8 +161,8 @@ final class MapPlaceTest extends BrowserTestCase
         self::tapPin($place);
         self::assertCentred($place);
 
-        self::tap('.tabbar a[href="/obrok27/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok27/informace"]\'); return !!s && !s.hidden;');
+        self::tap('.tabbar a[href="/obrok27/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/obrok27/nastenka"]\'); return !!s && !s.hidden;');
         self::tap('.tabbar a[href="/obrok27/mapa"]');
         self::waitFor('const s = document.querySelector(\'' . self::MAP . '\'); return !!s && !s.hidden && location.pathname === "/obrok27/mapa/plan";');
         self::assertSame('', self::script('return location.search;'));

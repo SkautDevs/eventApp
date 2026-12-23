@@ -9,7 +9,7 @@ use App\Time\SystemClock;
 use Psr\Clock\ClockInterface;
 
 /**
- * Every message an organiser sent, kept forever. Informace and a programme's sheet
+ * Every message an organiser sent, kept forever. Nástěnka and a programme's sheet
  * are built from it, which is why a message can be hidden — never deleted, and the last
  * hide or show records who did it and when.
  */
@@ -69,7 +69,7 @@ final class MessageRepository
 
     /**
      * Logs a message before it is sent: its counts stay NULL until finish(), so a send that
-     * dies half-way still leaves the message on Informace and in the admin log. `$role`,
+     * dies half-way still leaves the message on Nástěnka and in the admin log. `$role`,
      * `$subcamp` and `$pending` as in add().
      */
     public function begin(

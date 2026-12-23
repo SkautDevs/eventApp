@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Event\FaqGroup;
+use App\Event\FaqItem;
 use App\EventConfig;
 use PHPUnit\Framework\TestCase;
 
@@ -67,7 +69,7 @@ final class EventConfigTest extends TestCase
         mkdir($dir . '/broken', 0o777, true);
         file_put_contents($dir . '/broken/config.php', '<?php return ' . var_export([
             'name' => 'Broken',
-            'features' => ['info'], // Informace lists the sent notifications, so it needs push
+            'features' => ['info'], // Nástěnka lists the sent notifications, so it needs push
             'colors' => (require dirname(__DIR__) . '/fixtures/events/minimal/config.php')['colors'],
         ], true) . ';');
 
@@ -85,7 +87,7 @@ final class EventConfigTest extends TestCase
     public function testInboxWithoutInfoRefusesToBoot(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Event config "broken" enables inbox without info: its form is a view of Informace');
+        $this->expectExceptionMessage('Event config "broken" enables inbox without info: its form is a view of Nástěnka');
         $this->inboxPromiseOf(['push', 'inbox'], "<?php return ['promise' => 'Zprávy čteme ráno a večer.'];");
     }
 
@@ -140,6 +142,87 @@ final class EventConfigTest extends TestCase
             @unlink($dir . '/broken/config.php');
             @rmdir($dir . '/broken');
             @rmdir($dir);
+        }
+    }
+
+    public function testFaqIsReadFromItsFile(): void
+    {
+        $faq = EventConfig::load(dirname(__DIR__) . '/fixtures/events', 'blocks')->faq();
+
+        self::assertEquals([new FaqGroup('Na akci', [
+            new FaqItem('Kde se platí?', "U stánku.\nJen hotově, <b>ne</b> kartou: https://platby.example/"),
+            new FaqItem('Kde se spí?', 'Ve stanu.'),
+        ])], $faq);
+    }
+
+    public function testNoFileIsNoFaq(): void
+    {
+        self::assertSame([], EventConfig::load(dirname(__DIR__) . '/fixtures/events', 'minimal')->faq());
+    }
+
+    public function testAGroupWithoutItemsAndAnItemWithoutBothTextsAreLeftOut(): void
+    {
+        $faq = $this->faqOf(['groups' => [
+            ['title' => 'Prázdná', 'items' => []],
+            ['title' => 'Bez položek'],
+            ['title' => 'Samé půlky', 'items' => [['question' => 'Kdy?'], ['answer' => 'Zítra.'], ['question' => 'Kde?', 'answer' => "  \n"]]],
+            ['title' => 'Celá', 'items' => [['question' => '  ', 'answer' => 'Nic'], ['question' => ' Jak? ', 'answer' => " Takhle.\n"]]],
+        ]]);
+
+        self::assertEquals([new FaqGroup('Celá', [new FaqItem('Jak?', 'Takhle.')])], $faq);
+        self::assertSame([], $this->faqOf(['groups' => []]));
+    }
+
+    /** @return array<string, array{mixed, string}> the file and what the message says was expected */
+    public static function misshapenFaqs(): array
+    {
+        return [
+            'no array' => ['text', 'a list of groups'],
+            'no groups' => [[], 'a list of groups'],
+            'the groups themselves' => [[['title' => 'Na akci', 'items' => []]], 'a list of groups'],
+            'groups that are no list' => [['groups' => ['title' => 'Na akci']], 'a list of groups'],
+            'a group that is no array' => [['groups' => ['Na akci']], 'an array as group 1'],
+            'a group without a title' => [['groups' => [['title' => 'Na akci', 'items' => []], ['items' => []]]], 'a title for group 2'],
+            'a blank title' => [['groups' => [['title' => ' ', 'items' => []]]], 'a title for group 1'],
+            'items that are no list' => [['groups' => [['title' => 'Na akci', 'items' => ['question' => 'Kdy?', 'answer' => 'Zítra.']]]], 'a list as the items of the group "Na akci"'],
+            'an item that is no array' => [['groups' => [['title' => 'Na akci', 'items' => [['question' => 'Kde?', 'answer' => 'Tady.'], 'Kdy?']]]], 'an array as item 2 of the group "Na akci"'],
+            'an answer that is no text' => [['groups' => [['title' => 'Na akci', 'items' => [['question' => 'Kdy?', 'answer' => ['Zítra.']]]]]], 'a question and an answer that are strings in item 1 of the group "Na akci"'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('misshapenFaqs')]
+    public function testAFaqOfTheWrongShapeFailsAtBoot(mixed $content, string $expected): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Event "broken" has an invalid content/faq.php (expected ' . $expected . ')');
+        $this->faqOf($content);
+    }
+
+    /**
+     * Loads the event "broken" with this content/faq.php and reads its faq(); the temp dir is
+     * always removed.
+     *
+     * @return list<FaqGroup>
+     */
+    private function faqOf(mixed $content): array
+    {
+        $dir = sys_get_temp_dir() . '/eventconfig-' . uniqid();
+        mkdir($dir . '/broken/content', 0o777, true);
+        file_put_contents($dir . '/broken/config.php', '<?php return ' . var_export([
+            'name' => 'Broken',
+            'features' => ['info', 'push'],
+            'colors' => (require dirname(__DIR__) . '/fixtures/events/minimal/config.php')['colors'],
+        ], true) . ';');
+        file_put_contents($dir . '/broken/content/faq.php', '<?php return ' . var_export($content, true) . ';');
+
+        try {
+            return EventConfig::load($dir, 'broken')->faq();
+        } finally {
+            unlink($dir . '/broken/content/faq.php');
+            rmdir($dir . '/broken/content');
+            unlink($dir . '/broken/config.php');
+            rmdir($dir . '/broken');
+            rmdir($dir);
         }
     }
 

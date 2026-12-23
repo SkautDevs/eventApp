@@ -124,10 +124,13 @@ so removed assets are also deleted from the server.
 **The schema.** The first request that opens `var/push.sqlite` creates it
 (`App\Storage\Migrator`, one numbered step per transaction; `PRAGMA user_version`
 records the step reached, a failed step is rolled back whole, the request answers 500 and
-reaches Sentry, and the next request tries again). The schema is version 1: the steps of
-the versions before the pairing login were collapsed into one, because nothing was in
-production. A database at a higher `user_version` is refused, and every request that needs
-it (Domů, Informace, Program, the push and admin routes) answers 500, so **the first deploy of the pairing login deletes `var/push.sqlite`**
+reaches Sentry, and the next request tries again). The schema is version 5
+(`Migrator::VERSION`). The steps of the versions before the pairing login were collapsed into
+step 1, because nothing was in production. A database at a higher `user_version` than the
+code's is refused, and every request that needs it (Domů, Nástěnka, Program, the push and
+admin routes) answers 500. A database from before the collapse is **not** refused: it is at
+version 5 too, so it passes for current although its tables are others, and the requests that
+use them fail. So **the first deploy of the pairing login deletes `var/push.sqlite`**
 (with its `-wal` and `-shm` files) together with `var/cache/` and `var/sessions/`.
 That drops every stored push subscription and the message log; a reader stays
 subscribed in the browser, but the server learns of the subscription again only when it
@@ -264,7 +267,7 @@ Instance-wide:
 | `PROGRAM_CACHE_TTL` | Seconds a kissj answer (the programme list with the registration window, one device session's participant and registrations) is served from `var/cache/<slug>/` before kissj is asked again; whole seconds, default `300`. When kissj fails, the last answer is served however old it is, so the Program screen keeps working through an outage. `0` asks kissj on every request and still falls back. Events on `local` are never cached. See [kissj](#kissj-and-its-cache). |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push keys: `php bin/generate-vapid.php` (run it locally or in any PHP container with the repo mounted; `bin/` is neither in the FTP release nor in the image). One pair for the whole instance. **Required:** every event has push, and an event refuses to boot when a key is missing or is not a base64url P-256 key (public: 65 bytes starting `0x04`; private: 32 bytes). Every request to that event then fails with a bare 500 before the app exists; the `RuntimeException` naming the variable is in the PHP log and in Sentry, not on the page. |
 | `VAPID_SUBJECT` | `mailto:` contact for the push services. Must start with `mailto:` or `https://`; checked at boot like the keys. |
-| `PUSH_DB_PATH` | Defaults to `var/push.sqlite`; may be relative to the project root. Holds the push subscriptions, the message log that Informace and Domů show, and the two per-address limits' counters. |
+| `PUSH_DB_PATH` | Defaults to `var/push.sqlite`; may be relative to the project root. Holds the push subscriptions, the message log that Nástěnka and Domů show, and the two per-address limits' counters. |
 | `SESSION_PATH` | Directory of the session files; defaults to `var/sessions` and, like `PUSH_DB_PATH`, may be relative to the project root. Leave it unset: the browser tests set it to keep their sessions out of the tree. A path outside the app root must belong to PHP's user and grant nothing to group or others, or the store falls back (see [Sessions](#sessions)). |
 | `CACHE_PATH` | Directory of the kissj cache (`<slug>/` per event) and of the scripts' `scripts-*.json`; defaults to `var/cache` and may be relative to the project root. Leave it unset: the tests set it to keep their cache out of the tree. |
 | `SENTRY_DSN` | Sentry project DSN. Empty (the default) switches error reporting and tracing off entirely. |
@@ -371,7 +374,7 @@ What the server does with subscriptions and sends:
   subscription with the same keys keeps its strikes.
 - The admin page logs a message **before** it sends it, with empty counts that are filled
   in when the send returns, so a send that dies half-way still leaves the message on
-  Informace and in the log (where the counts then read `–`). The result line reads `Odesláno: N,
+  Nástěnka and in the log (where the counts then read `–`). The result line reads `Odesláno: N,
   odstraněno neplatných odběrů: N`, plus `nedoručeno: N` when some failed. Each rendered
   send form is **one-time**: its nonce is consumed right before the send, so a double tap
   or a re-send after a timeout whose first send did complete answers 409 with the typed
@@ -385,8 +388,8 @@ On kissj, the answers are cached in `var/cache/<slug>/`, one JSON file per entry
 `session-<hash>.json` per device session, the participant, their registrations and, since
 contract 6.1, their entry code, personal code and deal links, all secrets; the file is
 `0600` and the token is in no filename), served for `PROGRAM_CACHE_TTL` seconds and then refetched. The
-pairing calls, the revoke and a programme's participants are never cached. A register or
-unregister that succeeds deletes that session's entry, so the page its redirect lands on
+pairing calls, the revoke and a programme's participants are never cached. A register, an
+unregister or a swap that succeeds deletes that session's entry, so the page its redirect lands on
 asks kissj again (a `written-<entry>.json` marker keeps a read that was already under way
 from storing the answer from before the write); a refusal that shows the cached copy out
 of date (`alreadyRegistered`, `notRegistered`, `conflict` for the session, `notFound`,
@@ -433,9 +436,9 @@ templates or the reverse.
    and so does an empty one: keep `APP_RELEASE` out of `.env` (`.env.example` has it
    commented out), or Sentry shows `unknown` instead of the hash.
    **At the first deploy of the pairing login, delete `var/push.sqlite`** (with
-   `-wal` and `-shm`), `var/cache/` and `var/sessions/` in the `var` volume: the schema
-   was collapsed into one step and a database from before is refused (see
-   [The schema](#first-setup-on-the-host)). Later deploys migrate it in place; back it up
+   `-wal` and `-shm`), `var/cache/` and `var/sessions/` in the `var` volume: the first
+   steps of the schema were collapsed into one, and a database from before passes for a
+   current one with the wrong tables (see [The schema](#first-setup-on-the-host)). Later deploys migrate it in place; back it up
    first.
 3. **Never publish php-fpm's port 9000** (no `ports:` on `app`): it speaks FastCGI with no authentication, so anyone who reaches it can run PHP. Only nginx reaches it, over the compose network.
 4. The stack publishes port `8080` on the loopback interface only (`127.0.0.1:8080:80`
@@ -467,14 +470,16 @@ What the stack does, and why:
   admin request), so **rotate `ADMIN_TOKEN_<SLUG>` after the event** here too. A reverse
   proxy in front of the stack writes its own access log: make it drop the query string
   of admin requests as well. The login address (`/<slug>/prihlaseni?kod=…`) is treated the
-  same way, in nginx here and in a proxy of yours; its token works once, for a few minutes.
+  same way, in nginx here and in a proxy of yours. nginx's error log has it too when opening
+  the address ends in an upstream error, and its token is then still unused: it works once,
+  for a few minutes. The confirming POST carries the token in its body, which no log has.
 - **Environment reaches PHP.** php-fpm clears the environment of its workers by
   default and PHP's `variables_order` would leave `$_ENV` empty. `docker/php-fpm.conf`
   sets `clear_env = no` and `docker/php.ini` sets `variables_order = "EGPCS"`. Without
   them every variable would read as unset: no event would boot, its
   `PROGRAM_PROVIDER_<SLUG>` being required, and the admin token would be empty.
 - **The `var` volume** (`/app/var`) holds `push.sqlite` (push subscriptions and the
-  log of sent messages, which is what Informace shows), the compiled Twig cache,
+  log of sent messages, which is what Nástěnka shows), the compiled Twig cache,
   `sessions/` and `cache/<slug>/` (see [kissj](#kissj-and-its-cache)). The entrypoint
   leaves `cache/` alone on purpose, so a kissj outage right after a redeploy still has
   data to fall back on. Back up `push.sqlite`; the subscriptions and the message log

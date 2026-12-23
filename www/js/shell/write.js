@@ -17,7 +17,10 @@
  * other answer (a 403 refusal page, a 5xx) is sent again as the plain form, so the reader sees the
  * server's own page, except for a form with data-write-once (the login by an address from
  * KissJ, whose token works once): that one is never sent again, and the page lands on the
- * address the attribute names. A fetch that rejects (no worker and no network) changed nothing, so
+ * address the attribute names, with LOGIN_FAILED, which shell/toast.js turns into the line
+ * that the login failed. The same form stays where it is, with the offline toast, when the
+ * worker knew the phone to be offline and did not even try (`sent: false`): its page is
+ * stored nowhere and its token still works. A fetch that rejects (no worker and no network) changed nothing, so
  * the button comes back with the offline toast.
  *
  * Event order: shell/confirm.js stops a data-confirm button's first tap at click, so only
@@ -26,7 +29,7 @@
  */
 
 import {refreshAll} from '../loader/loader.js';
-import {removeToasts, showOfflineToast} from './toast.js';
+import {LOGIN_FAILED, removeToasts, showOfflineToast} from './toast.js';
 
 /** A programme sheet's hash, as programs/maths.js's hashTarget() reads it. */
 const PROGRAMME_HASH = /^#section-\d+-program-\d+$/;
@@ -215,13 +218,19 @@ document.addEventListener('submit', event => {
 		.then(
 			body => {
 				const next = nextOf(body, location.origin, location.href);
+				const once = form.getAttribute('data-write-once');
+				if (next !== null && once !== null && body.sent === false) {
+					setButtons(form, false);
+					showOfflineToast();
+
+					return;
+				}
 				if (next === null) {
-					const once = form.getAttribute('data-write-once');
 					if (once === null) {
 						// a refusal page, a server error: the plain form shows the server's own answer
 						form.submit();
 					} else {
-						follow(new URL(once, document.baseURI).href);
+						follow(new URL(once, document.baseURI).href + LOGIN_FAILED);
 					}
 
 					return;

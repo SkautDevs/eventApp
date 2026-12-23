@@ -12,7 +12,7 @@ use Psr\Http\Message\ResponseInterface;
 final class CspTest extends AppTestCase
 {
     /** The five tab destinations. */
-    private const array SCREENS = ['/', '/programy', '/mapa', '/informace', '/profil'];
+    private const array SCREENS = ['/', '/programy', '/mapa', '/nastenka', '/profil'];
 
     protected function tearDown(): void
     {

@@ -9,7 +9,7 @@ use App\Time\Zone;
 
 /**
  * The sent notifications as readers see them: the ones meant for this reader, each with its
- * time relative to now, grouped by the Prague calendar day it was sent on. Informace lists
+ * time relative to now, grouped by the Prague calendar day it was sent on. Nástěnka lists
  * them all, the home screen today's.
  */
 final class NotificationList

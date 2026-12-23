@@ -7,8 +7,9 @@ namespace App\Program;
 /**
  * The participant's registration in KissJ (contract 6.1). `personalCode`, `entryCode` and a
  * deal's `url` are secrets: whoever holds the entry code enters the event as the participant.
- * They live in the session's cache entry and on the participant's own Profil, and in no log
- * line, exception message, span or file name.
+ * They live in the session's cache entry, on the participant's own Profil (the codes) and
+ * Domů's checklist (a deal's address), and in the copies of those screens the service worker
+ * stores on their phone; and in no log line, exception message, span or file name.
  *
  * Its row form is kissj's own: the five keys of the session's `participant`, of a row of the
  * local source's registrations.json and of the cache entry's `registration` alike.
@@ -152,10 +153,11 @@ final readonly class Registration
             if (!array_key_exists('url', $row) || ($url !== null && (!is_string($url) || preg_match('#^https?://[^/\s]\S*$#iD', $url) !== 1))) {
                 throw self::unusable('deal', 'url', $where);
             }
-            $deals[] = new Deal($slug, $name, $done, $url);
+            // a slug names a deal's item on the checklist: a repeated one is dropped, never a failed read
+            $deals[$slug] ??= new Deal($slug, $name, $done, $url);
         }
 
-        return $deals;
+        return array_values($deals);
     }
 
     /**

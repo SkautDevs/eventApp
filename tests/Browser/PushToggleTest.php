@@ -359,6 +359,66 @@ final class PushToggleTest extends BrowserTestCase
         self::assertSame(['subscribe'], self::script('return window.__calls.posts;'));
     }
 
+    /**
+     * An install accepted while a tapped flow waits for the network: no second flow beside it,
+     * whose failure would drop the subscription the first one has just saved.
+     */
+    public function testAnAcceptedInstallStartsNoSecondFlowBesideATappedOne(): void
+    {
+        self::visit('/korbo26/');
+        self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => true], 'hold' => true]);
+        self::script('window.__asked = 0; const ask = Notification.requestPermission; Notification.requestPermission = () => { window.__asked++; return ask(); };');
+        self::tapButton();
+        self::waitFor('return typeof window.__hold === "function";');
+
+        self::script('document.dispatchEvent(new CustomEvent("install:accepted"));');
+        self::script('window.__hold();');
+        self::waitForToast();
+
+        self::assertSame([1, 1, ['subscribe'], 0], self::script('return [window.__asked, window.__calls.subscribe, window.__calls.posts, window.__calls.unsubscribe];'));
+        self::assertSame(['card' => false, 'button' => false, 'status' => null, 'on' => true], self::card());
+    }
+
+    /** The re-sync's POST can take as long as a weak signal lets it: the card does not wait for it. */
+    public function testTheCardDoesNotWaitForTheResync(): void
+    {
+        self::visit('/korbo26/profil');
+        self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => false], 'hold' => true], subscribed: true);
+        self::script("localStorage.setItem('pushIdentity:/korbo26/', '999');");
+
+        self::restart();
+
+        self::waitFor('return typeof window.__hold === "function";');
+        self::assertSame(['card' => false, 'button' => false, 'status' => null, 'on' => true], self::card());
+        self::script('window.__hold();');
+        self::waitFor("return localStorage.getItem('pushIdentity:/korbo26/') !== '999';");
+    }
+
+    /** The focused button goes with its step: the focus lands on the card, or on the button again when it failed. */
+    public function testTheFocusStaysWithTheCard(): void
+    {
+        self::visit('/korbo26/');
+        self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => true]]);
+        self::script('const b = document.querySelector(arguments[0]); b.focus(); b.click();', [self::BUTTON]);
+        self::waitForToast();
+        self::waitFor('return document.activeElement === document.querySelector(".screen:not([hidden]) [data-device-card]");');
+
+        self::visit('/korbo26/');
+        self::fake(['status' => 500, 'body' => []]);
+        self::script('const b = document.querySelector(arguments[0]); b.focus(); b.click();', [self::BUTTON]);
+        self::waitForStatus('Notifikace se nepodařilo zapnout. Zkontroluj připojení a zkus to znovu.');
+        self::waitFor('return document.activeElement === document.querySelector(arguments[0]);', [self::BUTTON]);
+
+        // installed already, so the whole card goes: the focus is on the screen
+        self::visit('/korbo26/');
+        self::fake(['status' => 201, 'body' => ['saved' => true, 'welcome' => true]]);
+        self::script("Object.defineProperty(navigator, 'standalone', {get: () => true, configurable: true});");
+        self::script('const b = document.querySelector(arguments[0]); b.focus(); b.click();', [self::BUTTON]);
+        self::waitForToast();
+        self::waitFor('return document.querySelector(".screen:not([hidden]) [data-device-card]").hidden && document.activeElement === document.querySelector(".screen:not([hidden])");');
+        self::assertFalse(self::card()['on'], 'the card is gone whole');
+    }
+
     /** Carry-over: the re-sync after a login found the subscription dead — the browser lets go too. */
     public function testARejectedResyncTurnsTheBrowserOff(): void
     {

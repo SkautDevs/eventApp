@@ -323,7 +323,7 @@ final class ServiceWorkerTest extends AppTestCase
     {
         $sw = $this->source();
 
-        self::assertStringContainsString("event.respondWith(self.navigator.onLine === false\n\t\t\t\t? offlineRedirect(request)\n\t\t\t\t: fetch(request)", $sw);
+        self::assertStringContainsString("event.respondWith(self.navigator.onLine === false\n\t\t\t\t? offlineRedirect(request, false)\n\t\t\t\t: fetch(request)", $sw);
         self::assertStringContainsString("return Response.redirect(target + '#offline', 303);", $sw);
         self::assertStringContainsString('let target = SCOPE;', $sw);
         self::assertStringContainsString('if (from.origin === self.location.origin) {', $sw);
@@ -344,7 +344,8 @@ final class ServiceWorkerTest extends AppTestCase
         $sw = $this->source();
 
         self::assertStringContainsString("request.headers.get('X-Write') === '1'", $sw);
-        self::assertStringContainsString("JSON.stringify({next: target + '#offline'})", $sw);
+        // `sent: false` only for one that was not even tried (PairingFlowTest)
+        self::assertStringContainsString("JSON.stringify({next: target + '#offline', ...(tried ? {} : {sent: false})})", $sw);
         self::assertStringContainsString("headers: {'Content-Type': 'application/json'}", $sw);
     }
 

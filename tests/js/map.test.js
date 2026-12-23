@@ -1,4 +1,5 @@
-import {emitScreenMorphed} from '/js/events.js';
+import {emitScreenHidden, emitScreenMorphed, emitScreenShown} from '/js/events.js';
+import {accuracyPercent, mayAskAgain, planPosition, quietPlan, setupLocate} from '/js/map/locate.js';
 import {centredEmbed, centreScroll, PLACE_ZOOM, placeFromSearch, setupPlace} from '/js/map/place.js';
 import {clampZoom, planScroll} from '/js/map/plan.js';
 import {mapViewFromPath, mapViewPath, openingView, setupViews} from '/js/map/views.js';
@@ -28,7 +29,7 @@ test("openingView is the plan offline and the path's view otherwise", () => {
 test('mapViewFromPath reads the two addresses', () => {
 	assert.equal(mapViewFromPath('/o/mapa', '/o/mapa'), 'google');
 	assert.equal(mapViewFromPath('/o/mapa/plan', '/o/mapa'), 'plan');
-	assert.equal(mapViewFromPath('/o/informace', '/o/mapa'), null);
+	assert.equal(mapViewFromPath('/o/nastenka', '/o/mapa'), null);
 });
 
 test('mapViewPath is the inverse of mapViewFromPath', () => {
@@ -138,7 +139,7 @@ test('an address of Místa without misto hides every marker and puts the iframe 
 	document.body.appendChild(host);
 	try {
 		const root = host.querySelector('[data-map-root]');
-		setupPlace(root, {apply() {}, zoom: () => 1, box: () => root.querySelector('[data-plan]')}).sync();
+		setupPlace(root, {apply() {}, zoom: () => 1}).sync();
 		assert.deepEqual(
 			Array.from(root.querySelectorAll('[data-place]'), marker => marker.hidden),
 			[true, true],
@@ -168,7 +169,7 @@ test('a place on a plan whose image has not loaded is centred once it loads, not
 		const img = root.querySelector('[data-plan-img]');
 		const box = root.querySelector('[data-plan]');
 		const zooms = [];
-		const place = setupPlace(root, {apply: zoom => zooms.push(zoom), restore() {}, zoom: () => 1, box: () => box});
+		const place = setupPlace(root, {apply: zoom => zooms.push(zoom), restore() {}, zoom: () => 1});
 		// an image without a src is complete, with no height: a marker's top would read 0
 		assert.equal(img.complete, true);
 		assert.equal(img.naturalHeight, 0);
@@ -197,3 +198,378 @@ test('a place on a plan whose image has not loaded is centred once it loads, not
 		host.remove();
 	}
 });
+
+const BOUNDS = {north: 50, south: 49, west: 15, east: 16};
+
+test('planPosition is the share of the plan, its edges inside, and null outside', () => {
+	assert.deepEqual(planPosition(49.5, 15.5, BOUNDS), {x: 50, y: 50});
+	assert.deepEqual(planPosition(50, 15, BOUNDS), {x: 0, y: 0});
+	assert.deepEqual(planPosition(49, 16, BOUNDS), {x: 100, y: 100});
+	assert.equal(planPosition(50.001, 15.5, BOUNDS), null);
+	assert.equal(planPosition(48.999, 15.5, BOUNDS), null);
+	assert.equal(planPosition(49.5, 16.001, BOUNDS), null);
+	assert.equal(planPosition(49.5, 14.999, BOUNDS), null);
+});
+
+test("accuracyPercent is the circle's diameter in percent of the plan's width", () => {
+	const percent = accuracyPercent(35.78, {north: 50.005, south: 49.995, west: 15, east: 15.01});
+	assert.ok(Math.abs(percent - 10) < 0.1, String(percent));
+});
+
+/** Runs fn(root, geo) on a wired plan of BOUNDS, with the browser's geolocation, permission and visibility faked. */
+async function withLocate(fn) {
+	const host = document.createElement('div');
+	host.innerHTML =
+		'<section data-screen="/x/mapa"><div data-map-root data-view="plan">' +
+		'<div data-plan data-north="50" data-south="49" data-west="15" data-east="16" style="width: 100px; height: 100px; overflow: auto">' +
+		'<div data-plan-canvas style="position: relative; width: 400px; height: 400px">' +
+		'<span data-plan-me-accuracy style="position: absolute" hidden></span>' +
+		'<span data-plan-me style="position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px" hidden></span></div></div>' +
+		'<p data-plan-locate-status><span data-locate-says="outside" hidden></span><span data-locate-says="denied" hidden></span>' +
+		'<span data-locate-says="failed" hidden></span></p><button data-plan-locate></button></div></section>';
+	document.body.appendChild(host);
+	const geo = {
+		live: new Map(),
+		started: 0,
+		permission: 'granted',
+		visibility: 'visible',
+		watchPosition(ok, fail, options) {
+			geo.started += 1;
+			geo.options = options;
+			geo.live.set(geo.started, {ok, fail});
+			return geo.started;
+		},
+		clearWatch(id) {
+			geo.live.delete(id);
+		},
+		questions: [],
+		getCurrentPosition(ok, fail, options) {
+			geo.questions.push({ok, fail, options});
+		},
+		timers: new Map(),
+		/** The delays being waited for, and what runs once `ms` of them has passed. */
+		waiting: () => Array.from(geo.timers.values(), timer => timer.ms),
+		pass(ms) {
+			Array.from(geo.timers).forEach(([id, timer]) => {
+				if (timer.ms === ms) {
+					geo.timers.delete(id);
+					timer.fn();
+				}
+			});
+		},
+		status: new EventTarget(),
+		allow(state) {
+			geo.permission = state;
+			geo.status.dispatchEvent(new Event('change'));
+		},
+		fix(latitude, longitude, accuracy = 10) {
+			geo.live.forEach(watch => {
+				watch.ok({coords: {latitude, longitude, accuracy}});
+			});
+		},
+		error(code) {
+			geo.live.forEach(watch => {
+				watch.fail({code});
+			});
+		},
+		show(state) {
+			geo.visibility = state;
+			document.dispatchEvent(new Event('visibilitychange'));
+		},
+	};
+	const fakes = [
+		[navigator, 'geolocation', () => geo],
+		[navigator, 'permissions', () => ({query: () => Promise.resolve(geo.status)})],
+		[window, 'isSecureContext', () => true],
+		[document, 'visibilityState', () => geo.visibility],
+	];
+	Object.defineProperty(geo.status, 'state', {get: () => geo.permission});
+	// the two long waits are the test's to pass; every shorter one is the browser's
+	const {setTimeout: realSet, clearTimeout: realClear} = window;
+	window.setTimeout = (fn, ms, ...args) => {
+		if (!(ms >= 20000)) {
+			return realSet.call(window, fn, ms, ...args);
+		}
+		const id = 'fake' + geo.timers.size + Math.random();
+		geo.timers.set(id, {fn, ms});
+		return id;
+	};
+	window.clearTimeout = id => {
+		if (!geo.timers.delete(id)) {
+			realClear.call(window, id);
+		}
+	};
+	const originals = fakes.map(([target, name]) => Object.getOwnPropertyDescriptor(target, name));
+	fakes.forEach(([target, name, get]) => {
+		Object.defineProperty(target, name, {configurable: true, get});
+	});
+	try {
+		await fn(host.querySelector('[data-map-root]'), geo, host);
+	} finally {
+		window.setTimeout = realSet;
+		window.clearTimeout = realClear;
+		host.remove();
+		fakes.forEach(([target, name], i) => {
+			delete target[name];
+			if (originals[i]) {
+				Object.defineProperty(target, name, originals[i]);
+			}
+		});
+	}
+}
+
+const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+const dot = root => root.querySelector('[data-plan-me]');
+const said = root => Array.from(root.querySelectorAll('[data-locate-says]:not([hidden])'), el => el.dataset.locateSays);
+
+test('nothing is watched before a tap; the first fix centres, a later one only moves the dot, a later tap centres again', () =>
+	withLocate((root, geo) => {
+		const button = root.querySelector('[data-plan-locate]');
+		const box = root.querySelector('[data-plan]');
+		setupLocate(root).sync();
+		assert.equal(geo.started, 0);
+		assert.equal(button.getAttribute('aria-pressed'), 'false');
+
+		button.click();
+		assert.equal(geo.started, 1);
+		assert.deepEqual(geo.options, {enableHighAccuracy: true});
+		assert.equal(button.getAttribute('aria-pressed'), 'true');
+		geo.fix(49.5, 15.5);
+		assert.equal(dot(root).hidden, false);
+		assert.equal(root.querySelector('[data-plan-me-accuracy]').hidden, false);
+		assert.deepEqual([box.scrollLeft, box.scrollTop], [150, 150]);
+
+		geo.fix(49.25, 15.75);
+		assert.deepEqual([dot(root).style.left, dot(root).style.top], ['75%', '75%']);
+		assert.deepEqual([box.scrollLeft, box.scrollTop], [150, 150]);
+		button.click();
+		assert.equal(geo.started, 1, 'the same watch');
+		assert.deepEqual([box.scrollLeft, box.scrollTop], [250, 250]);
+	}));
+
+test('a reader who pans before the first fix is not pulled back', () =>
+	withLocate((root, geo) => {
+		setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		root.querySelector('[data-plan-canvas]').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+		geo.fix(49.5, 15.5);
+		assert.equal(dot(root).hidden, false);
+		assert.equal(root.querySelector('[data-plan]').scrollLeft, 0);
+	}));
+
+test('an old fix goes when the reader leaves the plan or the watch fails, and the status says why', () =>
+	withLocate((root, geo) => {
+		setupLocate(root);
+		const button = root.querySelector('[data-plan-locate]');
+		button.click();
+		geo.fix(49.5, 15.5);
+		assert.deepEqual(said(root), []);
+		geo.fix(51, 15.5);
+		assert.deepEqual([dot(root).hidden, said(root)], [true, ['outside']]);
+		geo.fix(49.5, 15.5);
+		assert.deepEqual([dot(root).hidden, said(root)], [false, []]);
+		geo.error(2);
+		assert.deepEqual([dot(root).hidden, said(root)], [true, ['failed']]);
+		assert.equal(geo.live.size, 1, 'the watch may recover');
+		button.click();
+		assert.deepEqual([geo.live.size, geo.started, said(root)], [1, 2, []], 'a tap after a failure tries anew');
+		geo.error(1);
+		assert.deepEqual([geo.live.size, said(root), button.getAttribute('aria-pressed')], [0, ['denied'], 'false']);
+	}));
+
+test('the watch runs only while the plan is on the screen, and resumes only with the permission still granted', () =>
+	withLocate(async (root, geo, host) => {
+		const locate = setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		geo.fix(49.5, 15.5);
+
+		geo.show('hidden');
+		assert.deepEqual([geo.live.size, dot(root).hidden], [0, true], 'the page hidden');
+		geo.show('visible');
+		await settled();
+		assert.equal(geo.live.size, 1);
+
+		root.dataset.view = 'google';
+		locate.sync();
+		assert.equal(geo.live.size, 0, 'the other view');
+		root.dataset.view = 'plan';
+		locate.sync();
+		await settled();
+		assert.equal(geo.live.size, 1);
+
+		const section = host.firstChild;
+		section.hidden = true;
+		emitScreenHidden(section);
+		assert.equal(geo.live.size, 0, 'another screen');
+		section.hidden = false;
+		emitScreenShown(section);
+		// hidden again before the browser has said whether the permission still holds
+		section.hidden = true;
+		emitScreenHidden(section);
+		await settled();
+		assert.equal(geo.live.size, 0);
+
+		geo.permission = 'prompt';
+		section.hidden = false;
+		emitScreenShown(section);
+		await settled();
+		assert.equal(geo.live.size, 0, 'the browser would ask, and nobody tapped');
+		assert.equal(root.querySelector('[data-plan-locate]').getAttribute('aria-pressed'), 'false');
+	}));
+
+test('a page that is no secure context does not offer the button', () =>
+	withLocate(root => {
+		Object.defineProperty(window, 'isSecureContext', {configurable: true, get: () => false});
+		setupLocate(root).sync();
+		assert.equal(root.querySelector('[data-plan-locate]').hidden, true);
+	}));
+
+test('quietPlan: a silent start is said after 20 s, silence after a fix is asked about after 60 s', () => {
+	assert.deepEqual(quietPlan(null, 'granted'), {after: 20000, step: 'say'});
+	assert.deepEqual(quietPlan(null, 'unknown'), {after: 20000, step: 'say'});
+	assert.deepEqual(quietPlan(null, 'prompt'), {after: 60000, step: 'say'}, 'the reader is still being asked, or the browser never says otherwise');
+	assert.deepEqual(quietPlan(null, null), {after: 60000, step: 'say'}, 'the browser has not said yet');
+	assert.deepEqual(quietPlan('fix', 'prompt'), {after: 60000, step: 'ask'});
+	assert.deepEqual(quietPlan('fix', null), {after: 60000, step: 'ask'});
+	assert.equal(quietPlan('error', 'granted'), null, 'the message is on show already');
+});
+
+test('mayAskAgain: not once a permission the browser had given is a question again', () => {
+	assert.equal(mayAskAgain(true, 'granted'), true);
+	assert.equal(mayAskAgain(true, 'prompt'), false);
+	assert.equal(mayAskAgain(false, 'prompt'), true, 'it said prompt all along, and the fixes prove the permission');
+	assert.equal(mayAskAgain(false, 'unknown'), true);
+});
+
+test('a watch that finds nobody in 20 s says so, and its first fix still counts', () =>
+	withLocate(async (root, geo) => {
+		setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		await settled();
+		assert.deepEqual(geo.waiting(), [20000]);
+		geo.pass(20000);
+		assert.deepEqual([said(root), geo.live.size, geo.waiting()], [['failed'], 1, []]);
+		geo.fix(49.5, 15.5);
+		assert.deepEqual([said(root), dot(root).hidden, geo.waiting()], [[], false, [60000]]);
+	}));
+
+test("the 20 s wait for the reader's answer to the permission question", () =>
+	withLocate(async (root, geo) => {
+		geo.permission = 'prompt';
+		setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		await settled();
+		assert.deepEqual([geo.started, geo.waiting()], [1, [60000]]);
+		geo.allow('granted');
+		assert.deepEqual(geo.waiting(), [20000]);
+	}));
+
+test('a browser that says prompt for ever still says after 60 s from the start that it found nobody', () =>
+	withLocate(async (root, geo) => {
+		geo.permission = 'prompt';
+		setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		assert.deepEqual(geo.waiting(), [60000], 'from the start of the watch');
+		const [first] = geo.timers.keys();
+		await settled();
+		assert.deepEqual(Array.from(geo.timers.keys()), [first], 'the word prompt does not start it anew');
+		geo.pass(60000);
+		assert.deepEqual([said(root), geo.live.size, geo.waiting()], [['failed'], 1, []]);
+		geo.fix(49.5, 15.5);
+		assert.deepEqual([said(root), dot(root).hidden], [[], false]);
+		geo.pass(60000);
+		assert.equal(geo.questions.length, 1, 'its fixes prove the permission');
+	}));
+
+test('a permission that ended is not asked for again without a tap', () =>
+	withLocate(async (root, geo) => {
+		setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		await settled();
+		geo.fix(49.5, 15.5);
+		geo.allow('prompt');
+		geo.pass(60000);
+		assert.deepEqual([geo.questions.length, dot(root).hidden, said(root), geo.live.size], [0, true, ['failed'], 1]);
+		geo.fix(49.5, 15.5);
+		assert.deepEqual([dot(root).hidden, said(root)], [false, []]);
+	}));
+
+test('a browser that cannot say anything about the permission starts the 20 s at once', () =>
+	withLocate(async (root, geo) => {
+		Object.defineProperty(navigator, 'permissions', {configurable: true, get: () => undefined});
+		setupLocate(root);
+		root.querySelector('[data-plan-locate]').click();
+		await settled();
+		assert.deepEqual(geo.waiting(), [20000]);
+	}));
+
+test('fixes that stop are asked about once: a fix keeps the dot, a failure takes it away', () =>
+	withLocate(async (root, geo) => {
+		setupLocate(root);
+		const button = root.querySelector('[data-plan-locate]');
+		button.click();
+		geo.fix(49.5, 15.5);
+		await settled();
+		assert.deepEqual(geo.waiting(), [60000], 'the permission said later does not start the 20 s');
+		geo.pass(60000);
+		assert.equal(geo.questions.length, 1);
+		assert.deepEqual(geo.questions[0].options, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
+		assert.deepEqual([dot(root).hidden, geo.waiting()], [false, []]);
+		geo.questions[0].ok({coords: {latitude: 49.5, longitude: 15.5, accuracy: 10}});
+		assert.deepEqual([dot(root).hidden, said(root), geo.waiting()], [false, [], [60000]]);
+
+		geo.pass(60000);
+		geo.questions[1].fail({code: 3});
+		assert.deepEqual([dot(root).hidden, root.querySelector('[data-plan-me-accuracy]').hidden, said(root)], [true, true, ['failed']]);
+		assert.deepEqual([geo.live.size, geo.waiting()], [1, []]);
+		geo.fix(49.5, 15.5);
+		assert.deepEqual([dot(root).hidden, said(root)], [false, []]);
+
+		// the watch speaks before the question does: the older failure is not taken
+		geo.pass(60000);
+		geo.fix(49.5, 15.6);
+		geo.questions[2].fail({code: 3});
+		assert.deepEqual([dot(root).hidden, said(root)], [false, []]);
+
+		geo.pass(60000);
+		geo.questions[3].fail({code: 1});
+		assert.deepEqual([dot(root).hidden, said(root), geo.live.size, button.getAttribute('aria-pressed')], [true, ['denied'], 0, 'false']);
+	}));
+
+test('nothing outlives the watch: no timer, no late answer, no late permission', () =>
+	withLocate(async (root, geo) => {
+		const locate = setupLocate(root);
+		const button = root.querySelector('[data-plan-locate]');
+		const leave = () => {
+			root.dataset.view = 'google';
+			locate.sync();
+		};
+		button.click();
+		geo.fix(49.5, 15.5);
+		geo.pass(60000);
+		const [question] = geo.questions;
+		const late = Array.from(geo.live.values())[0];
+		leave();
+		question.ok({coords: {latitude: 49.5, longitude: 15.5, accuracy: 10}});
+		late.ok({coords: {latitude: 49.5, longitude: 15.5, accuracy: 10}});
+		question.fail({code: 3});
+		late.fail({code: 1});
+		await settled();
+		assert.deepEqual([dot(root).hidden, said(root), geo.waiting(), geo.live.size], [true, [], [], 0]);
+		assert.equal(button.getAttribute('aria-pressed'), 'true', 'a late refusal is not taken either');
+
+		root.dataset.view = 'plan';
+		locate.sync();
+		await settled();
+		assert.deepEqual(geo.waiting(), [20000]);
+		leave();
+		assert.deepEqual(geo.waiting(), []);
+
+		geo.permission = 'prompt';
+		root.dataset.view = 'plan';
+		button.click();
+		await settled();
+		leave();
+		geo.allow('granted');
+		assert.deepEqual([geo.waiting(), geo.live.size], [[], 0]);
+	}));

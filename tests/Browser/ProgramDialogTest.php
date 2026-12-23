@@ -86,8 +86,8 @@ final class ProgramDialogTest extends BrowserTestCase
 
         self::assertSame(0, self::script('return document.querySelectorAll("[inert]").length;'));
         self::assertSame('/korbo26/programy', self::script('return location.pathname;'));
-        self::tap('.tabbar a[href="/korbo26/informace"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/informace"]\'); return s && !s.hidden;');
+        self::tap('.tabbar a[href="/korbo26/nastenka"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/nastenka"]\'); return s && !s.hidden;');
     }
 
     public function testClosingTheSheetTakesItsHistoryEntryWithIt(): void

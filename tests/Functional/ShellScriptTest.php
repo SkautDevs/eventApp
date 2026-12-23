@@ -35,7 +35,7 @@ final class ShellScriptTest extends AppTestCase
 
     public function testTheShellRegistersTheWorkerOnEveryPage(): void
     {
-        $html = (string) $this->request($this->createApp(), 'GET', '/informace')->getBody();
+        $html = (string) $this->request($this->createApp(), 'GET', '/nastenka')->getBody();
 
         self::assertMatchesRegularExpression('~<script type="module" src="/js/[0-9a-f]{8}/shell/index\.js"></script>~', $html);
         self::assertStringContainsString("navigator.serviceWorker.register('sw.js', {scope: meta('event-base')})", self::js('shell/worker.js'));
@@ -76,7 +76,7 @@ final class ShellScriptTest extends AppTestCase
             $html = (string) $this->request($this->createApp(), 'GET', $path)->getBody();
 
             foreach ([
-                '<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden>',
+                '<section class="device-card" aria-label="Nastav si aplikaci" data-device-card data-key="device-card" data-morph-keep="hidden" hidden tabindex="-1">',
                 '<p class="install" data-install="offer" data-morph-keep="hidden" hidden><button type="button" class="btn install-btn">Uložit jako aplikaci</button></p>',
                 '<p class="install" data-install="inApp" data-morph-keep="hidden" hidden>Tady aplikaci uložit nejde. Otevři stránku v prohlížeči: v menu ⋮ nebo ⋯ zvol Otevřít v prohlížeči.</p>',
                 '<p class="install" data-install="ios" data-morph-keep="hidden" hidden>Klepni na Sdílet a pak na Přidat na plochu. Pokud tu volbu nevidíš, otevři stránku v Safari.</p>',
@@ -291,7 +291,7 @@ final class ShellScriptTest extends AppTestCase
 
         self::assertStringContainsString("event.target.closest('[data-confirm]')", $js);
         self::assertStringContainsString("button.textContent = button.getAttribute('data-confirm');", $js);
-        self::assertStringNotContainsString('data-confirm', self::js('profile/index.js') . self::js('profile/pairing.js') . self::js('profile/mode.js'));
+        self::assertStringNotContainsString('data-confirm', self::js('profile/index.js') . self::js('profile/pairing.js'));
         // a closed sheet withdraws the question its unregister button was asking
         self::assertStringContainsString('onSheetClosed(', $js);
         self::assertEventName('sheet:closed');

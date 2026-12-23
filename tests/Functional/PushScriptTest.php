@@ -134,10 +134,11 @@ final class PushScriptTest extends AppTestCase
         self::assertStringContainsString('status = e.invalidKey === true ? TEXT.invalidKey : TEXT.enableFailed;', $js);
     }
 
-    public function testTheSubscriptionIsDetectedAfterTheResync(): void
+    /** The card waits for the detection, so a slow re-sync must not come first (PushToggleTest has it in Chrome). */
+    public function testTheSubscriptionIsDetectedBeforeTheResync(): void
     {
         // one chain, however the formatter breaks its lines
-        self::assertMatchesRegularExpression('/syncIdentity\(\)\s*\.catch\(\(\) => \{\}\)\s*\.then\(\(\) => detectSubscription\(\)\)\s*\.catch\(\(\) => \{\}\);/', self::code());
+        self::assertMatchesRegularExpression('/detectSubscription\(\)\s*\.then\(\(\) => \(subscribed && !enabling \? syncIdentity\(\) : null\)\)\s*\.catch\(\(\) => \{\}\);/', self::code());
     }
 
     public function testTheLayoutShipsTheNewScript(): void

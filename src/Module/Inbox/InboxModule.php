@@ -11,10 +11,10 @@ use App\Module\ModuleInterface;
 use Slim\App;
 
 /**
- * Napiš organizátorům: the Zprávy view of Informace (/informace/zpravy), the form a paired
+ * Napiš organizátorům: the Zprávy view of Nástěnka (/nastenka/zpravy), the form a paired
  * participant writes the organisers a message with, and its send (SendAction). No page and
- * no tab of its own — the view is another address of the Informace screen, drawn by
- * Info\ShowAction, and the Informace tab lists it. The organisers read the messages in a
+ * no tab of its own — the view is one more address of the Nástěnka screen, drawn by
+ * Info\ShowAction, and the Nástěnka tab lists it. The organisers read the messages in a
  * section of the admin page, and mark one handled (HandledAction) or delete it
  * (DeleteAction), with the admin headers.
  */
@@ -46,9 +46,9 @@ final class InboxModule implements ModuleInterface
         // One screen, two addresses, as /mapa/plan: `screen` names the screen the view
         // belongs to (ScreenAliasMiddleware). Not on the send: its 403 refusals are pages of
         // their own, and only its refused form names the screen (SendAction)
-        $app->get('/informace/zpravy', ShowAction::class)->setName('inbox')
-            ->setArgument('view', 'inbox')->setArgument('screen', '/informace');
-        $app->post('/informace/zpravy', SendAction::class)->setName('inbox-send');
+        $app->get('/nastenka/zpravy', ShowAction::class)->setName('inbox')
+            ->setArgument('view', 'inbox')->setArgument('screen', '/nastenka');
+        $app->post('/nastenka/zpravy', SendAction::class)->setName('inbox-send');
         $app->post('/admin/inbox/{id:[0-9]+}/handled', HandledAction::class)->setName('admin-inbox-handled')->add(AdminHeadersMiddleware::class);
         $app->post('/admin/inbox/{id:[0-9]+}/delete', DeleteAction::class)->setName('admin-inbox-delete')->add(AdminHeadersMiddleware::class);
     }

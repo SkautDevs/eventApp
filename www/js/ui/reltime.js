@@ -36,7 +36,7 @@ export function relativeTime(atMs, nowMs) {
 }
 
 /**
- * Every relative time the server wrote with its instant: the notifications on Informace
+ * Every relative time the server wrote with its instant: the notifications on Nástěnka
  * and Domů, and the messages in a programme's sheet. Rendered for the moment they were
  * fetched, they would keep saying "právě teď" in a copy read an hour later. Drawn on
  * every redraw of the clock (onClockRedraw()), subscribed when this module is evaluated.

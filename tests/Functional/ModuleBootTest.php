@@ -41,7 +41,7 @@ final class ModuleBootTest extends AppTestCase
         self::assertFalse($opened);
     }
 
-    /** The screens that open no database today. Domů and Informace list the sent notifications, so they do. */
+    /** The screens that open no database today. Domů and Nástěnka list the sent notifications, so they do. */
     #[DataProvider('quietScreens')]
     public function testAScreenThatNeedsNoDatabaseOpensNone(string $slug, string $path, bool $paired): void
     {
