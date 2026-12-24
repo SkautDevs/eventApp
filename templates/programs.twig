@@ -282,7 +282,7 @@
 								{%- if detail.footer -%}
 									{%- if detail.footer.state == 'unpaired' -%}
 										<a class="btn" href="{{ url_for('profile', {}, {program: detail.id}) }}" data-key="unpaired">Pro zápis na programy se přihlas</a>
-									{%- elseif detail.footer.state in ['before', 'after', 'none', 'started'] -%}
+									{%- elseif detail.footer.state in ['open', 'before', 'after', 'none', 'started'] -%}
 										<p class="sheet-line" data-key="{{ detail.footer.state }}">{{ detail.footer.line }}</p>
 									{%- elseif detail.footer.state == 'register' -%}
 										{%- include '_sheet_form.twig' with {state: 'register', action: url_for('program-register', {id: detail.id}), view: view} only -%}

@@ -796,6 +796,39 @@ final class AdminNotifyTest extends AppTestCase
         self::assertStringContainsString('09:00 Lanovka – Žlutý les', $html);
     }
 
+    private const string OPEN_HELP = 'Zpráva k programu bez zápisu je hlavně v jeho detailu. Upozornění dostanou jen ti, kdo ho mají mezi svými programy.';
+
+    /** A message to one is pushed to the few it was assigned to, or to nobody: Komu says which they are, the log keeps the name. */
+    public function testAnOpenProgrammeIsMarkedInKomuAndExplained(): void
+    {
+        $app = $this->blocksApp();
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertStringContainsString('<option value="30">09:00 Koupání – Louka (bez zápisu)</option>', $html);
+        self::assertStringContainsString('<option value="10">09:00 Lezení – Louka</option>', $html);
+        self::assertSame(1, substr_count($html, '(bez zápisu)'));
+        self::assertMatchesRegularExpression('#<select id="target" name="target" aria-describedby="target-help">.*</select>\s*<p class="notify-help" id="target-help">' . preg_quote(self::OPEN_HELP, '#') . '</p>#s', $html);
+
+        $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => '30', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+        self::assertSame('Koupání', $this->messages->page('blocks', 1)[0]->targetLabel);
+    }
+
+    public function testWithoutAnOpenProgrammeKomuExplainsNothing(): void
+    {
+        $app = $this->korbo([ProgramProviderInterface::class => $this->providerWith([
+            ['id' => 4, 'name' => 'Lanovka', 'section' => ['id' => 1], 'start' => ['date' => '2027-05-22 09:00:00'], 'end' => ['date' => '2027-05-22 12:00:00'], 'location' => 'Žlutý les'],
+        ])]);
+        $this->logIn($app, 'korbo-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+
+        self::assertStringContainsString('<option value="4">09:00 Lanovka – Žlutý les</option>', $html);
+        self::assertStringNotContainsString('(bez zápisu)', $html);
+        self::assertStringNotContainsString('target-help', $html);
+    }
+
     /** The local korbo26 provider, with these rows as its programme list. */
     private function providerWith(array $rows): ProgramProviderInterface
     {

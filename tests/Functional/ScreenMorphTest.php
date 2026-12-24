@@ -103,11 +103,11 @@ final class ScreenMorphTest extends AppTestCase
      */
     public function testEverySheetFooterChildIsKeyedByItsState(): void
     {
-        // before the camp: a started programme has a line and no form
-        $app = $this->createApp('korbo26', [ClockInterface::class => new FixedClock(new \DateTimeImmutable('2026-09-10T12:00:00+02:00'))]);
+        // in the window and before the event: a started programme has a line and no form
+        $app = $this->createApp('blocks', [ClockInterface::class => new FixedClock(new \DateTimeImmutable('2027-04-01T12:00:00+02:00'))], fixtureEvent: true);
         // logged out, the link is keyed too
         self::assertMatchesRegularExpression(
-            '#<div class="sheet-footer"><a class="btn" href="/korbo26/profil\?program=\d+" data-key="unpaired">#',
+            '#<div class="sheet-footer"><a class="btn" href="/blocks/profil\?program=\d+" data-key="unpaired">#',
             (string) $this->request($app, 'GET', '/programy')->getBody(),
         );
         $this->pair($app);
@@ -116,10 +116,11 @@ final class ScreenMorphTest extends AppTestCase
         preg_match_all('#<div class="sheet-footer">(<(\w+)[^>]*>)#', $html, $children, PREG_SET_ORDER);
         self::assertNotEmpty($children);
         foreach ($children as [, $open]) {
-            self::assertMatchesRegularExpression('/ data-key="(?:unpaired|before|after|none|register|unregister)"/', $open);
+            self::assertMatchesRegularExpression('/ data-key="(?:open|unpaired|before|after|none|started|register|unregister|swap)"/', $open);
         }
-        self::assertStringContainsString('action="/korbo26/programy/1/prihlasit" data-key="register"', $html);
-        self::assertStringContainsString('action="/korbo26/programy/5/odhlasit" data-key="unregister"', $html);
+        self::assertStringContainsString('action="/blocks/programy/12/prihlasit" data-key="register"', $html);
+        self::assertStringContainsString('action="/blocks/programy/10/odhlasit" data-key="unregister"', $html);
+        self::assertStringContainsString('<div class="sheet-footer"><p class="sheet-line" data-key="open">', $html);
         // data-confirm lives on the unregister form's button only
         self::assertSame(0, preg_match('#data-key="register"[^>]*><button[^>]*data-confirm#', $html));
     }

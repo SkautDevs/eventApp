@@ -18,11 +18,11 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('browser')]
 final class ProgramDialogTest extends BrowserTestCase
 {
-    private static function openProgramScreen(): void
+    private static function openProgramScreen(string $slug = 'korbo26'): void
     {
-        self::visit('/korbo26/');
-        self::tap('.tabbar a[href="/korbo26/programy"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s && !s.hidden && s.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::visit('/' . $slug . '/');
+        self::tap('.tabbar a[href="/' . $slug . '/programy"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/' . $slug . '/programy"]\'); return s && !s.hidden && s.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
     }
 
     private static function openFirstCard(): void
@@ -320,8 +320,8 @@ final class ProgramDialogTest extends BrowserTestCase
         self::toProfilFromTheSheet();
 
         self::$browser->back();
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return !!s && !s.hidden && document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
-        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::waitFor('const s = document.querySelector(\'[data-screen="/miquik26/programy"]\'); return !!s && !s.hidden && document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="4"]\') !== null;');
+        self::assertSame('/miquik26/programy#section-2-program-4', self::script('return location.pathname + location.hash;'));
         self::assertTrue(self::script('return document.querySelector(".sheet.is-open [data-pg-sheet-card]").contains(document.activeElement);'));
     }
 
@@ -329,24 +329,27 @@ final class ProgramDialogTest extends BrowserTestCase
     {
         self::toProfilFromTheSheet();
 
-        self::tap('.tabbar a[href="/korbo26/programy"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return !!s && !s.hidden;');
-        self::assertSame('/korbo26/programy', self::script('return location.pathname + location.hash;'));
+        self::tap('.tabbar a[href="/miquik26/programy"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/miquik26/programy"]\'); return !!s && !s.hidden;');
+        self::assertSame('/miquik26/programy', self::script('return location.pathname + location.hash;'));
         self::assertNull(self::script('return document.querySelector(".sheet.is-open");'));
     }
 
-    /** Logged out, programme 1's sheet open, then its link to Profil: Profil on show, the sheet closed, nothing inert. */
+    /**
+     * Logged out on miquik26, the sheet of programme 4 open, which takes enrolment, then its
+     * link to Profil: Profil on show, the sheet closed, nothing inert.
+     */
     private static function toProfilFromTheSheet(): void
     {
         self::logOut();
-        self::openProgramScreen();
-        self::tap('[data-screen="/korbo26/programy"] .tl-card[data-key="1"]');
-        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
+        self::openProgramScreen('miquik26');
+        self::tap('[data-screen="/miquik26/programy"] .tl-card[data-key="4"]');
+        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="4"]\') !== null;');
         self::assertFalse(self::script('return document.querySelector(\'.sheet-body.is-open a[data-key="unpaired"]\').closest("[inert]") !== null;'));
 
         self::tap('.sheet-body.is-open a[data-key="unpaired"]');
 
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/profil"]\'); return !!s && !s.hidden && location.pathname === "/korbo26/profil";');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/miquik26/profil"]\'); return !!s && !s.hidden && location.pathname === "/miquik26/profil";');
         self::assertNull(self::script('return document.querySelector(".sheet.is-open");'));
         self::assertSame(0, self::script('return document.querySelectorAll("[inert]").length;'));
     }

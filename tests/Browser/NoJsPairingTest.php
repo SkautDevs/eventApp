@@ -7,7 +7,7 @@ namespace Tests\Browser;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Logging in and out without JavaScript, on korbo26: the pairing wait is the
+ * Logging in and out without JavaScript, on korbo26 unless a case names its event: the pairing wait is the
  * `Zkontrolovat přihlášení` button, which checks the pairing on the server (the local
  * source approves at once) and redirects to the approval's landing on Program, and the
  * logout's two-tap button submits on the first tap, since only a script asks first. Every
@@ -75,20 +75,22 @@ final class NoJsPairingTest extends NoJsTestCase
         self::assertSame('/' . self::SLUG . '/programy/seznam', self::path());
     }
 
+    /** On miquik26, whose programme 4 takes enrolment. */
     public function testALoginFromASheetComesBackToIt(): void
     {
-        self::visit('/' . self::SLUG . '/programy/seznam');
-        self::follow('#pg-view-overview a.pl-open[data-pg-open="1"]');
+        self::resetStubState('miquik26');
+        self::visit('/miquik26/programy/seznam');
+        self::follow('#pg-view-overview a.pl-open[data-pg-open="4"]');
 
         self::follow('.sheet-body:target .sheet-footer a');
 
-        self::assertSame('/' . self::SLUG . '/profil?program=1', self::path(), "the sheet's login link names its programme");
-        self::follow('form[action="/' . self::SLUG . '/profil/propojit"] button[type="submit"]');
-        self::follow('form[action="/' . self::SLUG . '/profil/kontrola"] button[type="submit"]');
+        self::assertSame('/miquik26/profil?program=4', self::path(), "the sheet's login link names its programme");
+        self::follow('form[action="/miquik26/profil/propojit"] button[type="submit"]');
+        self::follow('form[action="/miquik26/profil/kontrola"] button[type="submit"]');
 
-        self::assertSame('/' . self::SLUG . '/programy#section-1-program-1', self::path(), 'the check lands on the sheet, on Harmonogram');
+        self::assertSame('/miquik26/programy#section-2-program-4', self::path(), 'the check lands on the sheet, on Harmonogram');
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open');
-        self::assertSame('1', self::attribute('.sheet-body:target', 'data-pg-detail'));
+        self::assertSame('4', self::attribute('.sheet-body:target', 'data-pg-detail'));
         self::assertTrue(self::displayed('[data-toast]'), 'the login toast');
         self::assertSame('Jsi přihlášen', self::text('[data-toast] strong'));
     }

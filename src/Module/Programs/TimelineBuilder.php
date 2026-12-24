@@ -162,8 +162,9 @@ final class TimelineBuilder
             registered: $registered,
             // with the personal list read, the programmes that are not yours step back so
             // yours stand out — never a preregistered one, which kissj leaves out of the
-            // personal list and which is, as far as eventApp can tell, everybody's
-            dimmed: $mineRead && !$registered && !$preregistered,
+            // personal list and which is, as far as eventApp can tell, everybody's, nor an
+            // open one, which anyone can come to
+            dimmed: $mineRead && !$registered && !$preregistered && !$program->open,
         );
     }
 

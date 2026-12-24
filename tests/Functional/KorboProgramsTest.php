@@ -8,7 +8,6 @@ use App\Program\KissjProgramProvider;
 use App\Program\ProgramProviderInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Handler\MockHandler;
 use Slim\App;
 use Tests\CoreStylesheet;
@@ -24,19 +23,16 @@ final class KorboProgramsTest extends AppTestCase
     /** kissj's session read lists real registrations only: none of the preregistered 3, 36 and 51 */
     private const array MINE_IDS = [5, 10, 26, 31, 45, 50];
 
-    /** isAutoenrolled in the Korbo list: everybody's as far as eventApp can tell, so never dimmed */
-    private const array PREREGISTERED_IDS = [3, 36, 51];
-
     /**
      * The queue is the exact sequence of kissj calls the requests make, so a call the
-     * screen was not expected to make runs the queue dry and fails the test. The last call is
-     * the occupancy, for the sheets' places: the camp's list has no block, but may have places.
+     * screen was not expected to make runs the queue dry and fails the test. The occupancy is
+     * one of those: every programme of the camp is auto-enrolled or open, so none has places.
      */
     private function app(string ...$responses): App
     {
         $provider = new KissjProgramProvider(
             http: new Client([
-                'handler' => HandlerStack::create(new MockHandler([...array_map(KorboResponses::response(...), $responses), new Response(200, body: '{"programmes": []}')])),
+                'handler' => HandlerStack::create(new MockHandler(array_map(KorboResponses::response(...), $responses))),
                 'base_uri' => 'https://kissj.example/',
             ]),
             apiKey: 'secret-key',
@@ -210,17 +206,17 @@ final class KorboProgramsTest extends AppTestCase
 
         self::assertCount(59, self::cards($html));
         foreach (self::cards($html) as $id => $classes) {
+            // the rest of the camp's programmes is auto-enrolled or open: none steps back
+            self::assertStringNotContainsString('is-dimmed', $classes, "programme {$id}");
             if (in_array($id, self::MINE_IDS, true)) {
                 self::assertStringContainsString('is-registered', $classes, "programme {$id}");
-                self::assertStringNotContainsString('is-dimmed', $classes, "programme {$id}");
-            } elseif (in_array($id, self::PREREGISTERED_IDS, true)) {
-                self::assertStringNotContainsString('is-dimmed', $classes, "programme {$id}");
-                self::assertStringNotContainsString('is-registered', $classes, "programme {$id}");
             } else {
-                self::assertStringContainsString('is-dimmed', $classes, "programme {$id}");
                 self::assertStringNotContainsString('is-registered', $classes, "programme {$id}");
             }
         }
+        // 56 of the 59 are open, the reader's own among them; the other three are auto-enrolled
+        self::assertSame(56, substr_count($html, '<p class="sheet-line" data-key="open">Bez zápisu, stačí přijít.</p>'));
+        self::assertDoesNotMatchRegularExpression('#action="[^"]*/(?:prihlasit|odhlasit|vymenit)"#', $html);
         self::assertSame(count(self::MINE_IDS), substr_count($html, '<p class="sheet-mine">'));
     }
 

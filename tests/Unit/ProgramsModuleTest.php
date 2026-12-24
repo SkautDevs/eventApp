@@ -209,6 +209,19 @@ final class ProgramsModuleTest extends TestCase
         self::assertSame([], $model->days);
     }
 
+    /** Anyone can come to an open programme, so it is never "not yours", in Seznam or on the timeline. */
+    public function testAnOpenProgrammeIsNeverDimmed(): void
+    {
+        $open = self::programme(self::row(1, '2027-06-03 08:00:00', '2027-06-03 09:00:00') + ['open' => true]);
+        $byEnrolment = self::programme(self::row(2, '2027-06-03 10:00:00', '2027-06-03 11:00:00'));
+
+        $model = self::call('buildViewModel', [1 => Section::fromArray(['id' => 1, 'title' => 'Blok'])], [$open, $byEnrolment], [], true, new \DateTimeImmutable());
+
+        self::assertSame([1 => false, 2 => true], array_column($model->overview[0]->items, 'dimmed', 'id'));
+        self::assertSame([1 => false, 2 => true], array_column(self::cardsOf($model->pages), 'dimmed', 'id'));
+        self::assertSame([], $model->days, 'nor is it anybody\'s own');
+    }
+
     /** Without a personal list nothing is dimmed: "not yours" would be a guess. */
     public function testTheListDimsNothingWhenThePersonalListWasNotRead(): void
     {
@@ -220,11 +233,12 @@ final class ProgramsModuleTest extends TestCase
 
     /**
      * Seznam is every programme of the event, by day, with the participant's own marked and
-     * the rest dimmed; Moje (`days`) is the participant's alone. Measured on korbo26's fixtures.
+     * the rest that takes enrolment dimmed; Moje (`days`) is the participant's alone. Measured
+     * on obrok27's fixtures, which have programmes of every kind.
      */
     public function testTheOverviewHoldsEveryProgrammeAndTheListOnlyTheParticipants(): void
     {
-        $fixtures = dirname(__DIR__, 2) . '/events/korbo26/fixtures';
+        $fixtures = dirname(__DIR__, 2) . '/events/obrok27/fixtures';
         $provider = new \App\Program\LocalProgramProvider($fixtures, sys_get_temp_dir() . '/eventapp-unused-' . bin2hex(random_bytes(4)));
         $all = $provider->getPrograms();
         $mineIds = json_decode((string) file_get_contents($fixtures . '/registered.json'), true)['1'];
@@ -232,7 +246,9 @@ final class ProgramsModuleTest extends TestCase
 
         $model = self::call('buildViewModel', $provider->getSections(), $all, $mine, true, new \DateTimeImmutable());
         $preregistered = array_column(array_filter($all, static fn(Programme $p): bool => $p->preregistered), 'id');
-        self::assertSame([3, 36, 51], $preregistered);
+        self::assertCount(15, $preregistered);
+        $open = array_column(array_filter($all, static fn(Programme $p): bool => $p->open), 'id');
+        self::assertCount(135, $open);
         self::assertSame([], array_intersect($preregistered, $mineIds), 'kissj lists no preregistered programme as anybody\'s');
 
         $overviewIds = [];
@@ -241,8 +257,8 @@ final class ProgramsModuleTest extends TestCase
                 $overviewIds[] = $item->id;
                 // grouped under the day it starts on
                 self::assertSame($day->key, 'day-' . (new \DateTimeImmutable($item->start))->format('Ymd'), "programme {$item->id}");
-                // a preregistered programme is everybody's as far as eventApp can tell: never dimmed
-                self::assertSame(!in_array($item->id, $mineIds, true) && !in_array($item->id, $preregistered, true), $item->dimmed, "programme {$item->id}");
+                // a preregistered programme is everybody's as far as eventApp can tell, an open one anybody's: never dimmed
+                self::assertSame(!in_array($item->id, $mineIds, true) && !in_array($item->id, $preregistered, true) && !in_array($item->id, $open, true), $item->dimmed, "programme {$item->id}");
                 self::assertSame(in_array($item->id, $mineIds, true), $item->registered, "programme {$item->id}");
             }
         }
@@ -250,14 +266,15 @@ final class ProgramsModuleTest extends TestCase
         sort($allIds);
         sort($overviewIds);
         self::assertSame($allIds, $overviewIds);
-        self::assertSame(['day-20260916', 'day-20260917', 'day-20260918', 'day-20260919', 'day-20260920'], array_column($model->overview, 'key'));
-        self::assertSame('day-20260916', $model->activeOverview);
+        self::assertSame(['day-20270519', 'day-20270520', 'day-20270521', 'day-20270522'], array_column($model->overview, 'key'));
+        self::assertSame('day-20270519', $model->activeOverview);
 
         $listIds = [];
         foreach ($model->days as $day) {
             array_push($listIds, ...array_column($day->items, 'id'));
         }
-        self::assertSame($mineIds, $listIds);
+        self::assertEqualsCanonicalizing($mineIds, $listIds);
+        self::assertSame([9, 48, 32], $listIds, 'in the order they start');
     }
 
     // --- the page the screen opens on ---------------------------------------

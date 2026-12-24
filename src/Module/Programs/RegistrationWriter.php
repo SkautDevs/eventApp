@@ -41,6 +41,7 @@ final class RegistrationWriter
         'notFound' => 'Tenhle program už neexistuje.',
         'notPossible' => 'Na tenhle program se nepřihlašuje, máš ho automaticky.',
         'started' => 'Program už začal, zápis už nejde změnit.',
+        'open' => 'Na tento program se nepřihlašuje, stačí přijít.',
         'wrongRole' => 'Tenhle program není určený pro tvoji roli.',
         'wrongSubcamp' => 'Tenhle program není určený pro tvůj subcamp.',
         'alreadyRegistered' => 'Tenhle program už máš.',

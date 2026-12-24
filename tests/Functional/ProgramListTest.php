@@ -23,9 +23,9 @@ final class ProgramListTest extends AppTestCase
     /** obrok19's fixture participant 1 is registered for eight programmes across three days. */
     private const array MINE = [5, 22, 29, 34, 49, 62, 73, 84];
 
-    private function loggedInScreen(): string
+    private function loggedInScreen(string $slug = 'obrok19', bool $fixtureEvent = false): string
     {
-        $app = $this->createApp();
+        $app = $this->createApp($slug, fixtureEvent: $fixtureEvent);
         $this->pair($app);
 
         return (string) $this->request($app, 'GET', '/programy')->getBody();
@@ -64,22 +64,36 @@ final class ProgramListTest extends AppTestCase
         return $m[0];
     }
 
+    /** The `blocks` event: 10 is the participant's, 1 auto-enrols them, 30 is open, the rest take enrolment. */
     public function testSeznamListsEveryProgrammeAndDimsWhatIsNotTheParticipants(): void
+    {
+        $overview = self::view($this->loggedInScreen('blocks', true), 'overview');
+        $rows = self::rows($overview);
+
+        self::assertEqualsCanonicalizing([1, 10, 11, 12, 20, 21, 22, 30], array_keys($rows));
+        foreach ($rows as $id => $classes) {
+            $mine = in_array($id, [1, 10], true);
+            self::assertSame($mine, str_contains($classes, 'is-registered'), "programme {$id}");
+            self::assertSame(!$mine && $id !== 30, str_contains($classes, 'is-dimmed'), "programme {$id}");
+        }
+        // the tag is on the participant's rows and nowhere else
+        self::assertSame(2, substr_count($overview, '<span class="pl-tag">Zapsáno</span>'));
+        // every row: the start time, the name, then "do HH:MM · place"
+        self::assertMatchesRegularExpression('#<p class="pl-time">\d{2}:\d{2}</p>#', $overview);
+        self::assertMatchesRegularExpression('#<p class="pl-meta">do \d{2}:\d{2}( · [^<]+)?</p>#u', $overview);
+    }
+
+    /** Nobody enrols in anything on obrok19: every programme is there, the participant's marked, none steps back. */
+    public function testSeznamOfAnEventWithOpenProgrammesOnlyDimsNothing(): void
     {
         $overview = self::view($this->loggedInScreen(), 'overview');
         $rows = self::rows($overview);
 
         self::assertCount(self::PROGRAMMES, $rows);
         foreach ($rows as $id => $classes) {
-            $mine = in_array($id, self::MINE, true);
-            self::assertSame($mine, str_contains($classes, 'is-registered'), "programme {$id}");
-            self::assertSame(!$mine, str_contains($classes, 'is-dimmed'), "programme {$id}");
+            self::assertSame(in_array($id, self::MINE, true) ? 'pl-item is-registered' : 'pl-item', $classes, "programme {$id}");
         }
-        // the tag is on the participant's rows and nowhere else
         self::assertSame(count(self::MINE), substr_count($overview, '<span class="pl-tag">Zapsáno</span>'));
-        // every row: the start time, the name, then "do HH:MM · place"
-        self::assertMatchesRegularExpression('#<p class="pl-time">\d{2}:\d{2}</p>#', $overview);
-        self::assertMatchesRegularExpression('#<p class="pl-meta">do \d{2}:\d{2}( · [^<]+)?</p>#u', $overview);
     }
 
     public function testLoggedOutSeznamListsEveryProgrammeAndDimsNothing(): void

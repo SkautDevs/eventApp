@@ -49,10 +49,11 @@ final class TouchTargetTest extends BrowserTestCase
         self::waitFor('return !document.querySelector(".appbar-mode").hidden;');
         self::assertSame([], self::script(self::SMALL, [['.appbar-brand', '.appbar-mode', '.tab', '.btn']]));
 
-        // logged out, a programme's sheet offers the way to log in: a full-width button, not a bare inline link
-        self::visit('/korbo26/programy');
+        // logged out, the sheet of a programme that takes enrolment (miquik26's 4) offers the way
+        // to log in: a full-width button, not a bare inline link
+        self::visit('/miquik26/programy');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
-        self::script('document.querySelector(".tl-card").click();');
+        self::script('document.querySelector(".tl-card[data-key=\"4\"]").click();');
         self::waitFor('return document.querySelector(".sheet.is-open .sheet-body.is-open .sheet-footer a") !== null;');
         self::assertTrue(self::script('return document.querySelector(".sheet-body.is-open .sheet-footer a").getClientRects().length > 0;'));
         self::assertSame([], self::script(self::SMALL, [['.sheet-body.is-open .sheet-footer a']]));

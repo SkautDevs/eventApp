@@ -11,9 +11,11 @@ use App\Push\Message;
  * variable: the CSRF token and the form's one-time nonce, a notice, the last send's result
  * (null when none was flashed), the form's errors and values, the Dosah table (`Všem`
  * first, then one row per role, per subcamp and per reminder), the roles, the subcamps, the
- * reminders and the programme picker by day for Komu and whether the programmes could not be read, one page of the message log with its
- * number and whether an older page exists, and the participants' messages (null for an
- * event without `inbox`). AdminPageRenderer renders get_object_vars() of it.
+ * reminders and the programme picker by day for Komu, whether one of the programmes is open,
+ * which gives Komu its help line, and whether the programmes could not be read, one page of
+ * the message log with its number and whether an older page exists, and the participants'
+ * messages (null for an event without `inbox`). AdminPageRenderer renders get_object_vars()
+ * of it.
  */
 final readonly class AdminPage
 {
@@ -38,6 +40,7 @@ final readonly class AdminPage
         public array $subcamps,
         public array $reminders,
         public array $groups,
+        public bool $hasOpenProgramme,
         public bool $programmesUnavailable,
         public array $log,
         public int $page,

@@ -10,8 +10,9 @@ use App\Program\ProgrammeImage;
  * One programme's sheet (SheetBuilder::buildDetail()): its name, Kdy, the place as given,
  * the perex, the lector and what to bring, the section's title and its description, the timeline page its deep
  * link opens, the section it belongs to (the deep link's `section-<sectionId>-program-<id>`,
- * 0 when the record names none), and whether it is the participant's or preregistered. ScheduleBuilder leaves
- * `messages` empty and `footer` null; ShowAction then makes the completed() copy with the
+ * 0 when the record names none), and whether it is the participant's, preregistered or
+ * open (nobody enrols in it). ScheduleBuilder leaves `messages` empty and `footer` null;
+ * ShowAction then makes the completed() copy with the
  * organisers' messages and what the footer offers. `images` are the programme's photos,
  * the sheet's gallery, and `imageKeys` the morph's key of each one's frame and dot; `placeId`
  * is its place, and `placeHref` the link to that place on Místa, null until completed() is
@@ -19,7 +20,7 @@ use App\Program\ProgrammeImage;
  * 4.2), and `audience` the `Pro` fact that names them (SheetBuilder::audience()), null
  * until completed() is given one. `start` is the programme's start, from which on its
  * registrations no longer change; `places` the `Místa` fact (ChoiceBuilder::places()), null
- * when its occupancy is not known.
+ * when its occupancy is not known, and for an open programme.
  */
 final readonly class Sheet
 {
@@ -52,6 +53,7 @@ final readonly class Sheet
         public int $sectionId,
         public bool $registered,
         public bool $preregistered,
+        public bool $open = false,
         public ?string $sectionDescription = null,
         public array $messages = [],
         public ?SheetFooter $footer = null,
@@ -99,6 +101,7 @@ final readonly class Sheet
             $this->sectionId,
             $this->registered,
             $this->preregistered,
+            $this->open,
             $this->sectionDescription,
             $messages,
             $footer,

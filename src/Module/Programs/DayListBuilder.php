@@ -61,8 +61,8 @@ final class DayListBuilder
                         location: $location === '' ? null : $location,
                         perex: $p->perex,
                         registered: $registered,
-                        // a preregistered programme is never dimmed: see TimelineBuilder::buildCard()
-                        dimmed: $mineRead && !$registered && !$p->preregistered,
+                        // a preregistered or an open programme is never dimmed: see TimelineBuilder::buildCard()
+                        dimmed: $mineRead && !$registered && !$p->preregistered && !$p->open,
                         // the row shows the first photo only, as a thumbnail
                         thumb: $p->images[0]->thumbUrl ?? null,
                     );

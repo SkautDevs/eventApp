@@ -43,7 +43,9 @@ use Slim\Views\Twig;
  * The paired reader's own programmes are read best effort: a session kissj no longer
  * knows logs the reader out, and this very page says why; an outage leaves a notice.
  * A paired reader whose participant was read sees only the programmes offered to them
- * (Audience); everyone else sees every programme.
+ * (Audience); everyone else sees every programme. Their own programmes are the session's
+ * records, but for one that the programme list says is open: a session entry of the release
+ * before does not say it.
  */
 final class ShowAction
 {
@@ -106,14 +108,18 @@ final class ShowAction
         // only what is offered to the reader's role and subcamp, and their own programmes;
         // a reader who is not paired, or whose participant could not be read, sees everything
         $all = Audience::filter($all, $read->participant);
+        $byId = array_column(ScheduleBuilder::withUniqueIds($all), null, 'id');
         if ($read->participant !== null) {
-            $mine = Audience::mine($all, $read->participant);
+            $mine = array_map(
+                static fn(Programme $held): Programme => ($byId[$held->id] ?? null)?->open === true ? $byId[$held->id] : $held,
+                Audience::mine($all, $read->participant),
+            );
         }
 
         $schedule = ScheduleBuilder::buildViewModel($sections, $all, $mine, $mineRead, $now);
 
-        // the window decides every sheet's footer; read only when there is a sheet, and
-        // a window that cannot be read leaves the footers empty rather than guessing
+        // the window decides the footer of every sheet but an open programme's; read only when
+        // there is a sheet, and a window that cannot be read leaves them empty rather than guessing
         $window = null;
         if ($schedule->details !== []) {
             try {
@@ -164,9 +170,9 @@ final class ShowAction
         // Výběr: the blocks of what the reader is shown, so none for a reader offered none
         $blocks = $hasChoice ? Blocks::of(ScheduleBuilder::withUniqueIds($all), $sections) : [];
         // the free places, for Výběr and the sheets, never an old answer: a failure (or kissj
-        // marked down) shows none. An auto-enrolled programme has no places to read
+        // marked down) shows none. An auto-enrolled or open programme has no places to read
         $occupancy = [];
-        if (array_any($schedule->details, static fn(Sheet $detail): bool => !$detail->preregistered)) {
+        if (array_any($schedule->details, static fn(Sheet $detail): bool => !$detail->preregistered && !$detail->open)) {
             try {
                 $occupancy = $provider->getOccupancy();
             } catch (ProgramUnavailableException|ProgramDataException) {
@@ -183,18 +189,16 @@ final class ShowAction
             // the sheet's hash on this address, as a Seznam row's link has it
             static fn(Programme $programme): string => sprintf('%s#section-%d-program-%d', $address, $programme->sectionId, $programme->id),
         );
-        $byId = array_column(ScheduleBuilder::withUniqueIds($all), null, 'id');
-        $held = array_map(static fn(Programme $programme): Programme => $byId[$programme->id] ?? $programme, $mine);
         $details = [];
         foreach ($schedule->details as $detail) {
             $details[] = $detail->completed(
                 $messages[$detail->id] ?? [],
-                $window === null && $paired
+                $window === null && $paired && !$detail->open
                     ? null
-                    : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now, isset($byId[$detail->id]) ? SheetBuilder::swapFrom($byId[$detail->id], $held) : []),
+                    : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now, isset($byId[$detail->id]) ? SheetBuilder::swapFrom($byId[$detail->id], $mine) : []),
                 $this->placeHref($detail, $places, $routes),
                 SheetBuilder::audience($detail->targetSubcamps, $subcampNames),
-                ChoiceBuilder::places($occupancy[$detail->id] ?? null),
+                $detail->open ? null : ChoiceBuilder::places($occupancy[$detail->id] ?? null),
             );
         }
 

@@ -8,6 +8,7 @@ use App\Module\Programs\RegistrationWriter;
 use App\Module\Programs\SheetBuilder;
 use App\Module\Programs\View\Sheet;
 use App\Module\Programs\View\SheetFooter;
+use App\Program\Occupancy;
 use App\Program\Participant;
 use App\Program\ProgramProviderInterface;
 use App\Program\RegistrationRefusedException;
@@ -39,6 +40,11 @@ final class ProgramRegistrationTest extends AppTestCase
     private const int MINE = 10;
 
     private const int PREREGISTERED = 1;
+
+    /** Koupání, all day in the plain section: nobody enrols in it. */
+    private const int ANYBODYS = 30;
+
+    private const string NO_ENROLMENT = '<p class="sheet-line" data-key="open">Bez zápisu, stačí přijít.</p>';
 
     private const string FIXTURES = __DIR__ . '/../fixtures/events/blocks/fixtures';
 
@@ -423,7 +429,10 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertStringContainsString('is-dimmed', self::cardClasses($html, self::FREE));
     }
 
-    /** A window that cannot be read leaves every footer empty: "register" would be a guess. */
+    /**
+     * A window that cannot be read leaves the footers empty: "register" would be a guess. An
+     * open programme has no window.
+     */
     public function testAnUnreadableWindowOffersNoButton(): void
     {
         $app = $this->event(window: static fn() => throw new ProgramUnavailableException('kissj is down'));
@@ -433,6 +442,7 @@ final class ProgramRegistrationTest extends AppTestCase
         foreach ([self::FREE, self::MINE, self::PREREGISTERED] as $id) {
             self::assertSame('', self::sheet($html, $id), "programme {$id}");
         }
+        self::assertSame(self::NO_ENROLMENT, self::sheet($html, self::ANYBODYS));
         self::assertStringNotContainsString('/prihlasit"', $html);
         self::assertStringNotContainsString('/odhlasit"', $html);
     }
@@ -482,6 +492,7 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertStringContainsString('<p><strong>Tenhle program už máš.</strong></p>', (string) self::toast($this->html($app)));
     }
 
+    /** Every footer but an open programme's (testAnOpenProgrammesSheetHasNoFormAndNoPlaces()). */
     public function testLoggedOutEveryFooterLinksToProfil(): void
     {
         $html = $this->html($this->event());
@@ -573,6 +584,16 @@ final class ProgramRegistrationTest extends AppTestCase
 
             self::assertStringContainsString('<p><strong>Program už začal, zápis už nejde změnit.</strong></p>', (string) self::toast($this->html($app)), $action);
         }
+    }
+
+    /** Nobody enrols in a programme without a capacity; a page from before it was opened still has the form. */
+    public function testARefusalForAnOpenProgrammeIsSaidInCzech(): void
+    {
+        $app = $this->event(static fn() => throw new RegistrationRefusedException('open'));
+        $this->pair($app);
+        $this->post($app, self::FREE);
+
+        self::assertStringContainsString('<p><strong>Na tento program se nepřihlašuje, stačí přijít.</strong></p>', (string) self::toast($this->html($app)));
     }
 
     /** Contract 4.2: kissj refuses a programme not offered to the participant's subcamp. */
@@ -751,6 +772,55 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertStringNotContainsString('/vymenit"', self::sheet($html, 22));
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function assignedRecords(): iterable
+    {
+        yield 'as the list has it' => [true];
+        yield 'as a session entry of the release before has it' => [false];
+    }
+
+    /**
+     * An organiser can assign a participant to an open programme: it is theirs, and there is
+     * still nothing to give back.
+     */
+    #[DataProvider('assignedRecords')]
+    public function testAnAssignedOpenProgrammeIsTheReadersWithoutAForm(bool $saysOpen): void
+    {
+        $row = $this->programme(self::ANYBODYS)->toArray();
+        if ($saysOpen === false) {
+            unset($row['open']);
+        }
+        $held = Programme::fromArray($row);
+        self::assertNotNull($held);
+        $app = $this->event(participant: static fn(): Participant => new Participant(1, null, [$held], 'ist'));
+        $this->loginAs($app);
+
+        $html = $this->html($app, '/programy/moje');
+
+        self::assertSame(1, preg_match('#id="pg-view-list".*?<article class="pl-item is-registered" data-key="30".*?</article>#s', $html, $item), 'it is in Moje');
+        self::assertStringContainsString('<span class="pl-tag">Zapsáno</span>', $item[0]);
+        self::assertStringContainsString('is-registered', self::cardClasses($html, self::ANYBODYS));
+        self::assertMatchesRegularExpression('#data-pg-detail="30".*?<p class="sheet-mine">.*?Tvůj program</p>.*?<div class="sheet-footer">#s', $html);
+        self::assertSame(self::NO_ENROLMENT, self::sheet($html, self::ANYBODYS));
+    }
+
+    /** The time of a programme changed between the two reads: Moje and the sheet read the one record, the session's. */
+    public function testAHeldProgrammeHasOneTimeInMojeAndOnItsSheet(): void
+    {
+        $row = $this->programme(self::MINE)->toArray();
+        $row['start']['date'] = '2027-05-20 10:00:00';
+        $row['end']['date'] = '2027-05-20 13:00:00';
+        $held = Programme::fromArray($row);
+        self::assertNotNull($held);
+        $app = $this->event(participant: static fn(): Participant => new Participant(1, null, [$held], 'ist'));
+        $this->loginAs($app);
+
+        $html = $this->html($app, '/programy/moje');
+
+        self::assertMatchesRegularExpression('#id="pg-view-list".*?<article class="pl-item is-registered" data-key="10"[^>]*>\s*<p class="pl-time">10:00</p>.*?do 13:00#s', $html);
+        self::assertMatchesRegularExpression('#data-pg-detail="10".*?<dt>Kdy</dt><dd>čt 20. 5. 10:00–13:00</dd>#s', $html);
+    }
+
     public function testASwapMovesThePick(): void
     {
         $app = $this->blocks();
@@ -903,6 +973,43 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertSame(403, $response->getStatusCode());
         self::assertStringContainsString('Pro zápis na programy se přihlas.', (string) $response->getBody());
         self::assertCount(0, $swaps);
+    }
+
+    /**
+     * obrok27's `V areálu` (programme 4 of it), while its registration window is open: whoever
+     * reads it, anyone just comes.
+     */
+    public function testAnOpenProgrammesSheetHasNoFormAndNoPlaces(): void
+    {
+        $app = $this->createApp('obrok27', [ClockInterface::class => new FixedClock(new \DateTimeImmutable(self::OPEN))]);
+        $loggedOut = $this->html($app);
+        $this->loginAs($app);
+        $paired = $this->html($app);
+
+        foreach (['logged out' => $loggedOut, 'paired' => $paired] as $reader => $html) {
+            self::assertMatchesRegularExpression('#data-pg-detail="4".*?<span class="sheet-chip">V areálu</span>#s', $html, $reader);
+            self::assertSame(self::NO_ENROLMENT, self::sheet($html, 4), $reader);
+            self::assertNull(self::placesFact($html, 4), $reader);
+        }
+        self::assertStringContainsString('Pro zápis na programy se přihlas', self::sheet($loggedOut, 41), 'one that takes enrolment still asks for the login');
+        self::assertNotNull(self::placesFact($paired, 41), 'and has its places');
+    }
+
+    /** The occupancy may be older than the list, from when the programme still had a capacity. */
+    public function testAnOpenProgrammeShowsNoPlacesWhateverTheOccupancySays(): void
+    {
+        $provider = new class (new LocalProgramProvider(self::FIXTURES, $this->stubState)) extends DelegatingProvider {
+            public function getOccupancy(): array
+            {
+                return [30 => new Occupancy(2, 2)] + parent::getOccupancy();
+            }
+        };
+        $app = $this->createApp('blocks', [ProgramProviderInterface::class => $provider], fixtureEvent: true);
+
+        $html = $this->html($app);
+
+        self::assertNull(self::placesFact($html, self::ANYBODYS));
+        self::assertSame('Volno 8 z 30', self::placesFact($html, self::MINE));
     }
 
     public function testAStartedProgrammeShowsNoForm(): void

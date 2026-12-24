@@ -29,6 +29,12 @@
 	cursor: pointer;
 }
 
+/* the send form's line under Komu, in the field's gutter */
+.notify-help {
+	margin: 4px 8px 0;
+	font-size: var(--fs-sm);
+}
+
 /* the send form's Dosah table: the caption reads as a label of the form, the counts line up */
 .notify-reach {
 	border-collapse: collapse;

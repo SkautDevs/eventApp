@@ -355,7 +355,7 @@ final class OfflineTest extends BrowserTestCase
 
     /**
      * The stored Domů follows the identity: the login's copy has the reader's own checklist,
-     * and after the logout no stored page holds their deal's link any more.
+     * and after the logout no stored page of the event holds their deal's link any more.
      */
     public function testTheStoredHomeFollowsALoginAndALogout(): void
     {
@@ -371,8 +371,9 @@ final class OfflineTest extends BrowserTestCase
         self::waitForCachedPage($cache, '/obrok27/', 'data-key="login"');
         self::assertSame([], self::asyncScript(<<<'JS'
             const done = arguments[arguments.length - 1];
+            // this event's: an earlier test may have left the browser paired in another one
             caches.keys()
-                .then(names => Promise.all(names.map(name => caches.open(name).then(cache => cache.keys().then(keys => Promise.all(keys.map(key =>
+                .then(names => Promise.all(names.filter(name => name.startsWith('eventapp-obrok27-')).map(name => caches.open(name).then(cache => cache.keys().then(keys => Promise.all(keys.map(key =>
                     cache.match(key).then(response => response.text()).then(text => (text.includes('deal.example') ? key.url : null)))))))))
                 .then(found => done(found.flat().filter(Boolean)), error => done([String(error)]));
             JS));

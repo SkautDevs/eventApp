@@ -150,6 +150,29 @@ final class SheetTest extends TestCase
         self::assertSame('unpaired', SheetBuilder::footer($detail, false, false, new RegistrationWindow(null, null), new \DateTimeImmutable(self::STARTED))?->state);
     }
 
+    /** Whoever reads it and whenever: nobody enrols in an open programme, so there is nothing else to say. */
+    public function testAnOpenProgrammeSaysItNeedsNoEnrolment(): void
+    {
+        $open = new SheetFooter('open', 'Bez zápisu, stačí přijít.');
+        $detail = SheetBuilder::buildDetail(self::programme(30), [], [], []);
+        self::assertTrue($detail->open);
+
+        self::assertEquals($open, SheetBuilder::footer($detail, false, false, self::blocks()->getRegistrationWindow(), new \DateTimeImmutable(self::OPEN)), 'logged out');
+        self::assertEquals($open, self::footer(30), 'paired');
+        self::assertEquals($open, self::footer(30, [30]), 'one the reader holds');
+        self::assertEquals($open, self::footer(30, [10, 20]), 'over what the reader holds');
+        self::assertEquals($open, self::footer(30, at: '2027-03-01T12:00:00+01:00'), 'before the window');
+        self::assertEquals($open, self::footer(30, at: '2027-05-24T12:00:00+02:00'), 'after the window');
+        self::assertEquals($open, self::footer(30, at: self::STARTED), 'started');
+        self::assertEquals($open, self::footer(30, mineRead: false), 'whose is what is not known');
+    }
+
+    public function testCompletedKeepsWhetherItIsOpen(): void
+    {
+        self::assertTrue(SheetBuilder::buildDetail(self::programme(30), [], [], [])->completed([], null)->open);
+        self::assertFalse(SheetBuilder::buildDetail(self::programme(10), [], [], [])->completed([], null)->open);
+    }
+
     public function testAnOverlappingPickMakesASwap(): void
     {
         self::assertEquals(

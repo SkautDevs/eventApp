@@ -1009,14 +1009,17 @@ final class ProgramsTest extends AppTestCase
         self::assertStringNotContainsString('photo-mark', $miquik);
     }
 
-    /** The gallery sits above the name and leaves the logged-out footer's login link as it was. */
+    /**
+     * The gallery sits above the name and leaves the logged-out footer's login link as it was,
+     * on miquik26's programme 4.
+     */
     public function testTheGalleryLeavesTheLoginLinkAlone(): void
     {
-        $body = self::sheetBody((string) $this->request($this->createApp('korbo26'), 'GET', '/programy')->getBody(), 1);
+        $body = self::sheetBody((string) $this->request($this->createApp('miquik26'), 'GET', '/programy')->getBody(), 4);
 
         self::assertStringContainsString('<div class="gallery" data-key="gallery" data-gallery>', $body);
-        self::assertSame(1, substr_count($body, 'profil?program=1"'));
-        self::assertStringContainsString('<a class="btn" href="/korbo26/profil?program=1"', $body);
+        self::assertSame(1, substr_count($body, 'profil?program=4"'));
+        self::assertStringContainsString('<a class="btn" href="/miquik26/profil?program=4"', $body);
     }
 
     /**

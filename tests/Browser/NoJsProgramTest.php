@@ -14,10 +14,10 @@ use PHPUnit\Framework\Attributes\Group;
  * sheet opens on `:target`, and its close row is a link to `#zavrit`, which names nothing.
  * A Harmonogram day chip links `?den=<YYYYMMDD>`, a list's chip its day's id on the address,
  * and the zoom pair, which only the script drives, is hidden.
- * Moje and the sheet's register and unregister forms need a paired reader: Moje runs on korbo26
- * and the forms on the `blocks` fixture event, whose local sources keep registrations in the
- * stub state, put back to the fixtures (resetStubState()), and pair the script-off way. The
- * gallery and thumbnail cases run on korbo26 too, whose demo photos the sheet and the rows
+ * Moje and the sheet's register and unregister forms need a paired reader: both run on the
+ * `blocks` fixture event, whose local source keeps registrations in the stub state, put back
+ * to the fixtures (resetStubState()), and pairs the script-off way. The
+ * gallery and thumbnail cases run on korbo26, whose demo photos the sheet and the rows
  * show without a script.
  */
 #[Group('browser')]
@@ -39,6 +39,9 @@ final class NoJsProgramTest extends NoJsTestCase
 
     /** Volejbal on korbo26: not the fixture participant's, not preregistered. */
     private const string VOLEJBAL = '1';
+
+    /** Lezení on `blocks`: the fixture participant's. */
+    private const string LEZENI = '10';
 
     /** Šifry on `blocks`: takes enrolment, not the fixture participant's, and overlaps nothing of theirs. */
     private const string SIFRY = '12';
@@ -288,26 +291,26 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testMojeOpensByItsPillAndARowOpensItsSheet(): void
     {
-        // a started programme has no button
-        self::freezeServerClock(self::BEFORE_KORBO);
-        self::pairWithoutScript('korbo26');
-        self::visit('/korbo26/programy');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::resetStubState('blocks');
+        self::pairWithoutScript('blocks');
+        self::visit('/blocks/programy');
 
         self::follow('.tabs-tab[data-pg-view="list"]');
 
-        self::assertSame('/korbo26/programy/moje', self::path(), 'the Moje pill is a link to its address');
+        self::assertSame('/blocks/programy/moje', self::path(), 'the Moje pill is a link to its address');
         self::assertSame('list', self::attribute('.pg', 'data-view'));
         self::assertTrue(self::displayed('#pg-view-list'), 'Moje is on show');
         $rows = array_values(array_filter(
             self::$browser->findElements(WebDriverBy::cssSelector('#pg-view-list a.pl-open')),
             static fn($row): bool => $row->isDisplayed(),
         ));
-        self::assertNotEmpty($rows, 'Moje lists the fixture participant\'s programmes');
-        $id = (string) $rows[0]->getAttribute('data-pg-open');
+        $id = self::LEZENI;
+        self::assertContains($id, array_map(static fn($row): ?string => $row->getAttribute('data-pg-open'), $rows), 'Moje lists the fixture participant\'s programme');
 
         self::follow('#pg-view-list a.pl-open[data-pg-open="' . $id . '"]');
 
-        self::assertMatchesRegularExpression('~^/korbo26/programy/moje#section-\d+-program-' . $id . '$~', self::path(), 'the row goes to its sheet on Moje');
+        self::assertMatchesRegularExpression('~^/blocks/programy/moje#section-\d+-program-' . $id . '$~', self::path(), 'the row goes to its sheet on Moje');
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet it names');
         self::assertSame($id, self::attribute('.sheet-body:target', 'data-pg-detail'));
         self::assertSame(1, self::displayedBodies(), 'one sheet body on show');
@@ -315,7 +318,7 @@ final class NoJsProgramTest extends NoJsTestCase
 
         self::follow('.sheet-close');
 
-        self::assertSame('/korbo26/programy/moje#zavrit', self::path(), 'the close row stays on Moje');
+        self::assertSame('/blocks/programy/moje#zavrit', self::path(), 'the close row stays on Moje');
         self::assertSame(0, self::displayedBodies(), 'the sheet closed');
         self::assertTrue(self::displayed('#pg-view-list'), 'Moje is still on show');
     }

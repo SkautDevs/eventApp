@@ -44,6 +44,7 @@ final class SheetBuilder
             registered: isset($registeredIds[$program->id]),
             // kissj's isAutoenrolled: fixed for its roles, never in a participant's own list
             preregistered: $program->preregistered,
+            open: $program->open,
             images: $program->images,
             placeId: $program->placeId,
             targetSubcamps: $program->targetSubcamps,
@@ -70,17 +71,21 @@ final class SheetBuilder
     }
 
     /**
-     * What a sheet's footer offers: not paired first; then a window that is not open, by
+     * What a sheet's footer offers: an open programme first, which says to anybody and at any
+     * time that nobody enrols in it; then not paired; then a window that is not open, by
      * why; then, paired and open, nothing for a preregistered programme, the lock of one that
      * has started, else unregister, a swap or register. Null when the participant's own list
      * could not be read: "register" would be a guess.
      *
-     * Only the sheet's `preregistered`, `start` and `registered` are read.
+     * Only the sheet's `open`, `preregistered`, `start` and `registered` are read.
      *
      * @param list<Programme> $swapFrom what a register would clash with (swapFrom())
      */
     public static function footer(Sheet $detail, bool $paired, bool $mineRead, RegistrationWindow $window, \DateTimeImmutable $now, array $swapFrom = []): ?SheetFooter
     {
+        if ($detail->open) {
+            return new SheetFooter('open', 'Bez zápisu, stačí přijít.');
+        }
         if (!$paired) {
             return new SheetFooter('unpaired', null);
         }

@@ -57,12 +57,9 @@ abstract class BrowserTestCase extends PantherTestCase
     ];
 
     /**
-     * Before korbo26's camp, for freezeServerClock(): on the real clock its programmes have
-     * started, and nobody registers for a started one or leaves it.
+     * For freezeServerClock(): while the `blocks` fixture event's registration is open and
+     * none of its programmes has started.
      */
-    protected const string BEFORE_KORBO = '2026-09-10T12:00:00+02:00';
-
-    /** While the `blocks` fixture event's registration is open and none of its programmes has started. */
     protected const string BLOCKS_OPEN = '2027-04-01T12:00:00+02:00';
 
     /** A page whose data-fetched-at is the server's request time: freezeServerClock() reads it back. */

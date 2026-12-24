@@ -144,6 +144,7 @@ final class AdminPageRenderer
             subcamps: $this->subcampOptions($subcamps ?? [], $names, $values->target),
             reminders: self::reminderOptions($reminders, $values->target),
             groups: self::programmeOptions($programmes, $this->clock->now()->setTimezone(Zone::prague())),
+            hasOpenProgramme: array_any($programmes, static fn(Programme $programme): bool => $programme->open),
             programmesUnavailable: $unavailable,
             log: $this->messages->page($slug, $page, self::LOG_PAGE),
             page: $page,
@@ -491,7 +492,7 @@ final class AdminPageRenderer
      * `Y-m-d H:i:s` strings, so a programme without a start ('') comes first, and listed
      * under $now's day at $now's time. The group carries its first programme's start so
      * the template can name the day with the dateToCzechDayName filter. The place follows
-     * a dash when there is one, untrimmed.
+     * a dash when there is one, untrimmed, and `(bez zápisu)` ends an open programme's label.
      *
      * @param list<Programme> $programs
      * @return list<ProgrammeGroup>
@@ -510,7 +511,8 @@ final class AdminPageRenderer
             $options[$day][] = new ProgrammeOption(
                 $programme->id,
                 $start->format('H:i') . ' ' . $programme->name
-                    . ($programme->location !== null ? ' – ' . $programme->location : ''),
+                    . ($programme->location !== null ? ' – ' . $programme->location : '')
+                    . ($programme->open ? ' (bez zápisu)' : ''),
             );
         }
 

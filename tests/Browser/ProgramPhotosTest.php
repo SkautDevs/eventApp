@@ -109,8 +109,8 @@ final class ProgramPhotosTest extends BrowserTestCase
 
     /**
      * Review Focus 2's photo half. The morph has to land, so the sheet is closed (an open
-     * one defers it) and the markup has to differ: pairing behind the screen's back changes
-     * every sheet footer and adds Moje's strip, whose arrival proves the morph. The photo
+     * one defers it) and the markup has to differ: pairing behind the screen's back marks
+     * the reader's programmes and adds Moje's strip, whose arrival proves the morph. The photo
      * keeps `is-loaded` throughout: a morph that wrote the server's `class` back would drop
      * it, even if something put it back afterwards.
      */

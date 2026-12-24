@@ -98,22 +98,25 @@ final class PairingFlowTest extends BrowserTestCase
         }
     }
 
-    /** Review Focus 3: a login started from a programme's sheet comes back to that sheet. */
+    /**
+     * Review Focus 3: a login started from a programme's sheet comes back to that sheet, on
+     * miquik26, whose programme 4 takes enrolment.
+     */
     public function testALoginFromASheetComesBackToIt(): void
     {
-        self::visit('/korbo26/');
+        self::visit('/miquik26/');
         self::$browser->manage()->deleteAllCookies();
-        self::visit('/korbo26/programy#section-1-program-1');
-        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
+        self::visit('/miquik26/programy#section-2-program-4');
+        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="4"]\') !== null;');
         self::script('window.__sheet = 1;');
 
         self::tap('.sheet-body.is-open .sheet-footer a[data-key="unpaired"]');
-        self::waitFor('return location.pathname === "/korbo26/profil" && location.search === "?program=1" && window.__sheet === undefined && document.readyState === "complete";');
-        $start = '[data-screen="/korbo26/profil"] form[action="/korbo26/profil/propojit"]';
-        self::assertNotNull(self::script('return document.querySelector(arguments[0] + \' input[name="program"][value="1"]\');', [$start]), 'the start form carries the programme');
+        self::waitFor('return location.pathname === "/miquik26/profil" && location.search === "?program=4" && window.__sheet === undefined && document.readyState === "complete";');
+        $start = '[data-screen="/miquik26/profil"] form[action="/miquik26/profil/propojit"]';
+        self::assertNotNull(self::script('return document.querySelector(arguments[0] + \' input[name="program"][value="4"]\');', [$start]), 'the start form carries the programme');
 
         self::tap($start . ' button.profile-login-code');
-        self::waitFor('return document.readyState === "complete" && location.pathname === "/korbo26/programy" && location.hash === "#section-1-program-1" && document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;', [], 20);
+        self::waitFor('return document.readyState === "complete" && location.pathname === "/miquik26/programy" && location.hash === "#section-2-program-4" && document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="4"]\') !== null;', [], 20);
         self::assertTrue(self::script('const t = document.querySelector("[data-toast]"); return t !== null && t.textContent.includes("Jsi přihlášen");'), 'the login toast is over the sheet');
     }
 
