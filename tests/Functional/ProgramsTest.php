@@ -11,6 +11,7 @@ use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
 use App\Program\Programme;
+use App\Program\RegistrationWindow;
 use App\Program\Section;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -541,6 +542,52 @@ final class ProgramsTest extends AppTestCase
         self::assertStringNotContainsString('Zapsáno', self::card($choice, 11));
         self::assertStringNotContainsString('pair-card', $choice);
         self::assertStringNotContainsString('data-key="choice-notice"', $choice, 'the window is open');
+    }
+
+    /** What the block of three says to a reader who holds none of it: how many to pick from, while one can still be picked. */
+    public function testAnUnpickedBlockOffersAPickOnlyWhileThereIsOne(): void
+    {
+        $unread = [ProgramProviderInterface::class => new class (self::blocksProvider()) extends DelegatingProvider {
+            public function getRegistrationWindow(): RegistrationWindow
+            {
+                throw new ProgramUnavailableException('test');
+            }
+        }];
+        $unpicked = fn(string $at, array $services = []): string => self::summaries(self::choice($this->blocks('/programy/vyber', $at, 1, $services)))['blok-202705201430'];
+
+        self::assertStringEndsWith(' Vybrat z 3 programů', $unpicked('2027-03-01 12:00'), 'the window is ahead');
+        self::assertStringEndsWith(' Vybrat z 3 programů', $unpicked(self::OPEN), 'the window is open');
+        self::assertStringEndsWith(' Vybrat z 3 programů', $unpicked(self::OPEN, $unread), 'the window was not read');
+        self::assertStringEndsWith(' Nevybráno', $unpicked('2027-05-20 16:00'), 'the last programme of it has started');
+    }
+
+    /** @return iterable<string, array{RegistrationWindow}> */
+    public static function windowsWithoutAPick(): iterable
+    {
+        $start = new \DateTimeImmutable('2027-03-15T18:00:00+01:00');
+
+        yield 'over' => [new RegistrationWindow($start, new \DateTimeImmutable('2027-03-31T00:00:00+02:00'))];
+        yield 'without an end' => [new RegistrationWindow($start, null)];
+    }
+
+    /** The block is still ahead, so only the window can say that nothing in it can be picked. */
+    #[DataProvider('windowsWithoutAPick')]
+    public function testAnUnpickedBlockAheadOffersNoPickWithoutAWindowForIt(RegistrationWindow $window): void
+    {
+        $services = [ProgramProviderInterface::class => new class (self::blocksProvider(), $window) extends DelegatingProvider {
+            public function __construct(ProgramProviderInterface $inner, private readonly RegistrationWindow $window)
+            {
+                parent::__construct($inner);
+            }
+
+            public function getRegistrationWindow(): RegistrationWindow
+            {
+                return $this->window;
+            }
+        }];
+        $summaries = self::summaries(self::choice($this->blocks('/programy/vyber', self::OPEN, 1, $services)));
+
+        self::assertStringEndsWith(' Nevybráno', $summaries['blok-202705201430']);
     }
 
     public function testALoggedOutReaderSeesTheLoginCardAndNoClaims(): void

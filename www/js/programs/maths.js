@@ -1,8 +1,8 @@
 /**
  * The Program screen's arithmetic, with no DOM: the zoom and its anchor, the ruler's
  * density, the now-line, the scroll a landing and a chip need, Moje's marks, the deep
- * links (the sheet's address and the two old Moje hashes), the view each address names,
- * the default view, and the event's day and clock.
+ * links (the sheet's address, a block's on Výběr and the two old Moje hashes), the view each
+ * address names, the default view, and the event's day and clock.
  */
 
 /** The path each view has under its screen's; the screen's own path shows defaultView(). */
@@ -103,6 +103,13 @@ export function hashTarget(hash) {
 		return {section: Number(matches[1]), id: Number(matches[2])};
 	}
 	return null;
+}
+
+/** The key of the block on Výběr that `hash` names, `#blok-<YmdHi>`; null for any other hash. */
+export function blockTarget(hash) {
+	const matches = hash.match(/^#(blok-\d+)$/);
+
+	return matches ? matches[1] : null;
 }
 
 /**

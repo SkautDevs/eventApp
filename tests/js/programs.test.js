@@ -1,6 +1,8 @@
+import {emitScreenShown} from '/js/events.js';
 import {galleryIndex} from '/js/programs/gallery.js';
 import {init} from '/js/programs/index.js';
 import {
+	blockTarget,
 	chipScroll,
 	clampZoom,
 	defaultView,
@@ -92,6 +94,14 @@ test('hashTarget reads the section deep link and nothing else', () => {
 	assert.equal(hashTarget('#muj-program-7'), null);
 	assert.equal(hashTarget('#den-20260916'), null);
 	assert.equal(hashTarget(''), null);
+});
+
+test('blockTarget reads the hash of a block on Výběr and nothing else', () => {
+	assert.equal(blockTarget('#blok-202705200900'), 'blok-202705200900');
+	assert.equal(blockTarget('#blok-'), null);
+	assert.equal(blockTarget('#blok-202705200900x'), null);
+	assert.equal(blockTarget('#section-2-program-7'), null);
+	assert.equal(blockTarget(''), null);
 });
 
 test('denPage reads an eight-digit den and nothing else', () => {
@@ -280,6 +290,116 @@ test('a day chip is a link: a plain click or Space switches the page, a modified
 		assert.equal(first.getAttribute('aria-current'), 'true');
 	} finally {
 		document.removeEventListener('click', record);
+		host.remove();
+	}
+});
+
+test('the now mark skips a gap', () => {
+	const clock = window.pgClock;
+	window.pgClock = () => Date.parse('2027-05-20T10:00:00+02:00');
+	const item = (key, classes, start, end) =>
+		`<article class="${classes}" data-key="${key}" data-start="2027-05-20T${start}:00+02:00" data-end="2027-05-20T${end}:00+02:00"></article>`;
+	const host = document.createElement('div');
+	host.innerHTML =
+		'<div data-pg-root data-view="list" data-pg-event="gaps"><div class="view view-list"><section class="pl-day" data-key="day-20270520">' +
+		item('gap-blok-1', 'pl-item pl-gap', '09:00', '12:00') +
+		item('1', 'pl-item', '09:30', '10:30') +
+		item('gap-blok-2', 'pl-item pl-gap', '12:30', '14:00') +
+		item('2', 'pl-item', '15:00', '16:00') +
+		'</section></div></div>';
+	document.body.appendChild(host);
+	try {
+		init(host.querySelector('[data-pg-root]'));
+		assert.deepEqual(
+			Array.from(host.querySelectorAll('.pl-item')).map(row => row.getAttribute('data-now')),
+			[null, 'running', null, 'next'],
+		);
+	} finally {
+		window.pgClock = clock;
+		host.remove();
+	}
+});
+
+/** A Program screen with a gap on Moje and two folded blocks on Výběr, on the test page's own address. */
+function gapScreen(screen) {
+	const block = key => `<details class="vb-block" id="${key}" data-key="${key}"><summary>${key}</summary><p>x</p></details>`;
+	const host = document.createElement('section');
+	host.dataset.screen = screen;
+	host.innerHTML =
+		'<div data-pg-root data-view="list" data-pg-event="gaps">' +
+		'<div class="view view-choice">' +
+		block('blok-202705200900') +
+		block('blok-202705201230') +
+		'</div><div class="view view-list"><section class="pl-day" data-key="day-20270520"><article class="pl-item pl-gap">' +
+		`<a class="pl-open" href="${screen}/vyber#blok-202705201230" data-pg-block="blok-202705201230">Vybrat program</a></article></section></div></div>`;
+	document.body.appendChild(host);
+
+	return host;
+}
+
+const openBlocks = host => Array.from(host.querySelectorAll('.vb-block[open]')).map(block => block.id);
+
+test('a block hash opens that block on Výběr once', () => {
+	const address = location.href;
+	const screen = location.pathname;
+	const host = gapScreen(screen);
+	history.replaceState(history.state, '', screen + '/vyber#blok-202705200900');
+	try {
+		init(host.querySelector('[data-pg-root]'));
+		assert.equal(host.querySelector('[data-pg-root]').dataset.view, 'choice');
+		assert.deepEqual(openBlocks(host), ['blok-202705200900']);
+		assert.equal(location.pathname + location.hash, screen + '/vyber', 'the hash is used up');
+
+		host.querySelector('.vb-block').open = false;
+		emitScreenShown(host);
+		assert.deepEqual(openBlocks(host), [], 'a block the reader folded stays folded');
+
+		history.replaceState(history.state, '', screen + '/moje#blok-202705200900');
+		emitScreenShown(host);
+		assert.deepEqual(openBlocks(host), []);
+	} finally {
+		history.replaceState(null, '', address);
+		host.remove();
+	}
+});
+
+test('a gap leads to its block: a plain click or Space opens it on Výběr, a modified click is left to the browser', () => {
+	const address = location.href;
+	const screen = location.pathname;
+	const host = gapScreen(screen);
+	history.replaceState(history.state, '', screen + '/moje');
+	const prevented = [];
+	const record = event => {
+		prevented.push(event.defaultPrevented);
+		event.preventDefault();
+	};
+	document.addEventListener('click', record);
+	try {
+		const root = host.querySelector('[data-pg-root]');
+		init(root);
+		const link = root.querySelector('a[data-pg-block]');
+		const length = history.length;
+
+		link.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, ctrlKey: true}));
+		assert.equal(prevented.pop(), false);
+		assert.equal(root.dataset.view, 'list');
+
+		link.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+		assert.equal(prevented.pop(), true);
+		assert.equal(root.dataset.view, 'choice');
+		assert.equal(location.pathname + location.hash, screen + '/vyber');
+		assert.deepEqual(history.state, {screen, pgView: 'choice'});
+		assert.equal(history.length, length + 1);
+		assert.deepEqual(openBlocks(host), ['blok-202705201230']);
+		assert.equal(document.activeElement, host.querySelector('#blok-202705201230 > summary'));
+
+		const space = new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true});
+		link.dispatchEvent(space);
+		assert.equal(space.defaultPrevented, true);
+		assert.equal(prevented.pop(), true);
+	} finally {
+		document.removeEventListener('click', record);
+		history.replaceState(null, '', address);
 		host.remove();
 	}
 });

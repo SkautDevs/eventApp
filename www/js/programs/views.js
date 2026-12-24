@@ -81,16 +81,17 @@ export function setup(ctx) {
 	};
 
 	/**
-	 * A pill's choice (a tap or an arrow key): the view is shown and its address pushed,
-	 * so Back returns to the view before. The view the address already stands for pushes
-	 * nothing, the default on the screen's own path included.
+	 * A pill's choice (a tap or an arrow key), or a gap's: the view's address is pushed and
+	 * the view shown, so Back returns to the view before. The push comes first: the browser
+	 * saves the window's scroll on the entry it leaves as it stands then. The view the address
+	 * already stands for pushes nothing, the default on the screen's own path included.
 	 * The loader learns the new address on the next click (loader.js, noteAddress()).
 	 */
 	ctx.selectView = view => {
-		ctx.showView(view);
 		if (ctx.screen && ctx.addressView() !== view) {
 			history.pushState({screen: ctx.screen, pgView: view}, '', viewPath(view, ctx.screen));
 		}
+		ctx.showView(view);
 	};
 
 	/** The view the address stands for, then the programme its hash names. */

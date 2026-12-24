@@ -60,6 +60,26 @@ final readonly class Programme
         public bool $open = false,
     ) {}
 
+    /**
+     * Keeps the first record of every id. What a participant has to pick (Pending) and what the
+     * Program screen shows must be made of the same record. On the screen two records sharing one
+     * id render two cards but a single detail body, so both cards open the second one's sheet;
+     * and the morph keys on the id, where a duplicate is re-created instead of matched and loses
+     * its live state.
+     *
+     * @param list<self> $programmes
+     * @return list<self>
+     */
+    public static function withUniqueIds(array $programmes): array
+    {
+        $byId = [];
+        foreach ($programmes as $programme) {
+            $byId[$programme->id] ??= $programme;
+        }
+
+        return array_values($byId);
+    }
+
     /** Whether a participant enrols in it for themselves: neither auto-enrolled nor open. */
     public function takesEnrolment(): bool
     {

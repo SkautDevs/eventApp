@@ -23,13 +23,16 @@ final class ChoiceBuilder
      * @param list<int> $registeredIds the reader's programme ids
      * @param bool $mineRead whether the reader's own list was read: only then does a block say
      *                       what they hold, or that they hold nothing
+     * @param bool $canStillPick false once the enrolment window is known to be over or missing
+     *                           (Pending::canStillPick()): then no block offers a pick
+     * @param \DateTimeImmutable $now a block whose programmes have all started offers none either
      * @param array<int, Occupancy> $occupancy keyed by programme id; one it lacks shows no places
      * @param \Closure(Programme): string $href the link to a programme's sheet
      * @return list<ChoiceBlock>
      */
-    public static function build(array $blocks, array $sections, array $registeredIds, bool $mineRead, array $occupancy, \Closure $href): array
+    public static function build(array $blocks, array $sections, array $registeredIds, bool $mineRead, bool $canStillPick, \DateTimeImmutable $now, array $occupancy, \Closure $href): array
     {
-        return array_map(static function (Block $block) use ($sections, $registeredIds, $mineRead, $occupancy, $href): ChoiceBlock {
+        return array_map(static function (Block $block) use ($sections, $registeredIds, $mineRead, $canStillPick, $now, $occupancy, $href): ChoiceBlock {
             $programmes = $block->programmes;
             usort($programmes, static fn(Programme $a, Programme $b): int => Times::start($a) <=> Times::start($b) ?: strcmp($a->name, $b->name));
 
@@ -52,19 +55,21 @@ final class ChoiceBuilder
                 );
             }
 
+            $offersPick = $canStillPick && array_any($programmes, static fn(Programme $programme): bool => $programme->start > $now);
+
             return new ChoiceBlock(
                 key: $block->key,
                 label: self::label($block),
                 claims: $mineRead,
                 picked: $picked === [] ? null : implode(', ', $picked),
-                unpicked: self::pickFrom($block) ?? 'Nevybráno',
+                unpicked: ($offersPick ? self::pickFrom($block) : null) ?? 'Nevybráno',
                 optional: !$block->required,
                 cards: $cards,
             );
         }, $blocks);
     }
 
-    /** `Vybrat z 3 programů`, the words of an unpicked block; null for a block of one. */
+    /** `Vybrat z 3 programů`, the words of an unpicked block and of its gap on Moje; null for a block of one. */
     public static function pickFrom(Block $block): ?string
     {
         $count = count($block->programmes);

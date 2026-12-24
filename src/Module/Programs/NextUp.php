@@ -27,7 +27,7 @@ final class NextUp
      */
     public static function nextUp(array $mine, int $now): NextUpView
     {
-        $mine = ScheduleBuilder::withUniqueIds(ScheduleBuilder::withParsableDates($mine));
+        $mine = Programme::withUniqueIds(ScheduleBuilder::withParsableDates($mine));
         $items = [];
         foreach (DayListBuilder::buildDays($mine, array_fill_keys(array_map(static fn(Programme $programme): int => $programme->id, $mine), true), true) as $day) {
             foreach ($day->items as $item) {

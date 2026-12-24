@@ -83,6 +83,33 @@ final class ChoiceTest extends BrowserTestCase
         self::assertGreaterThan(0, self::script(self::PLACES));
     }
 
+    /**
+     * A block's address (a gap opened in a new tab) unfolds the block and puts it in sight, once:
+     * its hash is gone then, so a reader who folds it and comes back from another screen finds
+     * it folded, and the focus is not taken to it.
+     */
+    public function testABlocksAddressUnfoldsItOnce(): void
+    {
+        $open = 'return Array.from(document.querySelectorAll(".vb-block[open]")).map(block => block.id);';
+        $key = self::script('return document.querySelector(".vb-block:last-of-type").id;');
+        self::visit('/obrok27/');
+        self::visit('/obrok27/programy/vyber#' . $key);
+        self::waitFor(self::READY);
+
+        self::assertSame([$key], self::script($open));
+        self::assertTrue(self::script('const row = document.querySelector(".vb-block[open] > summary").getBoundingClientRect(); return row.top >= 0 && row.bottom <= window.innerHeight;'));
+        self::assertSame('/obrok27/programy/vyber', self::script('return location.pathname + location.hash;'));
+
+        self::script('document.querySelector(".vb-block[open]").open = false;');
+        self::tap('.tabbar a[href="/obrok27/nastenka"]');
+        self::waitFor('return location.pathname === "/obrok27/nastenka" && document.querySelector(\'[data-screen="/obrok27/programy"]\').hidden;');
+        self::$browser->back();
+        self::waitFor('return location.pathname === "/obrok27/programy/vyber" && !document.querySelector(\'[data-screen="/obrok27/programy"]\').hidden;');
+
+        self::assertSame([], self::script($open));
+        self::assertNotSame('summary ' . $key, self::script(self::FOCUS));
+    }
+
     /** @return array{string, string, string} the second block's id, and its first programme's id and sheet hash */
     private static function programmeOfTheBlock(): array
     {

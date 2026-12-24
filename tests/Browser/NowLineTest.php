@@ -133,4 +133,21 @@ final class NowLineTest extends BrowserTestCase
         self::assertSame('none', $chip['timeAfter']);
         self::assertSame('1', $chip['itemOpacity']);
     }
+
+    /**
+     * A gap is no programme: at 9:15 the morning block runs and can still be picked in, Šifry's
+     * block is the next to start, and the mark goes past both to the reader's own Improliga.
+     */
+    public function testAGapIsNeverMarked(): void
+    {
+        self::freezeServerClock('2027-05-20T09:15:00+02:00');
+        self::pinClock('2027-05-20T09:15:00+02:00');
+        self::writeStubRegistrations('blocks', ['1' => [22]]);
+        self::pair('blocks');
+        self::visit('/blocks/programy/moje');
+        self::waitFor('return document.querySelector(\'.pl-item[data-now="next"]\') !== null;');
+
+        self::assertSame(['gap-blok-202705200900', 'gap-blok-202705201230'], self::script('return Array.from(document.querySelectorAll(".pl-gap")).map(gap => gap.dataset.key);'));
+        self::assertSame(['22 next'], self::script('return Array.from(document.querySelectorAll(".pl-item[data-now]")).map(item => item.dataset.key + " " + item.dataset.now);'));
+    }
 }

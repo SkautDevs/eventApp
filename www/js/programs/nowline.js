@@ -4,9 +4,9 @@
  * zone the phone is set to; only the label is formatted, in the event's zone.
  * What it writes — data-now and --now-offset on a .tl-page — the server never
  * writes, so a background morph leaves it alone, and afterMorph() re-runs it anyway.
- * Můj program's items are marked in the same pass. window.pgClock (a function
- * returning ms) stands in for the clock in the browser tests (ui/clock.js's now()),
- * and a test tick re-runs the update at once.
+ * Můj program's programmes are marked in the same pass, its gaps never. window.pgClock
+ * (a function returning ms) stands in for the clock in the browser tests (ui/clock.js's
+ * now()), and a test tick re-runs the update at once.
  */
 
 import {onScreenShown, onTick} from '../events.js';
@@ -28,7 +28,7 @@ export function setup(ctx) {
 		// the "teď" line above it — only on the day that is today, so a list read the
 		// evening before shows nothing.
 		const todayKey = 'day-' + formatDay(ms);
-		const items = Array.from(root.querySelectorAll('.view-list .pl-item'));
+		const items = Array.from(root.querySelectorAll('.view-list .pl-item:not(.pl-gap)'));
 		const marks = listMarks(
 			items.map(item => {
 				const day = item.closest('.pl-day');

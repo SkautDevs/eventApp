@@ -324,6 +324,41 @@ final class NoJsProgramTest extends NoJsTestCase
     }
 
     /**
+     * A gap of Moje (here on the last day, reached by its chip) is a plain link to its block on
+     * Výběr: on a low window the page lands with the block's row under the app bar and in
+     * sight, and a tap on it unfolds it.
+     */
+    public function testAGapInMojeLeadsToItsBlockOnVyber(): void
+    {
+        self::freezeServerClock('2027-04-01T12:00:00+02:00');
+        self::resetStubState('obrok27');
+        self::pairWithoutScript('obrok27');
+        self::overrideViewport(self::VIEWPORT_WIDTH, 480);
+        try {
+            self::visit('/obrok27/programy/moje');
+            self::assertCount(6, self::$browser->findElements(WebDriverBy::cssSelector('.pl-gap')));
+            self::follow('.day-chip[data-pg-kind="list"]:last-of-type');
+            $key = (string) self::attribute('.view-list .pl-day:last-of-type .pl-gap a.pl-open', 'data-pg-block');
+
+            self::follow('.pl-gap a.pl-open[data-pg-block="' . $key . '"]');
+
+            self::assertSame('/obrok27/programy/vyber#' . $key, self::path());
+            self::assertSame('choice', self::attribute('.pg', 'data-view'));
+            self::assertGreaterThan(0, self::scrollY(), 'the window scrolled to the block');
+            $row = self::$browser->findElement(WebDriverBy::cssSelector('#' . $key . ' > summary'));
+            $top = $row->getLocation()->getY() - self::scrollY();
+            self::assertGreaterThanOrEqual(51.5, $top, 'not behind the app bar');
+            self::assertLessThan(self::viewportHeight(), $top + $row->getSize()->getHeight(), 'nor below the window');
+
+            $row->click();
+
+            self::assertTrue(self::displayed('#' . $key . ' .vb-card'));
+        } finally {
+            self::overrideViewport(self::VIEWPORT_WIDTH, self::VIEWPORT_HEIGHT);
+        }
+    }
+
+    /**
      * The sheet's register and unregister are plain form POSTs whose redirect lands on the
      * programme's deep link on the view they were sent from (the form's `pohled`), so the
      * sheet is open again under the toast. The unregister's question is the script's: without

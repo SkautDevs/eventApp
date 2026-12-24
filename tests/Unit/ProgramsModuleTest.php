@@ -10,8 +10,10 @@ use App\Module\Programs\ScheduleBuilder;
 use App\Module\Programs\TimelineBuilder;
 use App\Module\Programs\Times;
 use App\Module\Programs\View\Card;
+use App\Module\Programs\View\Gap;
 use App\Module\Programs\View\Schedule;
 use App\Module\Programs\View\TimelinePage;
+use App\Program\Blocks;
 use App\Program\Programme;
 use App\Program\Section;
 use PHPUnit\Framework\TestCase;
@@ -277,6 +279,107 @@ final class ProgramsModuleTest extends TestCase
         self::assertSame([9, 48, 32], $listIds, 'in the order they start');
     }
 
+    // --- Moje's gaps --------------------------------------------------------
+
+    /** The address of Výběr the gaps below link into. */
+    private const string CHOICE = '/x/programy/vyber';
+
+    public function testAGapSitsInItsDayAtItsStart(): void
+    {
+        $days = self::call('buildDays', [
+            self::program(1, '2027-06-03 08:00:00', '2027-06-03 09:00:00'),
+            self::program(2, '2027-06-03 09:30:00', '2027-06-03 10:00:00'),
+            self::program(3, '2027-06-03 14:00:00', '2027-06-03 15:00:00'),
+        ], [1 => true, 2 => true, 3 => true], true);
+        $blocks = self::blocks(
+            self::program(4, '2027-06-03 09:30:00', '2027-06-03 11:00:00'),
+            self::program(5, '2027-06-03 10:00:00', '2027-06-03 12:30:00'),
+        );
+
+        $merged = self::call('withGaps', $days, $blocks, self::CHOICE, $blocks);
+
+        self::assertSame(['day-20270603'], array_column($merged, 'key'));
+        self::assertSame(['8:00', '9:30', '9:30', '14:00'], array_column($merged[0]->items, 'time'));
+        self::assertEquals(new Gap(
+            key: 'gap-blok-202706030930',
+            blockKey: 'blok-202706030930',
+            time: '9:30',
+            until: 'do 12:30',
+            start: '2027-06-03T09:30:00+02:00',
+            end: '2027-06-03T12:30:00+02:00',
+            label: 'Vybrat z 2 programů',
+            href: '/x/programy/vyber#blok-202706030930',
+        ), $merged[0]->items[1], 'before the programme that starts with it');
+        self::assertSame(2, $merged[0]->items[2]->id);
+    }
+
+    public function testAGapMakesADayOfItsOwn(): void
+    {
+        $days = self::call('buildDays', [
+            self::program(1, '2027-06-03 08:00:00', '2027-06-03 09:00:00'),
+            self::program(2, '2027-06-05 08:00:00', '2027-06-05 09:00:00'),
+        ], [1 => true, 2 => true], true);
+        $blocks = self::blocks(self::program(3, '2027-06-04 22:00:00', '2027-06-05 01:30:00'));
+
+        $merged = self::call('withGaps', $days, $blocks, self::CHOICE, $blocks);
+
+        self::assertSame(['day-20270603', 'day-20270604', 'day-20270605'], array_column($merged, 'key'));
+        self::assertSame('2027-06-04', $merged[1]->day);
+        self::assertSame('pá 4. 6.', $merged[1]->label);
+        self::assertCount(1, $merged[1]->items);
+        self::assertSame('do so 5. 6. 1:30', $merged[1]->items[0]->until, 'the day it ends on, as a programme\'s row says it');
+        self::assertCount(1, $merged[2]->items);
+    }
+
+    public function testAGapOfOneProgrammeSaysVybratProgram(): void
+    {
+        $blocks = self::blocks(self::program(1, '2027-06-03 22:00:00', '2027-06-04 00:00:00'));
+
+        $gap = self::call('withGaps', [], $blocks, self::CHOICE, $blocks)[0]->items[0];
+
+        self::assertSame('Vybrat program', $gap->label);
+        self::assertSame('do 0:00', $gap->until);
+    }
+
+    public function testNoBlocksLeaveTheDaysAsTheyWere(): void
+    {
+        $days = self::call('buildDays', [
+            self::program(1, '2027-06-03 08:00:00', '2027-06-03 09:00:00'),
+            self::program(2, '2027-06-04 08:00:00', '2027-06-04 09:00:00'),
+        ], [1 => true, 2 => true], true);
+
+        self::assertSame($days, self::call('withGaps', $days, [], self::CHOICE, []));
+        self::assertSame([], self::call('withGaps', [], [], self::CHOICE, []));
+    }
+
+    /**
+     * Výběr's blocks are of all it shows, one the reader may not enrol in included, and that one
+     * may start a block earlier or join two: each gap keeps its own time and leads to the block
+     * that holds its programmes, with that block's number.
+     */
+    public function testAGapLeadsToTheBlockOnVyberThatHoldsIt(): void
+    {
+        $first = self::program(1, '2027-06-03 09:00:00', '2027-06-03 10:00:00');
+        $second = self::program(2, '2027-06-03 11:00:00', '2027-06-03 12:00:00');
+        $shown = self::blocks($first, $second, self::program(3, '2027-06-03 08:30:00', '2027-06-03 11:30:00'));
+
+        $gaps = self::call('withGaps', [], self::blocks($first, $second), self::CHOICE, $shown)[0]->items;
+
+        self::assertSame(['gap-blok-202706030900', 'gap-blok-202706031100'], array_column($gaps, 'key'));
+        self::assertSame(['9:00', '11:00'], array_column($gaps, 'time'));
+        self::assertSame(['blok-202706030830', 'blok-202706030830'], array_column($gaps, 'blockKey'));
+        self::assertSame(array_fill(0, 2, self::CHOICE . '#blok-202706030830'), array_column($gaps, 'href'));
+        self::assertSame(array_fill(0, 2, 'Vybrat z 3 programů'), array_column($gaps, 'label'));
+    }
+
+    /** What the reader may enrol in or holds is always shown to them, so a gap without a block to lead to is a bug, not data. */
+    public function testAGapWithoutItsBlockOnVyberIsABug(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        self::call('withGaps', [], self::blocks(self::program(1, '2027-06-03 09:00:00', '2027-06-03 10:00:00')), self::CHOICE, []);
+    }
+
     // --- the page the screen opens on ---------------------------------------
 
     public function testTheScreenOpensOnTodayWhileTheEventIsRunning(): void
@@ -444,6 +547,12 @@ final class ProgramsModuleTest extends TestCase
         }
     }
 
+    /** @return list<\App\Program\Block> the blocks of $programmes, all of one required section */
+    private static function blocks(Programme ...$programmes): array
+    {
+        return Blocks::of(array_values($programmes), [1 => new Section(1, 'Dílny', null, true)]);
+    }
+
     private static function countCards(array $pages): int
     {
         return count(self::cardsOf($pages));
@@ -485,6 +594,7 @@ final class ProgramsModuleTest extends TestCase
         'buildViewModel' => ScheduleBuilder::class,
         'activeKey' => ScheduleBuilder::class,
         'buildDays' => DayListBuilder::class,
+        'withGaps' => DayListBuilder::class,
     ];
 
     private static function call(string $method, mixed ...$arguments): mixed

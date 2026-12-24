@@ -3,17 +3,20 @@
  *
  * The path decides the view, the hash decides the programme: ctx.fromHash() opens the sheet
  * `#section-<s>-program-<id>` names on the view the path names (views.js has already shown
- * it), and closes any open sheet when the hash names none. It runs at the wiring, on
- * screen:shown (ctx.syncFromUrl) and, through sheet.js, on popstate (which a same-document
- * hash change fires too); nothing listens for hashchange. The two old Moje hashes on the screen's own path (`#muj-program`,
- * `#muj-program-<id>`) are rewritten to Moje's address first.
+ * it), and closes any open sheet when the hash names none; `#blok-<YmdHi>` on Výběr unfolds
+ * the block it names and puts it in sight, and is then taken off the address, so the block is
+ * the reader's to fold from there on. It runs at the wiring, on screen:shown
+ * (ctx.syncFromUrl) and, through sheet.js, on popstate for a sheet's hash (which a
+ * same-document hash change fires too); nothing listens for hashchange. The two old Moje
+ * hashes on the screen's own path (`#muj-program`, `#muj-program-<id>`) are rewritten to
+ * Moje's address first.
  *
  * A register, unregister or swap form carries `pohled`, the view the server rendered; on submit it
  * is overwritten with the view on show, and the write lands on that view's address (sent by
  * shell/write.js, which also disables the button while it is on its way).
  */
 
-import {hashTarget, legacyTarget, viewPath} from './maths.js';
+import {blockTarget, hashTarget, legacyTarget, viewPath} from './maths.js';
 
 export function setup(ctx) {
 	const {root} = ctx;
@@ -39,11 +42,35 @@ export function setup(ctx) {
 		ctx.showView('list');
 	}
 
+	/** Unfolds block `key` on Výběr and puts it in sight; returns it, null for no such block. */
+	function unfold(key) {
+		const block = root.querySelector('.vb-block[data-key="' + key + '"]');
+		if (block) {
+			block.open = true;
+			block.scrollIntoView();
+		}
+
+		return block;
+	}
+
+	/** Where a gap of Moje leads: its block on Výběr, unfolded and in sight, its row focused. */
+	ctx.openBlock = key => {
+		const block = unfold(key);
+		if (block) {
+			block.querySelector('summary').focus({preventScroll: true});
+		}
+	};
+
 	ctx.fromHash = () => {
 		fromLegacyHash();
 		const target = hashTarget(location.hash);
 		if (!target) {
 			ctx.closeSheet(true);
+			const key = ctx.view === 'choice' ? blockTarget(location.hash) : null;
+			if (key !== null) {
+				history.replaceState(history.state, '', location.pathname + location.search);
+				unfold(key);
+			}
 			return;
 		}
 		if (ctx.view === 'list') {

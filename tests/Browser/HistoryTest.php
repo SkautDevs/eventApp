@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Browser;
 
 use Facebook\WebDriver\WebDriverKeys;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -140,6 +141,51 @@ final class HistoryTest extends BrowserTestCase
         self::$browser->back();
         self::waitFor(self::SHOWN, ['/korbo26/']);
         self::assertSame(1, self::script('return window.__noReload;'), 'every step was the loader\'s, no document was loaded');
+    }
+
+    /** @return array<string, array{string, string, string}> the link, the view it leads to and its address */
+    public static function waysOutOfMoje(): array
+    {
+        return [
+            'a pill' => ['.tabs-tab[data-pg-view="overview"]', 'overview', '/obrok27/programy/seznam'],
+            'a gap' => ['.pl-day:last-of-type .pl-gap .pl-open', 'choice', '/obrok27/programy/vyber'],
+        ];
+    }
+
+    /**
+     * Moje scrolled down, then left for another view: Back is where the reader was. After a
+     * reload of Moje, Forward shows that view, and no block unfolds on Výběr.
+     */
+    #[DataProvider('waysOutOfMoje')]
+    public function testBackFromAnotherViewLandsWhereMojeWas(string $link, string $view, string $address): void
+    {
+        $shown = 'const root = document.querySelector(\'[data-pg-root][data-pg-ready="1"]\'); return document.readyState === "complete" && !!root && root.dataset.view === arguments[0] && location.pathname + location.hash === arguments[1];';
+        $moje = ['list', '/obrok27/programy/moje'];
+        self::resetStubState('obrok27');
+        self::freezeServerClock('2027-04-01T12:00:00+02:00');
+        self::pinClock('2027-04-01T12:00:00+02:00');
+        self::pair('obrok27');
+        self::visit('/obrok27/programy/moje');
+        self::waitFor($shown, $moje);
+
+        $scroll = self::script('window.scrollTo(0, 1200); return window.scrollY;');
+        self::assertGreaterThan(900, $scroll);
+        self::script('document.querySelector(arguments[0]).click();', [$link]);
+        self::waitFor($shown, [$view, $address]);
+
+        self::$browser->back();
+        self::waitFor($shown, $moje);
+        // the browser restores an entry's scroll after popstate
+        self::asyncScript('const done = arguments[arguments.length - 1]; setTimeout(done, 300);');
+        self::assertSame($scroll, self::script('return window.scrollY;'));
+
+        self::script('window.__beforeReload = 1;');
+        self::$browser->getWebDriver()->navigate()->refresh();
+        self::waitFor('return !window.__beforeReload;');
+        self::waitFor($shown, $moje);
+        self::$browser->forward();
+        self::waitFor($shown, [$view, $address]);
+        self::assertSame(0, self::script('return document.querySelectorAll(".vb-block[open]").length;'));
     }
 
     public function testReselectingTheShownViewPushesNothing(): void

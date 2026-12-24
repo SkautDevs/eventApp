@@ -600,6 +600,20 @@
 	grid-row: 1 / span 4;
 }
 
+.pl-gap {
+	position: relative;
+	margin: 8px 6px;
+	padding: 11px 7px;
+	border: 1px dashed var(--edge);
+	border-radius: var(--radius-card);
+}
+
+.pl-gap .pl-open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
 /* A programme with photos shows the first one's thumbnail in a third column, top right,
    so the time and the name stay in the first two exactly as in every other row. The frame
    is `tonal` with the event's logo in it (_photo_mark.twig), which the thumbnail covers once

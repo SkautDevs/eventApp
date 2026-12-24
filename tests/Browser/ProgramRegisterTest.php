@@ -721,6 +721,44 @@ final class ProgramRegisterTest extends BrowserTestCase
     }
 
     /**
+     * A tap anywhere on a gap of Moje opens its block on Výběr, in place, with the focus on the
+     * block's row; a pick made there leaves Moje with the programme in place of the gap.
+     */
+    public function testPickingInABlockTakesItsGapAwayFromMoje(): void
+    {
+        $rows = 'return Array.from(document.querySelectorAll(".view-list .pl-item")).map(row => row.dataset.key);';
+        self::pair('blocks');
+        self::visit('/blocks/programy/moje');
+        self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        self::assertSame(['1', '10', 'gap-blok-202705201230', 'gap-blok-202705201430'], self::script($rows));
+        self::script('window.__marker = true;');
+
+        self::assertTrue(self::script(<<<'JS'
+            const row = document.querySelector('.pl-gap').getBoundingClientRect();
+            const link = document.elementFromPoint(row.left + 4, row.bottom - 4);
+            const target = link.matches('a[data-pg-block]') && row.height >= 44;
+            link.click();
+            return target;
+            JS), 'the whole row is the link');
+        self::assertSame('/blocks/programy/vyber', self::script('return location.pathname + location.hash;'));
+        self::assertSame('choice', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
+        self::assertSame(['blok-202705201230'], self::script('return Array.from(document.querySelectorAll(".vb-block[open]")).map(block => block.id);'));
+        self::assertTrue(self::script('return document.activeElement === document.querySelector("#blok-202705201230 > summary");'));
+
+        self::tap('#blok-202705201230 .pl-open');
+        self::waitForSheet(self::ID);
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Zapsáno: Šifry');
+        self::waitFor('return document.querySelector(".sheet-body.is-open .sheet-footer button:not([disabled])") !== null;');
+        self::tap('.sheet.is-open .sheet-close');
+        self::waitFor('return document.querySelector(".sheet.is-open") === null;');
+        self::tap('.tabs-tab[data-pg-view="list"]');
+
+        self::assertSame(['1', '10', '12', 'gap-blok-202705201430'], self::script($rows));
+        self::assertTrue(self::script('return window.__marker === true;'), 'a new document was loaded');
+    }
+
+    /**
      * The refresh cannot fetch the screen (here every screen fetch fails): the write falls
      * back to landing on its `next`, a new document that reopens the sheet under the toast.
      */

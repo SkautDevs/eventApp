@@ -15,6 +15,7 @@ use App\Module\Programs\View\SheetMessage;
 use App\Module\Programs\View\TimelinePage;
 use App\Program\Audience;
 use App\Program\Blocks;
+use App\Program\Pending;
 use App\Program\Place;
 use App\Program\ProgramDataException;
 use App\Program\Programme;
@@ -45,7 +46,9 @@ use Slim\Views\Twig;
  * A paired reader whose participant was read sees only the programmes offered to them
  * (Audience); everyone else sees every programme. Their own programmes are the session's
  * records, but for one that the programme list says is open: a session entry of the release
- * before does not say it.
+ * before does not say it. Moje has a gap for each required block they have yet to pick in
+ * while the window is ahead or open: the blocks Domů counts (Pending::unpicked()), so of the
+ * list before it is narrowed to what Program shows them.
  */
 final class ShowAction
 {
@@ -107,8 +110,9 @@ final class ShowAction
 
         // only what is offered to the reader's role and subcamp, and their own programmes;
         // a reader who is not paired, or whose participant could not be read, sees everything
+        $everything = $all;
         $all = Audience::filter($all, $read->participant);
-        $byId = array_column(ScheduleBuilder::withUniqueIds($all), null, 'id');
+        $byId = array_column(Programme::withUniqueIds($all), null, 'id');
         if ($read->participant !== null) {
             $mine = array_map(
                 static fn(Programme $held): Programme => ($byId[$held->id] ?? null)?->open === true ? $byId[$held->id] : $held,
@@ -168,7 +172,12 @@ final class ShowAction
         $paired = $this->auth->isLogged();
 
         // Výběr: the blocks of what the reader is shown, so none for a reader offered none
-        $blocks = $hasChoice ? Blocks::of(ScheduleBuilder::withUniqueIds($all), $sections) : [];
+        $blocks = $hasChoice ? Blocks::of(Programme::withUniqueIds($all), $sections) : [];
+        $days = $schedule->days;
+        if ($paired && $read->participant !== null && $window !== null && Pending::canStillPick($window, $now)) {
+            $unpicked = Pending::unpicked($read->participant, Pending::blocksFor($read->participant, $everything, $sections, $now));
+            $days = DayListBuilder::withGaps($days, $unpicked, $routes->urlFor('programs-choice'), $blocks);
+        }
         // the free places, for Výběr and the sheets, never an old answer: a failure (or kissj
         // marked down) shows none. An auto-enrolled or open programme has no places to read
         $occupancy = [];
@@ -185,6 +194,8 @@ final class ShowAction
             $sections,
             array_map(static fn(Programme $programme): int => $programme->id, $mine),
             $mineRead,
+            $window === null || Pending::canStillPick($window, $now),
+            $now,
             $occupancy,
             // the sheet's hash on this address, as a Seznam row's link has it
             static fn(Programme $programme): string => sprintf('%s#section-%d-program-%d', $address, $programme->sectionId, $programme->id),
@@ -217,8 +228,11 @@ final class ShowAction
             activePage: self::pageOf($request, $schedule->pages) ?? $schedule->activePage,
             overview: $schedule->overview,
             activeOverview: $schedule->activeOverview,
-            days: $schedule->days,
-            activeDay: $schedule->activeDay,
+            days: $days,
+            // The personal list is one continuous scroll over the whole event, so the
+            // day its strip opens on is the day at the top of that scroll, the first,
+            // and not today. The timeline still opens on today, because it pages.
+            activeDay: ($days[0] ?? null)?->key,
             details: $details,
             notice: $notices === [] ? null : implode(' ', $notices),
             programmesUnavailable: $unavailable,

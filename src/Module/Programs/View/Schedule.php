@@ -6,8 +6,9 @@ namespace App\Module\Programs\View;
 
 /**
  * The Program screen's schedule (ScheduleBuilder::buildViewModel()): the timeline's pages
- * and the one it opens on, Seznam's days and Moje's with the day each strip opens on, and
- * every programme's sheet (messages empty, footer null until ShowAction completes them).
+ * and the one it opens on, Seznam's days with the one its strip opens on, Moje's (without the
+ * gaps, which ShowAction adds) and every programme's sheet (messages empty, footer null until
+ * ShowAction completes them).
  */
 final readonly class Schedule
 {
@@ -23,7 +24,6 @@ final readonly class Schedule
         public array $overview,
         public ?string $activeOverview,
         public array $days,
-        public ?string $activeDay,
         public array $details,
     ) {}
 }

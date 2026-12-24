@@ -240,6 +240,21 @@ final class PendingTest extends TestCase
         self::assertSame([], Pending::blocksFor(self::reader([50]), $programmes, self::sections(), self::at(self::BEFORE)));
     }
 
+    /** Of two records with one id the first counts, as on Výběr: 12's has no dates here, so it makes no block. */
+    public function testOnlyTheFirstRecordOfAnIdCounts(): void
+    {
+        $programmes = [
+            new Programme(12, 'Šifry', 2, null, null, null, null, null, null, false, targetRoles: ['ist']),
+            ...self::programmes(),
+        ];
+
+        self::assertSame(
+            ['blok-202705200900', 'blok-202705201430'],
+            self::keys(Pending::blocksFor(self::reader([]), $programmes, self::sections(), self::at(self::BEFORE))),
+        );
+        self::assertSame([], Pending::participantsMissingProgrammes([new ParticipantEnrolment(1, 'ist', null, [10, 21])], $programmes, self::sections(), self::at(self::BEFORE)));
+    }
+
     /** Nobody is asked to pick in a block without a programme of a required section. */
     public function testAnOptionalBlockIsNotPending(): void
     {

@@ -36,8 +36,8 @@ final class ScheduleBuilder
     {
         // everything below reads the dates and the ids as given, so both are made sound
         // once, here, rather than guarded at every use
-        $all = self::withUniqueIds(self::withParsableDates($all));
-        $mine = self::withUniqueIds(self::withParsableDates($mine));
+        $all = Programme::withUniqueIds(self::withParsableDates($all));
+        $mine = Programme::withUniqueIds(self::withParsableDates($mine));
 
         $registeredIds = [];
         foreach ($mine as $program) {
@@ -83,14 +83,10 @@ final class ScheduleBuilder
         return new Schedule(
             pages: $pages,
             activePage: self::activeKey($pages, $now),
-            // Seznam and Moje are continuous scrolls, so each strip opens on the day at the top
+            // Seznam is one continuous scroll, so its strip opens on the day at the top
             overview: $overview,
             activeOverview: ($overview[0] ?? null)?->key,
             days: $days,
-            // The personal list is one continuous scroll over the whole event, so the
-            // day its strip opens on is the day at the top of that scroll — the first —
-            // and not today. The timeline still opens on today, because it pages.
-            activeDay: ($days[0] ?? null)?->key,
             details: array_values($details),
         );
     }
@@ -111,25 +107,6 @@ final class ScheduleBuilder
             $programs,
             static fn(Programme $program): bool => $program->start !== null && $program->end !== null,
         ));
-    }
-
-    /**
-     * Keeps the first record of every id. Two records sharing one id render two cards but
-     * a single detail body, so both cards open the second one's sheet; and the morph keys
-     * on the id, where a duplicate is re-created instead of matched and loses its live
-     * state. The cards, the details and the morph agree only if the id is unique here.
-     *
-     * @param list<Programme> $programs
-     * @return list<Programme>
-     */
-    public static function withUniqueIds(array $programs): array
-    {
-        $byId = [];
-        foreach ($programs as $program) {
-            $byId[$program->id] ??= $program;
-        }
-
-        return array_values($byId);
     }
 
     /**

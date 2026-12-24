@@ -65,11 +65,11 @@ export function init(root) {
 	setupGallery(root);
 
 	root.addEventListener('click', event => {
-		const el = event.target.closest('[data-pg-view],[data-pg-page],[data-pg-close],[data-pg-open],[data-pg-zoom]');
+		const el = event.target.closest('[data-pg-view],[data-pg-page],[data-pg-close],[data-pg-open],[data-pg-block],[data-pg-zoom]');
 		if (!el) {
 			return;
 		}
-		// The pills, the day chips, the programme links and the close row are links,
+		// The pills, the day chips, the programme links, Moje's gaps and the close row are links,
 		// which is how a reader without JavaScript switches views and days and opens and
 		// closes a sheet. A plain
 		// primary click is this script's, and the link is not followed; one with a
@@ -94,6 +94,9 @@ export function init(root) {
 			ctx.closeSheet();
 		} else if (data.pgOpen !== undefined) {
 			ctx.openSheet(data.pgOpen, false, el);
+		} else if (data.pgBlock !== undefined) {
+			ctx.selectView('choice');
+			ctx.openBlock(data.pgBlock);
 		} else if (data.pgZoom !== undefined) {
 			// a button press has no finger to anchor on, so hold the middle
 			ctx.setZoom(ctx.hourWidth * (data.pgZoom === 'in' ? 1.25 : 1 / 1.25));
@@ -137,7 +140,7 @@ export function init(root) {
 		// The pills, the day chips, the programme links and the close row were buttons,
 		// which Space pressed; a link answers Enter alone, so Space presses it here (the
 		// click handler above then takes it).
-		if (event.key === ' ' && root.contains(target) && target.matches('a[data-pg-view],a[data-pg-page],a[data-pg-open],a[data-pg-close]')) {
+		if (event.key === ' ' && root.contains(target) && target.matches('a[data-pg-view],a[data-pg-page],a[data-pg-open],a[data-pg-block],a[data-pg-close]')) {
 			event.preventDefault();
 			// a held key presses once, as a button's did
 			if (!event.repeat) {

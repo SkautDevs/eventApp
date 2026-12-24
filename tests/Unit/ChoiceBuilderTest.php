@@ -52,8 +52,14 @@ final class ChoiceBuilderTest extends TestCase
      * @param list<Programme>|null $programmes
      * @return list<ChoiceBlock>
      */
-    private static function build(array $registeredIds = [], bool $mineRead = true, array $occupancy = [], ?array $programmes = null): array
-    {
+    private static function build(
+        array $registeredIds = [],
+        bool $mineRead = true,
+        array $occupancy = [],
+        ?array $programmes = null,
+        bool $canStillPick = true,
+        string $now = '2027-04-01 12:00',
+    ): array {
         $sections = [2 => new Section(2, 'Dílny', null, true), 3 => new Section(3, 'Semináře', null, true)];
 
         return ChoiceBuilder::build(
@@ -61,6 +67,8 @@ final class ChoiceBuilderTest extends TestCase
             $sections,
             $registeredIds,
             $mineRead,
+            $canStillPick,
+            new \DateTimeImmutable($now, Zone::prague()),
             $occupancy,
             static fn(Programme $programme): string => '#' . $programme->id,
         );
@@ -130,6 +138,22 @@ final class ChoiceBuilderTest extends TestCase
         self::assertSame('Nevybráno', $blocks[0]->unpicked);
     }
 
+    public function testAnUnpickedBlockSaysNevybranoWhenNobodyCanPickAnyMore(): void
+    {
+        self::assertSame(array_fill(0, 3, 'Nevybráno'), array_column(self::build(canStillPick: false), 'unpicked'));
+    }
+
+    /** At its last programme's start a block has nothing left to pick; the start itself already locks. */
+    public function testAnUnpickedBlockSaysNevybranoOnceAllOfItHasStarted(): void
+    {
+        $unpicked = static fn(string $now): array => array_column(self::build(now: $now), 'unpicked');
+
+        self::assertSame(['Vybrat z 2 programů', 'Nevybráno', 'Vybrat z 3 programů'], $unpicked('2027-05-20 09:29:59'));
+        self::assertSame(['Nevybráno', 'Nevybráno', 'Vybrat z 3 programů'], $unpicked('2027-05-20 09:30:00'));
+        self::assertSame(['Nevybráno', 'Nevybráno', 'Vybrat z 3 programů'], $unpicked('2027-05-20 15:59:59'));
+        self::assertSame(['Nevybráno', 'Nevybráno', 'Nevybráno'], $unpicked('2027-05-20 16:00:00'));
+    }
+
     public function testAnOptionalBlockIsMarked(): void
     {
         $blocks = ChoiceBuilder::build(
@@ -137,6 +161,8 @@ final class ChoiceBuilderTest extends TestCase
             [],
             [],
             true,
+            true,
+            new \DateTimeImmutable('2027-04-01 12:00', Zone::prague()),
             [],
             static fn(Programme $programme): string => '#' . $programme->id,
         );

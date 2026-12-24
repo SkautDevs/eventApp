@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Program;
 
 /**
- * What a participant still has to do in KissJ and on Výběr. Domů's checklist, a reader's view
- * of a reminder and the organisers' reminder targets all read it here, so they agree.
+ * What a participant still has to do in KissJ and on Výběr. Domů's checklist, Moje's gaps, a
+ * reader's view of a reminder and the organisers' reminder targets all read it here, so they
+ * agree.
  *
  * The blocks are the required ones (Block::$required) of the programmes the participant may
  * enrol in by kissj's strict rule (Audience::canEnrol()), not of everything Program shows them:
@@ -24,7 +25,7 @@ final class Pending
     /**
      * The blocks with a programme of a required section that the reader can still pick, or change.
      *
-     * @param list<Programme> $programmes every programme of the event
+     * @param list<Programme> $programmes every programme of the event; of several with one id the first counts
      * @param array<int, Section> $sections keyed by id
      * @return list<Block>
      */
@@ -32,7 +33,7 @@ final class Pending
     {
         $heldIds = self::heldIds($reader);
         $slots = Blocks::of(array_values(array_filter(
-            $programmes,
+            Programme::withUniqueIds($programmes),
             static fn(Programme $programme): bool => Audience::canEnrol($programme, $reader) || in_array($programme->id, $heldIds, true),
         )), $sections);
 
@@ -131,11 +132,7 @@ final class Pending
      */
     public static function participantsMissingProgrammes(array $enrolments, array $programmes, array $sections, \DateTimeImmutable $now): array
     {
-        $byId = [];
-        foreach ($programmes as $programme) {
-            $byId[$programme->id] ??= $programme;
-        }
-
+        $byId = array_column(Programme::withUniqueIds($programmes), null, 'id');
         $missing = [];
         $blocks = [];
         foreach ($enrolments as $enrolment) {

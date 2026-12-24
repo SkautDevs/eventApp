@@ -13,6 +13,13 @@
 			   inside the scroll rather than in the strip alone #}
 			<h2 class="pl-head">{{ day.label }}</h2>
 			{% for item in day.items %}
+				{% if item.blockKey is defined %}
+				<article class="pl-item pl-gap" data-key="{{ item.key }}" data-start="{{ item.start }}" data-end="{{ item.end }}">
+					<p class="pl-time" id="{{ item.key }}-time">{{ item.time }}</p>
+					<h3 class="pl-name"><a class="pl-open" href="{{ item.href }}" data-pg-block="{{ item.blockKey }}" aria-describedby="{{ item.key }}-time {{ item.key }}-until">{{ item.label }}</a></h3>
+					<p class="pl-meta" id="{{ item.key }}-until">{{ item.until }} · Nevybráno</p>
+				</article>
+				{% else %}
 				{# The card is not itself a control: as role="button" it collapsed its lines
 				   into one accessible name a hundred characters long. The name is the
 				   control, a link to the sheet's hash on this address (the sheet opens on
@@ -33,6 +40,7 @@
 					{% if item.thumb %}<span class="pl-thumb-frame" data-key="thumb" aria-hidden="true">{% include '_photo_mark.twig' %}<img class="pl-thumb" src="{{ item.thumb }}" alt="" loading="lazy" decoding="async" crossorigin="anonymous" data-photo data-morph-keep="class"></span>{% endif %}
 					{% if kind == 'list' and item.perex %}<p class="pl-perex">{{ item.perex }}</p>{% endif %}
 				</article>
+				{% endif %}
 			{% endfor %}
 		</section>
 	{% endfor %}
@@ -180,7 +188,7 @@
 			</div>
 		{% endif %}
 
-		{# --- Moje: only the programmes the logged-in participant is registered for --- #}
+		{# --- Moje: the logged-in participant's own programmes, and the blocks still to pick --- #}
 		<div class="view view-list" id="pg-view-list" role="tabpanel" aria-labelledby="pg-tab-list">
 			{% if not isLogged %}
 				{% include '_pair_card.twig' with {eventName: event.shortName ?? event.name} %}
