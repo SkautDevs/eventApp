@@ -188,7 +188,7 @@ final readonly class EventConfig
         $mapData = $data['map'] ?? null;
         $map = is_array($mapData) ? EventMap::fromArray($mapData) : null;
         // bounds that do not parse would leave every place off the plan without a word
-        if (is_array($mapData) && $map !== null && array_key_exists('planBounds', $mapData)) {
+        if (is_array($mapData) && array_key_exists('planBounds', $mapData)) {
             if ($map->planBounds === null) {
                 throw new \RuntimeException(sprintf('Event config "%s" has an invalid map.planBounds (expected north > south and east > west, in degrees)', $slug));
             }
