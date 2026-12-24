@@ -8,11 +8,13 @@ namespace App\Program;
  * What a participant still has to do in KissJ and on Výběr. Domů's checklist, a reader's view
  * of a reminder and the organisers' reminder targets all read it here, so they agree.
  *
- * The blocks are those of the programmes the participant may enrol in by kissj's strict rule
- * (Audience::canEnrol()), not of everything Program shows them. A programme they hold without
+ * The blocks are the required ones (Block::$required) of the programmes the participant may
+ * enrol in by kissj's strict rule (Audience::canEnrol()), not of everything Program shows them:
+ * nobody is asked to pick in an optional block. A programme they hold without
  * being offered it, which an organiser assigned, still fills its slot: kissj refuses whatever
- * overlaps it. A block is left out once every programme on offer in it has started, because
- * kissj then refuses them all (`started`), and nobody is asked to pick what is gone.
+ * overlaps it. A block is left out once every programme of a required section on offer in it
+ * has started: kissj then refuses those (`started`), and nobody is asked for an optional one
+ * that is still to start.
  *
  * Pure. The registration window is considered by holding() and canStillPick() only: the
  * checklist words its states itself.
@@ -20,7 +22,7 @@ namespace App\Program;
 final class Pending
 {
     /**
-     * The blocks the reader can still pick in, or change.
+     * The blocks with a programme of a required section that the reader can still pick, or change.
      *
      * @param list<Programme> $programmes every programme of the event
      * @param array<int, Section> $sections keyed by id
@@ -36,7 +38,9 @@ final class Pending
 
         return array_values(array_filter($slots, static fn(Block $block): bool => array_any(
             $block->programmes,
-            static fn(Programme $programme): bool => $programme->start > $now && Audience::canEnrol($programme, $reader),
+            static fn(Programme $programme): bool => $sections[$programme->sectionId]->required
+                && $programme->start > $now
+                && Audience::canEnrol($programme, $reader),
         )));
     }
 
@@ -82,14 +86,30 @@ final class Pending
     }
 
     /**
-     * How many blocks the reader has yet to pick in: none while they cannot enrol
-     * (mayEnrol()).
+     * The blocks the reader has yet to pick in, those that hold none of their programmes: none
+     * while they cannot enrol (mayEnrol()).
+     *
+     * @param list<Block> $blocks the reader's, of blocksFor()
+     * @return list<Block>
+     */
+    public static function unpicked(Participant $reader, array $blocks): array
+    {
+        if (!self::mayEnrol($reader)) {
+            return [];
+        }
+        $heldIds = self::heldIds($reader);
+
+        return array_values(array_filter($blocks, static fn(Block $block): bool => Blocks::missing([$block], $heldIds) === 1));
+    }
+
+    /**
+     * How many blocks the reader has yet to pick in (unpicked()).
      *
      * @param list<Block> $blocks the reader's, of blocksFor()
      */
     public static function missingBlocks(Participant $reader, array $blocks): int
     {
-        return self::mayEnrol($reader) ? Blocks::missing($blocks, self::heldIds($reader)) : 0;
+        return count(self::unpicked($reader, $blocks));
     }
 
     /** kissj lets only a paid participant enrol; one whose registration is not known is not held back. */
@@ -101,8 +121,8 @@ final class Pending
     /**
      * The ids of the participants for whom of() says `programmes`, in the order given.
      *
-     * The blocks are built once per role, subcamp and set of programmes held without being
-     * offered them, which is what they depend on, and not once per participant.
+     * The blocks are built once per role, subcamp and set of programmes with enrolment held
+     * without being offered them, which is what they depend on, and not once per participant.
      *
      * @param list<ParticipantEnrolment> $enrolments paid participants, as getEnrolments() lists them
      * @param list<Programme> $programmes every programme of the event
@@ -123,7 +143,7 @@ final class Pending
             $reader = new Participant($enrolment->id, null, $held, $enrolment->role, $enrolment->subcamp);
             $assignedIds = [];
             foreach ($held as $programme) {
-                if (!Audience::canEnrol($programme, $reader)) {
+                if ($programme->takesEnrolment() && !Audience::canEnrol($programme, $reader)) {
                     $assignedIds[] = $programme->id;
                 }
             }

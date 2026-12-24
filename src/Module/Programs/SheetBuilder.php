@@ -111,25 +111,22 @@ final class SheetBuilder
 
     /**
      * The programmes the reader has to give up for $target, by kissj's rule for `conflict`:
-     * the ones they hold by their own registration, of a required section, that overlap it,
-     * when its section is required too. One that ends as the other starts does not overlap.
+     * the ones they hold that take enrolment and overlap it, when it takes enrolment too,
+     * whatever their sections. One that ends as the other starts does not overlap.
      * In the order they start.
      *
-     * @param array<Programme> $held the reader's programmes; an auto-enrolled one never counts
-     * @param array<int, Section> $sections keyed by id
+     * @param array<Programme> $held the reader's programmes; an auto-enrolled or open one never counts
      * @return list<Programme>
      */
-    public static function swapFrom(Programme $target, array $held, array $sections): array
+    public static function swapFrom(Programme $target, array $held): array
     {
-        $required = static fn(Programme $programme): bool => ($sections[$programme->sectionId] ?? null)?->required === true;
-        if (!$required($target)) {
+        if (!$target->takesEnrolment()) {
             return [];
         }
         $overlapping = array_values(array_filter(
             $held,
             static fn(Programme $programme): bool => $programme->id !== $target->id
-                && !$programme->preregistered
-                && $required($programme)
+                && $programme->takesEnrolment()
                 && $programme->start !== null && $programme->end !== null && $target->start !== null && $target->end !== null
                 && $programme->start < $target->end && $target->start < $programme->end,
         ));

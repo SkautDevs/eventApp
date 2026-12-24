@@ -8,8 +8,7 @@ namespace App\Program;
  * One programme section as the screens read it: kissj's section (Sections::fromKissj()
  * maps its `name`, `description` and `isRequired`), with no description as null. Its row form
  * (fromArray(), toArray()) `{id, title, description, required}` is what the cache's `list`
- * entry keeps. Of two programmes that overlap in time and are both of a required section,
- * the same one or not, a participant can hold only one.
+ * entry keeps. `required` says that a participant is asked to pick in it (Blocks::of()).
  */
 final readonly class Section
 {

@@ -124,7 +124,7 @@ final class SheetTest extends TestCase
             $mineRead,
             $provider->getRegistrationWindow(),
             new \DateTimeImmutable($at),
-            SheetBuilder::swapFrom($target, array_map(self::programme(...), $held), $provider->getSections()),
+            SheetBuilder::swapFrom($target, array_map(self::programme(...), $held)),
         );
     }
 
@@ -175,20 +175,33 @@ final class SheetTest extends TestCase
             true,
             self::blocks()->getRegistrationWindow(),
             new \DateTimeImmutable(self::OPEN),
-            SheetBuilder::swapFrom($long, array_map(self::programme(...), [10, 12, 21]), self::blocks()->getSections()),
+            SheetBuilder::swapFrom($long, array_map(self::programme(...), [10, 12, 21])),
         );
         self::assertEquals(new SheetFooter('swap', 'Máš zapsáno: Lezení, Šifry a Divadlo. Přihlášením sem se z nich odhlásíš.', [10, 12, 21]), $footer);
     }
 
-    public function testAnAutoenrolledOrPlainOverlapIsNoSwap(): void
+    /** kissj guards the overlap of any two programmes with enrolment; a section only says whether to pick. */
+    public function testAnOverlapOfTwoProgrammesThatTakeEnrolmentMakesASwapWhateverTheirSections(): void
+    {
+        $plain = Programme::fromArray(['id' => 42, 'section' => ['id' => 1], 'start' => ['date' => '2027-05-20 10:00:00'], 'end' => ['date' => '2027-05-20 11:00:00']]);
+        $other = Programme::fromArray(['id' => 43, 'section' => ['id' => 1], 'start' => ['date' => '2027-05-20 10:30:00'], 'end' => ['date' => '2027-05-20 11:30:00']]);
+        self::assertNotNull($plain);
+        self::assertNotNull($other);
+
+        self::assertSame([$plain], SheetBuilder::swapFrom(self::programme(11), [$plain]), 'a plain one held, a required target');
+        self::assertEquals([self::programme(11)], SheetBuilder::swapFrom($plain, [self::programme(11)]), 'the other way round');
+        self::assertSame([$other], SheetBuilder::swapFrom($plain, [$other]), 'both plain');
+    }
+
+    public function testAnOpenOverlapIsNoSwap(): void
     {
         self::assertSame('register', self::footer(11, [1, 30])?->state);
-        self::assertSame('register', self::footer(30, [10, 20])?->state, 'nor is a plain target');
+        self::assertSame([], SheetBuilder::swapFrom(self::programme(30), array_map(self::programme(...), [10, 20])), 'nor is an open target');
 
         // an auto-enrolled programme of a required section, over the target
         $fixed = Programme::fromArray(['id' => 41, 'section' => ['id' => 2], 'start' => ['date' => '2027-05-20 09:00:00'], 'end' => ['date' => '2027-05-20 12:00:00'], 'preregistered' => true]);
         self::assertNotNull($fixed);
-        self::assertSame([], SheetBuilder::swapFrom(self::programme(11), [$fixed], self::blocks()->getSections()));
+        self::assertSame([], SheetBuilder::swapFrom(self::programme(11), [$fixed]));
     }
 
     public function testAHeldProgrammeOffersUnregister(): void

@@ -18,13 +18,13 @@ use PHPUnit\Framework\TestCase;
 final class BlocksTest extends TestCase
 {
     /** A programme on 20 May 2027, its times `H:i`; '' for none. */
-    private static function programme(int $id, int $sectionId, string $start, string $end, bool $preregistered = false): Programme
+    private static function programme(int $id, int $sectionId, string $start, string $end, bool $preregistered = false, bool $open = false): Programme
     {
         $at = static fn(string $time): ?\DateTimeImmutable => $time === ''
             ? null
             : new \DateTimeImmutable('2027-05-20 ' . $time, Zone::prague());
 
-        return new Programme($id, 'Program', $sectionId, $at($start), $at($end), null, null, null, null, $preregistered);
+        return new Programme($id, 'Program', $sectionId, $at($start), $at($end), null, null, null, null, $preregistered, open: $open);
     }
 
     /** @return list<Programme> */
@@ -38,7 +38,7 @@ final class BlocksTest extends TestCase
             self::programme(20, 2, '14:30', '18:00'),
             self::programme(21, 3, '14:30', '16:00'),
             self::programme(22, 3, '16:00', '18:00'),
-            self::programme(30, 1, '09:00', '18:00'),
+            self::programme(30, 1, '09:00', '18:00', open: true),
         ];
     }
 
@@ -67,12 +67,73 @@ final class BlocksTest extends TestCase
         self::assertSame($ids, self::ids($block));
     }
 
-    public function testOverlappingProgrammesOfRequiredSectionsAreOneBlock(): void
+    public function testOverlappingProgrammesAreOneBlock(): void
     {
         $blocks = Blocks::of(self::programmes(), self::sections());
 
         self::assertCount(3, $blocks);
         self::assertBlock('blok-202705200900', '09:00', '12:30', [10, 11], $blocks[0]);
+    }
+
+    /** Whether picking is required is the section's word; that there is a pick to make is the programme's. */
+    public function testProgrammesOfAnySectionThatTakeEnrolmentMakeBlocks(): void
+    {
+        $blocks = Blocks::of([
+            self::programme(50, 1, '09:00', '11:00'),
+            self::programme(51, 1, '10:00', '12:00'),
+        ], self::sections());
+
+        self::assertCount(1, $blocks);
+        self::assertBlock('blok-202705200900', '09:00', '12:00', [50, 51], $blocks[0]);
+        self::assertFalse($blocks[0]->required);
+    }
+
+    /** It overlaps anything, so it would chain the whole day into one block. */
+    public function testAnOpenProgrammeIsLeftOut(): void
+    {
+        $morning = self::programme(10, 2, '09:00', '12:00');
+        $afternoon = self::programme(20, 2, '14:30', '18:00');
+
+        $blocks = Blocks::of([$morning, self::programme(30, 1, '09:00', '18:00', open: true), $afternoon], self::sections());
+
+        self::assertSame([[10], [20]], array_map(self::ids(...), $blocks));
+    }
+
+    public function testABlockIsRequiredWhenOneOfItsProgrammesIsInARequiredSection(): void
+    {
+        $optional = self::programme(50, 1, '14:00', '15:00');
+        $required = self::programme(51, 2, '14:00', '16:00');
+
+        $blocks = Blocks::of([$optional, $required], self::sections());
+
+        self::assertCount(1, $blocks);
+        self::assertBlock('blok-202705201400', '14:00', '16:00', [50, 51], $blocks[0]);
+        self::assertTrue($blocks[0]->required);
+        self::assertSame([true, true, true], array_column(Blocks::of(self::programmes(), self::sections()), 'required'));
+        self::assertSame([false, false, false], array_column(Blocks::of(self::programmes(), self::sections(required: false)), 'required'));
+    }
+
+    /** The two required ones do not overlap each other: the optional one between them makes one slot of all three. */
+    public function testAnOptionalProgrammeChainsTwoRequiredOnesIntoOneBlock(): void
+    {
+        $blocks = Blocks::of([
+            self::programme(50, 2, '09:00', '11:00'),
+            self::programme(51, 1, '10:00', '13:00'),
+            self::programme(52, 3, '12:00', '14:00'),
+        ], self::sections());
+
+        self::assertCount(1, $blocks);
+        self::assertBlock('blok-202705200900', '09:00', '14:00', [50, 51, 52], $blocks[0]);
+        self::assertTrue($blocks[0]->required);
+        self::assertSame(0, Blocks::missing($blocks, [50]));
+    }
+
+    public function testABlockOfOneIsABlock(): void
+    {
+        $blocks = Blocks::of([self::programme(50, 1, '14:00', '15:00')], self::sections());
+
+        self::assertCount(1, $blocks);
+        self::assertBlock('blok-202705201400', '14:00', '15:00', [50], $blocks[0]);
     }
 
     public function testTouchingProgrammesAreTwoBlocks(): void
@@ -92,7 +153,7 @@ final class BlocksTest extends TestCase
         self::assertBlock('blok-202705201430', '14:30', '18:00', [20, 21, 22], $blocks[2]);
     }
 
-    public function testPlainSectionsAutoenrolledAndUntimedProgrammesAreLeftOut(): void
+    public function testAutoenrolledUntimedAndUnlistedProgrammesAreLeftOut(): void
     {
         $blocks = Blocks::of([
             ...self::programmes(),
@@ -136,9 +197,12 @@ final class BlocksTest extends TestCase
         );
     }
 
-    public function testNoRequiredSectionIsNoBlocks(): void
+    public function testOnlyOpenAndAutoenrolledProgrammesAreNoBlocks(): void
     {
-        self::assertSame([], Blocks::of(self::programmes(), self::sections(required: false)));
+        self::assertSame([], Blocks::of([
+            self::programme(1, 2, '08:00', '09:00', preregistered: true),
+            self::programme(30, 2, '09:00', '18:00', open: true),
+        ], self::sections()));
         self::assertSame([], Blocks::of(self::programmes(), []));
     }
 

@@ -13,9 +13,9 @@ use PHPUnit\Framework\TestCase;
 final class AudienceTest extends TestCase
 {
     /** @param list<string> $roles @param list<string> $subcamps */
-    private static function programme(int $id = 1, array $roles = [], array $subcamps = [], bool $preregistered = false): Programme
+    private static function programme(int $id = 1, array $roles = [], array $subcamps = [], bool $preregistered = false, bool $open = false): Programme
     {
-        return new Programme($id, 'Program', 1, null, null, null, null, null, null, $preregistered, targetRoles: $roles, targetSubcamps: $subcamps);
+        return new Programme($id, 'Program', 1, null, null, null, null, null, null, $preregistered, targetRoles: $roles, targetSubcamps: $subcamps, open: $open);
     }
 
     /** @param list<Programme> $programmes */
@@ -185,5 +185,10 @@ final class AudienceTest extends TestCase
     public function testNobodyEnrolsInAnAutoenrolledProgramme(): void
     {
         self::assertFalse(Audience::canEnrol(self::programme(roles: ['ist'], preregistered: true), self::reader('ist', null)));
+    }
+
+    public function testNobodyEnrolsInAnOpenProgramme(): void
+    {
+        self::assertFalse(Audience::canEnrol(self::programme(roles: ['ist'], open: true), self::reader('ist', null)));
     }
 }

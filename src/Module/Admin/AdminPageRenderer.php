@@ -19,6 +19,7 @@ use App\Module\Admin\View\ReachRow;
 use App\Module\Admin\View\ReminderTarget;
 use App\Module\Admin\View\RoleOption;
 use App\Module\Admin\View\SubcampOption;
+use App\Program\Block;
 use App\Program\Blocks;
 use App\Program\Pending;
 use App\Program\ProgramDataException;
@@ -231,11 +232,11 @@ final class AdminPageRenderer
 
     /**
      * The reminders for Komu and the Dosah table, each with the participants it holds for: those
-     * with programmes to pick, on an event with blocks and only while its registration window is
-     * ahead or open (Pending::canStillPick()), and those with a deal unfinished, one target per
-     * deal, one that everybody has finished included. Read as roles() reads the roles: never
-     * cached across requests, once per request. The enrolments are not asked for when nobody
-     * could pick.
+     * with programmes to pick, on an event with a required block and only while its registration
+     * window is ahead or open (Pending::canStillPick()), and those with a deal unfinished, one
+     * target per deal, one that everybody has finished included. Read as roles() reads the roles:
+     * never cached across requests, once per request. The enrolments are not asked for when
+     * nobody could pick.
      *
      * @return list<ReminderTarget>|null null when a read failed: then none is offered
      */
@@ -265,7 +266,7 @@ final class AdminPageRenderer
         }
         $programmes = $this->provider->getPrograms();
         $sections = $this->provider->getSections();
-        if (Blocks::of($programmes, $sections) === []) {
+        if (!array_any(Blocks::of($programmes, $sections), static fn(Block $block): bool => $block->required)) {
             return [];
         }
 

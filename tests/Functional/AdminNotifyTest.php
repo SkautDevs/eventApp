@@ -7,6 +7,7 @@ namespace Tests\Functional;
 use App\Program\LocalProgramProvider;
 use App\Program\ProgramProviderInterface;
 use App\Program\Programme;
+use App\Program\Section;
 use App\Push\MessageRepository;
 use App\Push\PushSenderInterface;
 use App\Push\SubscriptionRepository;
@@ -1560,7 +1561,7 @@ final class AdminNotifyTest extends AppTestCase
         ], fixtureEvent: true);
     }
 
-    /** The local source of `blocks`: `down` names the reads that fail, `calls` counts the reads; `deals` replaces the deals. */
+    /** The local source of `blocks`: `down` names the reads that fail, `calls` counts the reads; `deals` and `sections` replace what is read. */
     private function blocksProvider(): DelegatingProvider
     {
         return new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
@@ -1572,6 +1573,9 @@ final class AdminNotifyTest extends AppTestCase
 
             /** @var list<\App\Program\DealGroup>|null */
             public ?array $deals = null;
+
+            /** @var array<int, Section>|null */
+            public ?array $sections = null;
 
             private function ask(string $read): void
             {
@@ -1586,6 +1590,11 @@ final class AdminNotifyTest extends AppTestCase
                 $this->ask('programmes');
 
                 return parent::getPrograms();
+            }
+
+            public function getSections(): array
+            {
+                return $this->sections ?? parent::getSections();
             }
 
             public function getPendingDeals(): array
@@ -1649,6 +1658,27 @@ final class AdminNotifyTest extends AppTestCase
 
         self::assertStringNotContainsString('Nemají vybrané programy', $html);
         self::assertStringNotContainsString('Připomenutí', $html);
+    }
+
+    /** Nobody has to pick in an optional block, so there is nobody to remind and the enrolments are not asked for. */
+    public function testAnEventWithOnlyOptionalBlocksOffersNoProgrammeReminder(): void
+    {
+        $provider = $this->blocksProvider();
+        $provider->sections = array_map(
+            static fn(Section $section): Section => new Section($section->id, $section->title, $section->description),
+            $provider->getSections(),
+        );
+        $app = $this->blocksApp($provider);
+        $csrf = $this->logIn($app, 'blocks-token');
+
+        $html = (string) $this->request($app, 'GET', '/admin/notify')->getBody();
+        self::assertStringNotContainsString('Nemají vybrané programy', $html);
+        self::assertStringContainsString(self::DEAL_OPTION, $html);
+        self::assertSame(0, $provider->calls['enrolments'] ?? 0);
+
+        $response = $this->request($app, 'POST', '/admin/notify', self::SEND + ['target' => 'pending:programmes', 'csrf' => $csrf, 'nonce' => $this->nonceOnPage($app)]);
+        self::assertSame(422, $response->getStatusCode());
+        self::assertCount(0, $this->sender->calls);
     }
 
     /** @return iterable<string, array{string, bool}> the clock, and whether the programmes reminder makes sense then */

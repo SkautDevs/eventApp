@@ -20,7 +20,7 @@ use Psr\Clock\ClockInterface;
  *   no file: no places are known and nothing is full). `enrolled` counts registered.json's own
  *   registrations already; the ones made in the app are added to it, and the fixture's own that
  *   the reader withdrew are taken off, never below 0. A row without the two counts, and one of
- *   an auto-enrolled or unknown programme, is left out.
+ *   an auto-enrolled, open or unknown programme, is left out.
  * - registered.json maps a participant id to their programme ids (`{"1": [3, 5]}`) and
  *   participants.json an id to a nickname (no file: no nicknames). Every event's fixture
  *   participant is id 1, and an event without registered.json has participant 1 with
@@ -53,9 +53,9 @@ use Psr\Clock\ClockInterface;
  *   there lists the programmes a register is refused for as kissj refuses a full one
  *   (`full`); nothing in the app writes it, a test or a developer does.
  * - Writes follow kissj's order of checks (contract 6.0): the session, `closed`, `notFound`,
- *   `notPossible`, `started` by this class's clock, `alreadyRegistered` or `notRegistered`,
- *   `conflict` (an overlap of two programmes of required sections, of which one is held),
- *   `full`. Its `notPaid`, `wrongRole` and `wrongSubcamp` are not played.
+ *   `notPossible`, `started` by this class's clock, `open` (what is registered for is open),
+ *   `alreadyRegistered` or `notRegistered`, `conflict` (an overlap of two programmes that take
+ *   enrolment, of which one is held), `full`. Its `notPaid`, `wrongRole` and `wrongSubcamp` are not played.
  * - As in kissj, a preregistered programme is in no participant's list: it belongs to a
  *   role, which the app does not know.
  *
@@ -308,7 +308,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
             $row = $file[$programme->id] ?? null;
             $capacity = is_array($row) ? ($row['capacity'] ?? null) : null;
             $enrolled = is_array($row) ? ($row['enrolled'] ?? null) : null;
-            if ($programme->preregistered || !is_int($capacity) || $capacity < 0 || !is_int($enrolled) || $enrolled < 0) {
+            if (!$programme->takesEnrolment() || !is_int($capacity) || $capacity < 0 || !is_int($enrolled) || $enrolled < 0) {
                 continue;
             }
             $moved = ($now[$programme->id] ?? 0) - ($before[$programme->id] ?? 0);
@@ -399,7 +399,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
     {
         $this->participantId($sessionToken);
         // kissj's plain-text 400 `Invalid withdrawFrom`, which is an outage and no refusal
-        if ($withdrawFrom === [] || count($withdrawFrom) > 10 || min($withdrawFrom) < 1 || array_unique($withdrawFrom) !== $withdrawFrom) {
+        if ($withdrawFrom === [] || count($withdrawFrom) > self::SWAP_LIMIT || min($withdrawFrom) < 1 || array_unique($withdrawFrom) !== $withdrawFrom) {
             throw new ProgramUnavailableException('A swap withdraws from one to ten distinct programmes');
         }
         $this->write($sessionToken, $programmeId, $withdrawFrom);
@@ -437,7 +437,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
             $mine = $this->registrations($state)[$participantId] ?? [];
             $programme = null;
             if ($target !== null) {
-                $programme = $this->changeable($target, $now);
+                $programme = $this->changeable($target, $now, enrolling: true);
                 if (in_array($target, $mine, true)) {
                     throw new RegistrationRefusedException('alreadyRegistered');
                 }
@@ -465,8 +465,11 @@ final class LocalProgramProvider implements ProgramProviderInterface
         });
     }
 
-    /** The programme, or kissj's refusal of any change to it: `notFound`, `notPossible`, `started`. */
-    private function changeable(int $id, \DateTimeImmutable $now): Programme
+    /**
+     * The programme, or kissj's refusal of any change to it: `notFound`, `notPossible`,
+     * `started`, and `open` for an enrolment alone, because one held may be given back.
+     */
+    private function changeable(int $id, \DateTimeImmutable $now, bool $enrolling = false): Programme
     {
         $programme = array_find($this->getPrograms(), static fn(Programme $candidate): bool => $candidate->id === $id)
             ?? throw new RegistrationRefusedException('notFound');
@@ -476,25 +479,25 @@ final class LocalProgramProvider implements ProgramProviderInterface
         if ($programme->start !== null && $programme->start <= $now) {
             throw new RegistrationRefusedException('started');
         }
+        if ($enrolling && $programme->open) {
+            throw new RegistrationRefusedException('open');
+        }
 
         return $programme;
     }
 
     /**
-     * Whether the programme overlaps one of the held ones and both are of a required
-     * section, the same or not. One that ends as the other starts does not overlap it.
+     * Whether the programme overlaps one of the held ones and both take enrolment, whatever
+     * their sections. One that ends as the other starts does not overlap it.
      *
      * @param list<int> $held programme ids
      */
     private function conflicts(Programme $programme, array $held): bool
     {
-        $sections = $this->getSections();
-        $required = static fn(Programme $one): bool => ($sections[$one->sectionId] ?? null)?->required === true;
-
-        return $required($programme) && array_any(
+        return $programme->takesEnrolment() && array_any(
             $this->getPrograms(),
             static fn(Programme $other): bool => in_array($other->id, $held, true)
-                && $required($other)
+                && $other->takesEnrolment()
                 && $programme->start !== null && $programme->end !== null && $other->start !== null && $other->end !== null
                 && $programme->start < $other->end && $other->start < $programme->end,
         );

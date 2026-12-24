@@ -184,13 +184,14 @@ final class ShowAction
             static fn(Programme $programme): string => sprintf('%s#section-%d-program-%d', $address, $programme->sectionId, $programme->id),
         );
         $byId = array_column(ScheduleBuilder::withUniqueIds($all), null, 'id');
+        $held = array_map(static fn(Programme $programme): Programme => $byId[$programme->id] ?? $programme, $mine);
         $details = [];
         foreach ($schedule->details as $detail) {
             $details[] = $detail->completed(
                 $messages[$detail->id] ?? [],
                 $window === null && $paired
                     ? null
-                    : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now, isset($byId[$detail->id]) ? SheetBuilder::swapFrom($byId[$detail->id], $mine, $sections) : []),
+                    : SheetBuilder::footer($detail, $paired, $mineRead, $window ?? new RegistrationWindow(null, null), $now, isset($byId[$detail->id]) ? SheetBuilder::swapFrom($byId[$detail->id], $held) : []),
                 $this->placeHref($detail, $places, $routes),
                 SheetBuilder::audience($detail->targetSubcamps, $subcampNames),
                 ChoiceBuilder::places($occupancy[$detail->id] ?? null),

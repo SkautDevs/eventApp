@@ -9,6 +9,7 @@ use App\Http\FormField;
 use App\Http\RefusalPage;
 use App\Http\SameOrigin;
 use App\Http\WriteResponse;
+use App\Program\ProgramProviderInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Routing\RouteContext;
@@ -24,9 +25,6 @@ use Slim\Routing\RouteContext;
  */
 final class SwapAction
 {
-    /** The most programmes one swap gives up. */
-    private const int MOST = 5;
-
     /** The 403 page's message for a cross-site form. */
     private const string CROSS_SITE = 'Zápis na program se nepodařil. Načti stránku a zkus to znovu.';
 
@@ -55,14 +53,14 @@ final class SwapAction
     }
 
     /**
-     * The form's `misto[]`: one to MOST distinct positive integers, in the form's order.
-     * Anything else is no list at all, [].
+     * The form's `misto[]`: one to ProgramProviderInterface::SWAP_LIMIT distinct positive
+     * integers, in the form's order. Anything else is no list at all, [].
      *
      * @return list<int>
      */
     private static function withdrawFrom(mixed $field): array
     {
-        if (!is_array($field) || count($field) > self::MOST) {
+        if (!is_array($field) || count($field) > ProgramProviderInterface::SWAP_LIMIT) {
             return [];
         }
         $ids = [];

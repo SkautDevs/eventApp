@@ -270,26 +270,26 @@ final class OfflineTest extends BrowserTestCase
      */
     public function testAnInPlaceRegistrationIsCarriedIntoTheOfflineCopy(): void
     {
-        self::freezeServerClock(self::BEFORE_KORBO);
-        self::resetStubState();
-        self::visit('/korbo26/');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::resetStubState('blocks');
+        self::visit('/blocks/');
         // before any other page: one still loading when the worker claims its pages stays without it
-        $cache = self::waitForPrecache('korbo26');
-        self::pair();
-        self::visit('/korbo26/programy');
+        $cache = self::waitForPrecache('blocks');
+        self::pair('blocks');
+        self::visit('/blocks/programy');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
-        self::script('document.querySelector(\'.tl-card[data-key="1"]\').click(); window.__marker = true;');
-        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="1"]\') !== null;');
+        self::script('document.querySelector(\'.tl-card[data-key="12"]\').click(); window.__marker = true;');
+        self::waitFor('return document.querySelector(\'.sheet.is-open .sheet-body.is-open[data-pg-detail="12"]\') !== null;');
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('const t = document.querySelector("[data-toast] strong"); return t !== null && t.textContent.indexOf("Zapsáno: ") === 0;', [], 20);
         self::assertTrue(self::script('return window.__marker === true;'), 'the register loaded a new document');
-        self::waitForCachedPage($cache, '/korbo26/programy', '<a class="tl-card is-registered" href="/korbo26/programy#section-1-program-1"');
+        self::waitForCachedPage($cache, '/blocks/programy', '<a class="tl-card is-registered" href="/blocks/programy#section-2-program-12"');
 
         self::stopServer();
-        self::visit('/korbo26/programy');
-        self::waitFor('return document.querySelector(\'.tl-card.is-registered[data-key="1"]\') !== null;');
-        self::resetStubState();
+        self::visit('/blocks/programy');
+        self::waitFor('return document.querySelector(\'.tl-card.is-registered[data-key="12"]\') !== null;');
+        self::resetStubState('blocks');
     }
 
     /** A swap answered in place is purged for and refilled after the same way: obrok27's participant 1 gives up 48 for 87. */

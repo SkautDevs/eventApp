@@ -60,6 +60,7 @@ final class Obrok27DemoDataTest extends TestCase
             static fn(Block $block): string => $block->start->format('Y-m-d H:i') . ' – ' . $block->end->format('Y-m-d H:i'),
             $this->blocks(),
         ));
+        self::assertSame(array_fill(0, 9, true), array_column($this->blocks(), 'required'));
     }
 
     public function testSpolecnyProgramIsAutoenrolled(): void

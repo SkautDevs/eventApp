@@ -8,6 +8,7 @@ use App\Module\Programs\RegistrationWriter;
 use App\Module\Programs\SheetBuilder;
 use App\Module\Programs\View\Sheet;
 use App\Module\Programs\View\SheetFooter;
+use App\Program\Participant;
 use App\Program\ProgramProviderInterface;
 use App\Program\RegistrationRefusedException;
 use App\Program\RegistrationWindow;
@@ -80,7 +81,7 @@ final class ProgramRegistrationTest extends AppTestCase
                 return $this->window === null ? parent::getRegistrationWindow() : ($this->window)();
             }
 
-            public function getParticipant(string $sessionToken): \App\Program\Participant
+            public function getParticipant(string $sessionToken): Participant
             {
                 return $this->participant === null ? parent::getParticipant($sessionToken) : ($this->participant)();
             }
@@ -126,6 +127,14 @@ final class ProgramRegistrationTest extends AppTestCase
             }
         }
         self::fail("no programme {$id}");
+    }
+
+    private function programme(int $id): Programme
+    {
+        return array_find(
+            (new LocalProgramProvider(self::FIXTURES, $this->stubState))->getPrograms(),
+            static fn(Programme $programme): bool => $programme->id === $id,
+        ) ?? throw new \LogicException("no programme {$id}");
     }
 
     /** @param array<string, string> $body */
@@ -723,6 +732,25 @@ final class ProgramRegistrationTest extends AppTestCase
         );
     }
 
+    /**
+     * A session entry stored by the release before does not say that a held programme is open;
+     * the programme list does, and nobody is asked to give an open programme up for another.
+     */
+    public function testAHeldOpenProgrammeIsNeverGivenUpInASwap(): void
+    {
+        $row = $this->programme(30)->toArray();
+        unset($row['open']);
+        $held = Programme::fromArray($row);
+        self::assertNotNull($held);
+        $app = $this->event(participant: static fn(): Participant => new Participant(1, null, [$held], 'ist'));
+        $this->loginAs($app);
+
+        $html = $this->html($app);
+
+        self::assertStringContainsString('action="/blocks/programy/22/prihlasit"', self::sheet($html, 22));
+        self::assertStringNotContainsString('/vymenit"', self::sheet($html, 22));
+    }
+
     public function testASwapMovesThePick(): void
     {
         $app = $this->blocks();
@@ -760,6 +788,27 @@ final class ProgramRegistrationTest extends AppTestCase
         $this->swap($app, 11, ['misto' => ['22', '12']]);
 
         self::assertSame([[11, [22, 12]]], $swaps->getArrayCopy());
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function longSwaps(): iterable
+    {
+        yield 'six' => [6];
+        yield 'ten, the most KissJ takes' => [10];
+    }
+
+    #[DataProvider('longSwaps')]
+    public function testASwapGivesUpAsManyProgrammesAsKissjTakes(int $count): void
+    {
+        $swaps = new \ArrayObject();
+        $app = $this->blocks(swaps: $swaps);
+        $this->loginAs($app);
+        $ids = range(101, 100 + $count);
+
+        $response = $this->swap($app, 11, ['misto' => array_map(strval(...), $ids)], ['X-Write' => '1']);
+
+        self::assertStringContainsString('"ok":true', (string) $response->getBody());
+        self::assertSame([[11, $ids]], $swaps->getArrayCopy());
     }
 
     public function testASwapIntoAFullProgrammeKeepsThePick(): void
@@ -812,7 +861,7 @@ final class ProgramRegistrationTest extends AppTestCase
             'beyond an integer' => [['misto' => ['99999999999999999999']]],
             'a nested list' => [['misto' => [['10']]]],
             'a scalar' => [['misto' => '10']],
-            'six ids' => [['misto' => ['10', '12', '20', '21', '22', '30']]],
+            'eleven ids' => [['misto' => array_map(strval(...), range(1, 11))]],
             'a duplicate' => [['misto' => ['10', '10']]],
         ];
     }
@@ -883,7 +932,7 @@ final class ProgramRegistrationTest extends AppTestCase
 
         self::assertSame('Volno 8 z 30', self::placesFact($html, 10));
         self::assertSame('Plno', self::placesFact($html, 21));
-        self::assertSame('Volno 30 z 30', self::placesFact($html, 30), 'a programme outside every block');
+        self::assertNull(self::placesFact($html, 30), 'an open programme has no places to count');
         self::assertNull(self::placesFact($html, 1), 'an auto-enrolled one has none');
         // korbo26 has neither blocks nor occupancy.json
         self::assertStringNotContainsString('data-places', $this->html($this->createApp('korbo26')));

@@ -51,7 +51,7 @@ final class ChecklistTest extends TestCase
     private static function blocks(int $count): array
     {
         return array_map(
-            static fn(int $id): Block => new Block('blok-' . $id, self::at('2027-05-20 09:00'), self::at('2027-05-20 10:00'), [self::programme($id)]),
+            static fn(int $id): Block => new Block('blok-' . $id, self::at('2027-05-20 09:00'), self::at('2027-05-20 10:00'), [self::programme($id)], true),
             $count === 0 ? [] : range(1, $count),
         );
     }

@@ -91,12 +91,13 @@ final class Audience
     }
 
     /**
-     * Whether kissj lets $reader enrol in $programme, its time, places and window aside: not an
-     * auto-enrolled one, and offered to them by kissj's strict rule. Role `ot` has no shortcut.
+     * Whether kissj lets $reader enrol in $programme, its time, places and window aside: one that
+     * takes enrolment, neither auto-enrolled nor open, and offered to them by kissj's strict rule.
+     * Role `ot` has no shortcut.
      */
     public static function canEnrol(Programme $programme, Participant $reader): bool
     {
-        return !$programme->preregistered && self::isOfferedTo($programme, $reader);
+        return $programme->takesEnrolment() && self::isOfferedTo($programme, $reader);
     }
 
     /**

@@ -655,7 +655,7 @@ final class LocalProgramProviderTest extends TestCase
     public function testOccupancyComesFromItsFileAndCountsTheAppsRegistrations(): void
     {
         $provider = $this->blocks();
-        self::assertSame([10, 11, 12, 20, 21, 22, 30], array_keys($provider->getOccupancy()));
+        self::assertSame([10, 11, 12, 20, 21, 22], array_keys($provider->getOccupancy()));
         self::assertEquals(new Occupancy(5, 0), $provider->getOccupancy()[12]);
         // registered.json's own picks are inside the file's count already
         self::assertEquals(new Occupancy(30, 22), $provider->getOccupancy()[10]);
@@ -850,15 +850,62 @@ final class LocalProgramProviderTest extends TestCase
         self::assertSame([11, 12], self::held($provider, 4), '12 starts as 11 ends');
     }
 
-    public function testAnOverlapWithAPlainSectionIsAllowed(): void
+    public function testAnOverlapOfTwoProgrammesWithEnrolmentIsAConflictWhateverTheirSections(): void
+    {
+        $at = static fn(string $time): array => ['date' => '2098-05-20 ' . $time . ':00'];
+        $this->withFixtures(
+            [
+                'sections.json' => [['id' => 1, 'name' => 'Společný program'], ['id' => 2, 'name' => 'Dílny', 'isRequired' => true]],
+                'programs.json' => [
+                    ['id' => 1, 'section' => ['id' => 1], 'start' => $at('09:00'), 'end' => $at('11:00')],
+                    ['id' => 2, 'section' => ['id' => 1], 'start' => $at('10:00'), 'end' => $at('12:00')],
+                    ['id' => 3, 'section' => ['id' => 2], 'start' => $at('10:00'), 'end' => $at('12:00')],
+                    ['id' => 4, 'section' => ['id' => 2], 'start' => $at('09:00'), 'end' => $at('18:00'), 'open' => true],
+                ],
+                'registered.json' => ['1' => [1], '2' => [3], '3' => [4]],
+                'registration.json' => ['start' => '2020-01-01T00:00:00+01:00', 'end' => '2099-01-01T00:00:00+01:00'],
+            ],
+            static function (LocalProgramProvider $provider): void {
+                self::assertSame('conflict', self::refusal(static fn() => $provider->register(self::token(1), 2)), 'both plain');
+                self::assertSame('conflict', self::refusal(static fn() => $provider->register(self::token(1), 3)), 'a plain one held');
+                self::assertSame('conflict', self::refusal(static fn() => $provider->register(self::token(2), 1)), 'a plain target');
+
+                $provider->register(self::token(3), 3);
+                self::assertSame([3, 4], self::held($provider, 3), 'an open one held overlaps nothing');
+            },
+        );
+    }
+
+    /** kissj's order: the lock of a started programme, then `open`, for a register and a swap's target alone. */
+    public function testEnrollingInAnOpenProgrammeIsRefusedAsOpen(): void
     {
         $provider = $this->blocks();
-        $provider->register(self::token(1), 30);
-        self::assertSame([10, 30], self::held($provider, 1));
 
-        // and the other way round: the plain one is held first
-        $provider->register(self::token(1), 20);
-        self::assertSame([10, 20, 30], self::held($provider, 1));
+        self::assertSame('open', self::refusal(fn() => $provider->register(self::token(1), 30)));
+        self::assertSame('open', self::refusal(fn() => $provider->swap(self::token(1), 30, [10])));
+        self::assertSame([10], self::held($provider, 1));
+        self::assertSame('started', self::refusal(fn() => $this->blocks(self::STARTED)->register(self::token(1), 30)));
+    }
+
+    /** One that an organiser assigned may be given back, alone or in a swap. */
+    public function testAnOpenProgrammeMayBeWithdrawnFrom(): void
+    {
+        file_put_contents($this->stateDir . '/blocks.json', json_encode(['registrations' => ['1' => [10, 30], '2' => [30]]], JSON_THROW_ON_ERROR));
+        $provider = $this->blocks();
+
+        $provider->unregister(self::token(1), 30);
+        self::assertSame([10], self::held($provider, 1));
+        $provider->swap(self::token(2), 12, [30]);
+        self::assertSame([12], self::held($provider, 2));
+    }
+
+    public function testOccupancyLeavesOutOpenProgrammes(): void
+    {
+        $file = json_decode((string) file_get_contents(dirname(__DIR__) . '/fixtures/events/blocks/fixtures/occupancy.json'), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertIsArray($file);
+        self::assertArrayHasKey(30, $file);
+        self::assertArrayNotHasKey(30, $this->blocks()->getOccupancy());
     }
 
     public function testSwapWithdrawsTheListedAndRegistersTheTarget(): void

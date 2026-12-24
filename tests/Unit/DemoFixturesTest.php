@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\EventConfig;
+use App\Program\Block;
+use App\Program\Blocks;
 use App\Program\KissjProgramProvider;
+use App\Program\LocalProgramProvider;
 use App\Program\Programme;
 use App\Program\Registration;
 use GuzzleHttp\Client;
@@ -116,6 +119,11 @@ final class DemoFixturesTest extends TestCase
         }
         self::assertCount(39, $withEnrolment);
         self::assertEqualsCanonicalizing($withEnrolment, array_keys($occupancy));
+
+        $provider = new LocalProgramProvider(self::root() . '/events/miquik26/fixtures', sys_get_temp_dir() . '/demo-fixtures-test-unused');
+        $blocks = Blocks::of($provider->getPrograms(), $provider->getSections());
+        self::assertSame([true, true, true], array_column($blocks, 'required'));
+        self::assertSame([13, 13, 13], array_map(static fn(Block $block): int => count($block->programmes), $blocks));
     }
 
     #[DataProvider('events')]

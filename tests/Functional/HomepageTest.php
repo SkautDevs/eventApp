@@ -8,6 +8,7 @@ use App\Program\LocalProgramProvider;
 use App\Program\Participant;
 use App\Program\ProgramProviderInterface;
 use App\Program\Programme;
+use App\Program\Section;
 use App\Push\MessageRepository;
 use DateTimeImmutable;
 use LogicException;
@@ -273,6 +274,23 @@ final class HomepageTest extends AppTestCase
         // a link out of the app opens in a new tab and says so; one inside it does neither
         self::assertMatchesRegularExpression('#<a class="checklist-row" href="https://deal\.example/sfh\#token=t1" target="_blank" rel="noopener">.*?\(otevře se v nové záložce\)</span></a>#s', $html);
         self::assertStringContainsString('<a class="checklist-row" href="/blocks/programy/vyber">', $html);
+    }
+
+    /** Nobody is asked to pick in an optional block: no item, before the window or in it. */
+    public function testOnlyOptionalBlocksLeaveNoProgrammesItem(): void
+    {
+        foreach ([self::BEFORE, self::OPEN] as $at) {
+            $provider = new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+                public function getSections(): array
+                {
+                    return array_map(static fn(Section $section): Section => new Section($section->id, $section->title, $section->description), parent::getSections());
+                }
+            };
+            $app = $this->blocks($at, [ProgramProviderInterface::class => $provider]);
+            $this->loginAs($app, 1);
+
+            self::assertSame([self::DEAL, self::PAID], self::checklist($this->home($app)), $at);
+        }
     }
 
     /** An item's state is in words too, not only in its icon. */

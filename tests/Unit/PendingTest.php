@@ -56,11 +56,14 @@ final class PendingTest extends TestCase
         return new Registration($status, null, null, null, $deals);
     }
 
-    /** @param list<int> $held programme ids */
-    private static function reader(array $held, ?Registration $registration = null, ?string $role = 'ist'): Participant
+    /**
+     * @param list<int> $held programme ids
+     * @param list<Programme> $extra what $held may name beside the fixture's programmes
+     */
+    private static function reader(array $held, ?Registration $registration = null, ?string $role = 'ist', array $extra = []): Participant
     {
         $programmes = array_values(array_filter(
-            [...self::programmes(), self::foreign()],
+            [...self::programmes(), self::foreign(), ...$extra],
             static fn(Programme $programme): bool => in_array($programme->id, $held, true),
         ));
 
@@ -71,6 +74,12 @@ final class PendingTest extends TestCase
     private static function foreign(): Programme
     {
         return new Programme(50, 'Pro hosty', 2, self::at('2027-05-20 12:00'), self::at('2027-05-20 14:00'), null, null, null, null, false, targetRoles: ['guest']);
+    }
+
+    /** A programme of the plain section that takes enrolment, offered to `ist` and `tl`. */
+    private static function optional(string $start, string $end): Programme
+    {
+        return new Programme(70, 'Lukostřelba', 1, self::at('2027-05-20 ' . $start), self::at('2027-05-20 ' . $end), null, null, null, null, false, targetRoles: ['ist', 'tl']);
     }
 
     /**
@@ -200,6 +209,106 @@ final class PendingTest extends TestCase
 
         self::assertSame(['programmes'], self::pending(self::reader([10, 21]), programmes: $programmes));
         self::assertSame([], self::pending(self::reader([10, 21, 50]), programmes: $programmes));
+    }
+
+    /**
+     * The block is required for its lecture alone: once that has started, nobody is asked for the
+     * optional workshop beside it, though it can still be picked.
+     */
+    public function testABlockIsLeftOutOnceItsRequiredProgrammesHaveStarted(): void
+    {
+        $programmes = [
+            new Programme(80, 'Přednáška', 2, self::at('2027-05-21 09:00'), self::at('2027-05-21 10:30'), null, null, null, null, false, targetRoles: ['ist']),
+            new Programme(81, 'Dílna', 1, self::at('2027-05-21 10:00'), self::at('2027-05-21 12:00'), null, null, null, null, false, targetRoles: ['ist']),
+        ];
+        $reader = self::reader([], self::registration('paid'));
+        $enrolments = [new ParticipantEnrolment(1, 'ist', null, [])];
+        $keys = static fn(string $now): array => self::keys(Pending::blocksFor($reader, $programmes, self::sections(), self::at($now)));
+        $missing = static fn(string $now): array => Pending::participantsMissingProgrammes($enrolments, $programmes, self::sections(), self::at($now));
+
+        self::assertSame(['blok-202705210900'], $keys('2027-05-21 08:00'));
+        self::assertSame([1], $missing('2027-05-21 08:00'));
+        self::assertSame([], $keys('2027-05-21 09:15'));
+        self::assertSame([], $missing('2027-05-21 09:15'));
+    }
+
+    /** A required programme the reader holds but may not enrol in asks nothing of them. */
+    public function testARequiredProgrammeOfAnotherRoleDoesNotMakeABlockRequired(): void
+    {
+        $programmes = [self::foreign(), self::optional('13:00', '15:00')];
+
+        self::assertSame([], Pending::blocksFor(self::reader([50]), $programmes, self::sections(), self::at(self::BEFORE)));
+    }
+
+    /** Nobody is asked to pick in a block without a programme of a required section. */
+    public function testAnOptionalBlockIsNotPending(): void
+    {
+        $programmes = [...self::programmes(), self::optional('19:00', '20:00')];
+        $reader = self::reader([10, 12, 21], self::registration('paid'));
+
+        self::assertSame(
+            ['blok-202705200900', 'blok-202705201230', 'blok-202705201430'],
+            self::keys(Pending::blocksFor($reader, $programmes, self::sections(), self::at(self::BEFORE))),
+        );
+        self::assertSame([], self::pending($reader, programmes: $programmes));
+        self::assertSame([], Pending::participantsMissingProgrammes([new ParticipantEnrolment(1, 'ist', null, [10, 12, 21])], $programmes, self::sections(), self::at(self::BEFORE)));
+    }
+
+    /** It overlaps 12 alone, so whoever holds it has picked in 12's block. */
+    public function testAnOptionalPickFillsTheRequiredBlockItOverlaps(): void
+    {
+        $optional = self::optional('13:00', '14:00');
+        $programmes = [...self::programmes(), $optional];
+
+        self::assertSame(['programmes'], self::pending(self::reader([10, 21]), programmes: $programmes));
+        self::assertSame([], self::pending(self::reader([10, 21, 70], extra: [$optional]), programmes: $programmes));
+    }
+
+    /** 30 runs over all three blocks, and an organiser may assign it: KissJ lets the reader pick beside it. */
+    public function testAnAssignedOpenProgrammeFillsNoBlock(): void
+    {
+        $reader = self::reader([30]);
+        $blocks = Pending::blocksFor($reader, self::programmes(), self::sections(), self::at(self::BEFORE));
+
+        self::assertSame(3, Pending::missingBlocks($reader, $blocks));
+        self::assertSame([[10, 11], [12], [20, 21, 22]], array_map(static fn(Block $block): array => array_column($block->programmes, 'id'), $blocks));
+    }
+
+    /** A session entry of the release before does not say that 30 is open; the programme list does. */
+    public function testAHeldProgrammeThatDoesNotSayItIsOpenFillsNoBlock(): void
+    {
+        $open = array_find(self::programmes(), static fn(Programme $programme): bool => $programme->id === 30);
+        self::assertNotNull($open);
+        $row = $open->toArray();
+        unset($row['open']);
+        $held = Programme::fromArray($row);
+        self::assertNotNull($held);
+        $reader = new Participant(1, null, [$held], 'ist');
+
+        $blocks = Pending::blocksFor($reader, self::programmes(), self::sections(), self::at(self::BEFORE));
+
+        self::assertCount(3, Pending::unpicked($reader, $blocks));
+    }
+
+    public function testUnpickedListsTheBlocksWithoutAHeldProgramme(): void
+    {
+        $reader = self::reader([12], self::registration('paid'));
+        $blocks = Pending::blocksFor($reader, self::programmes(), self::sections(), self::at(self::BEFORE));
+
+        self::assertSame([$blocks[0], $blocks[2]], Pending::unpicked($reader, $blocks));
+        self::assertSame(2, Pending::missingBlocks($reader, $blocks));
+        self::assertSame([], Pending::unpicked(self::reader([10, 12, 21]), $blocks));
+    }
+
+    #[DataProvider('unpaidStatuses')]
+    public function testAReaderWhoHasNotPaidHasNothingUnpicked(string $status): void
+    {
+        $reader = self::reader([], self::registration($status));
+        $blocks = Pending::blocksFor($reader, self::programmes(), self::sections(), self::at(self::BEFORE));
+
+        self::assertCount(3, $blocks);
+        self::assertSame([], Pending::unpicked($reader, $blocks));
+        self::assertSame(0, Pending::missingBlocks($reader, $blocks));
     }
 
     /** A block that holds nothing the reader could enrol in is no block of theirs, even with a pick in it. */

@@ -14,9 +14,9 @@ use PHPUnit\Framework\Attributes\Group;
  * sheet opens on `:target`, and its close row is a link to `#zavrit`, which names nothing.
  * A Harmonogram day chip links `?den=<YYYYMMDD>`, a list's chip its day's id on the address,
  * and the zoom pair, which only the script drives, is hidden.
- * Moje and the sheet's register and unregister forms need a paired reader: those cases run
- * on korbo26, whose local source keeps registrations in the stub state, put back to the
- * fixtures before every test (resetStubState()), and pair the script-off way. The
+ * Moje and the sheet's register and unregister forms need a paired reader: Moje runs on korbo26
+ * and the forms on the `blocks` fixture event, whose local sources keep registrations in the
+ * stub state, put back to the fixtures (resetStubState()), and pair the script-off way. The
  * gallery and thumbnail cases run on korbo26 too, whose demo photos the sheet and the rows
  * show without a script.
  */
@@ -39,6 +39,9 @@ final class NoJsProgramTest extends NoJsTestCase
 
     /** Volejbal on korbo26: not the fixture participant's, not preregistered. */
     private const string VOLEJBAL = '1';
+
+    /** Šifry on `blocks`: takes enrolment, not the fixture participant's, and overlaps nothing of theirs. */
+    private const string SIFRY = '12';
 
     protected function setUp(): void
     {
@@ -325,26 +328,27 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testRegisterAndUnregisterFromASheetLandWithTheSheetOpen(): void
     {
-        self::freezeServerClock(self::BEFORE_KORBO);
-        self::pairWithoutScript('korbo26');
-        self::visit('/korbo26/programy/seznam');
-        self::follow('#pg-view-overview a.pl-open[data-pg-open="' . self::VOLEJBAL . '"]');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::resetStubState('blocks');
+        self::pairWithoutScript('blocks');
+        self::visit('/blocks/programy/seznam');
+        self::follow('#pg-view-overview a.pl-open[data-pg-open="' . self::SIFRY . '"]');
         self::assertSame('Zapsat program', self::text('.sheet-body:target .sheet-footer button'));
 
         self::follow('.sheet-body:target .sheet-footer button');
 
-        self::assertSame('/korbo26/programy/seznam#section-1-program-1', self::path(), 'the register lands on the sheet, on Seznam');
+        self::assertSame('/blocks/programy/seznam#section-2-program-12', self::path(), 'the register lands on the sheet, on Seznam');
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open again');
-        self::assertSame(self::VOLEJBAL, self::attribute('.sheet-body:target', 'data-pg-detail'));
+        self::assertSame(self::SIFRY, self::attribute('.sheet-body:target', 'data-pg-detail'));
         self::assertSame('Zrušit zápis', self::text('.sheet-body:target .sheet-footer button'));
-        self::assertSame('Zapsáno: Volejbal', self::text('[data-toast] strong'));
+        self::assertSame('Zapsáno: Šifry', self::text('[data-toast] strong'));
 
         // one tap: without a script nothing asks first, the form posts
         self::follow('.sheet-body:target .sheet-footer button');
 
-        self::assertSame('/korbo26/programy/seznam#section-1-program-1', self::path(), 'the unregister lands on the sheet too');
+        self::assertSame('/blocks/programy/seznam#section-2-program-12', self::path(), 'the unregister lands on the sheet too');
         self::assertTrue(self::displayed('.sheet-body:target'), 'the sheet is open again');
-        self::assertSame('Zápis zrušen: Volejbal', self::text('[data-toast] strong'));
+        self::assertSame('Zápis zrušen: Šifry', self::text('[data-toast] strong'));
         self::assertSame('Zapsat program', self::text('.sheet-body:target .sheet-footer button'));
     }
 
@@ -355,19 +359,20 @@ final class NoJsProgramTest extends NoJsTestCase
      */
     public function testRegisterThenBackKeepsTodaysBehaviour(): void
     {
-        self::freezeServerClock(self::BEFORE_KORBO);
-        self::pairWithoutScript('korbo26');
-        self::visit('/korbo26/programy');
-        self::follow(self::OPENERS['timeline'] . '[data-pg-open="' . self::VOLEJBAL . '"]');
+        self::freezeServerClock(self::BLOCKS_OPEN);
+        self::resetStubState('blocks');
+        self::pairWithoutScript('blocks');
+        self::visit('/blocks/programy/harmonogram');
+        self::follow(self::OPENERS['timeline'] . '[data-pg-open="' . self::SIFRY . '"]');
         self::follow('.sheet-body:target .sheet-footer button');
-        self::assertSame('Zapsáno: Volejbal', self::text('[data-toast] strong'));
+        self::assertSame('Zapsáno: Šifry', self::text('[data-toast] strong'));
 
         self::$browser->back();
         // a WebDriver command that waits for the page Back loads
         self::$browser->findElement(WebDriverBy::cssSelector('html'));
 
-        self::assertStringStartsWith('/korbo26/programy', self::path(), 'Back stays on the Program screen');
-        self::assertTrue(self::present('main > section.screen[data-screen="/korbo26/programy"]'), 'the Program screen');
+        self::assertStringStartsWith('/blocks/programy', self::path(), 'Back stays on the Program screen');
+        self::assertTrue(self::present('main > section.screen[data-screen="/blocks/programy"]'), 'the Program screen');
         self::assertTrue(self::present('.pg[data-pg-root]'), 'a Program page, not a broken one');
         self::assertFalse(self::present('.error-page'), 'no error page');
     }

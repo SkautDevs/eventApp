@@ -11,7 +11,7 @@ use Facebook\WebDriver\WebDriverKeys;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Registration from the sheet, in a real Chrome on korbo26, paired: shell/write.js sends
+ * Registration from the sheet, in a real Chrome on the `blocks` fixture event, paired: shell/write.js sends
  * the form, the server answers whether kissj took it, the button switches (or stays) at
  * once, and the loader refreshes the screens in place under the open sheet: no new
  * document, the sheet open on the same programme, the toast that says what happened
@@ -26,25 +26,29 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('browser')]
 final class ProgramRegisterTest extends BrowserTestCase
 {
-    /** Volejbal, on the first day's page: not the fixture participant's, not preregistered. */
-    private const string ID = '1';
+    /** Its first day, whose Program opens on Harmonogram: the window is open and no programme has started. */
+    private const string FIRST_DAY = '2027-05-19T12:00:00+02:00';
 
-    /** Hennování a zaplétání copánků, on the first day's page: not the participant's either. */
-    private const string OTHER = '2';
+    /** Šifry: takes enrolment, not the fixture participant's, and overlaps nothing of theirs. */
+    private const string ID = '12';
 
-    /** Speed dating: one of the fixture participant's own, not preregistered. */
-    private const string MINE = '5';
+    /** Improliga: the same, and it does not overlap Šifry either. */
+    private const string OTHER = '22';
+
+    /** Lezení: the fixture participant's own. */
+    private const string MINE = '10';
 
     protected function setUp(): void
     {
         parent::setUp();
-        self::resetStubState();
-        self::freezeServerClock(self::BEFORE_KORBO);
+        self::resetStubState('blocks');
+        self::freezeServerClock(self::FIRST_DAY);
+        self::pinClock(self::FIRST_DAY);
     }
 
     private static function openProgramScreen(): void
     {
-        self::visit('/korbo26/programy');
+        self::visit('/blocks/programy');
         self::waitFor('return document.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
     }
 
@@ -105,7 +109,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testRegisteringAndUnregisteringFromTheSheet(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openProgramScreen();
         self::script('document.querySelector(\'[data-pg-root] [data-pg-zoom="in"]\').click();');
         self::script('document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').click();');
@@ -123,11 +127,11 @@ final class ProgramRegisterTest extends BrowserTestCase
             ['busy' => false, 'button' => 'Zrušit zápis', 'focusInside' => true, 'open' => true, 'registered' => true, 'sameDocument' => true],
             self::afterWrite(),
         );
-        self::assertSame('Zapsáno: Volejbal', self::script('return document.querySelector("[data-toast] strong").textContent;'));
-        self::assertSame('St 16. 9. · 8:00–22:00 · Volejbalové hřiště', self::script('return document.querySelector("[data-toast] span").textContent;'));
+        self::assertSame('Zapsáno: Šifry', self::script('return document.querySelector("[data-toast] strong").textContent;'));
+        self::assertSame('Čt 20. 5. · 12:30–14:00 · Louka', self::script('return document.querySelector("[data-toast] span").textContent;'));
         // the sheet says the time the way the toast does
-        self::assertSame('st 16. 9. 8:00–22:00', self::script('return document.querySelector(".sheet-body.is-open .sheet-facts dd").textContent;'));
-        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('čt 20. 5. 12:30–14:00', self::script('return document.querySelector(".sheet-body.is-open .sheet-facts dd").textContent;'));
+        self::assertSame('/blocks/programy#section-2-program-12', self::script('return location.pathname + location.hash;'));
         self::assertSame($entries, self::script('return history.length;'), 'the write added a history entry');
         self::assertSame('timeline', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
         self::assertSame($before, self::script($timeline), 'the timeline lost its zoom, scroll or page');
@@ -142,7 +146,7 @@ final class ProgramRegisterTest extends BrowserTestCase
             ['busy' => false, 'button' => 'Zapsat program', 'focusInside' => true, 'open' => true, 'registered' => false, 'sameDocument' => true],
             self::afterWrite(),
         );
-        self::assertSame('Zápis zrušen: Volejbal', self::script('return document.querySelector("[data-toast] strong").textContent;'));
+        self::assertSame('Zápis zrušen: Šifry', self::script('return document.querySelector("[data-toast] strong").textContent;'));
         self::assertSame('Místo jsme uvolnili', self::script('return document.querySelector("[data-toast] span").textContent;'));
         // the register button the morph left is a plain one: no question from the unregister
         self::assertFalse(self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").hasAttribute("data-confirm");'));
@@ -152,8 +156,8 @@ final class ProgramRegisterTest extends BrowserTestCase
     /** kissj refuses (the stub's `full`): the button comes back as it was, and the toast says why. */
     public function testARefusedRegistrationKeepsTheButtonAndShowsWhy(): void
     {
-        self::writeStubRegistrations('korbo26', [], [(int) self::ID]);
-        self::pair();
+        self::writeStubRegistrations('blocks', [], [(int) self::ID]);
+        self::pair('blocks');
         self::openSheet();
         self::script('window.__marker = true;');
 
@@ -172,10 +176,10 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testASecondToastWithinSixSecondsStaysItsFullTime(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::tap('.sheet-body.is-open .sheet-footer button');
-        self::waitForLanding('Zapsáno: Volejbal');
+        self::waitForLanding('Zapsáno: Šifry');
         $first = microtime(true);
 
         self::tap('.sheet.is-open .sheet-close');
@@ -185,11 +189,11 @@ final class ProgramRegisterTest extends BrowserTestCase
         // half-way through the first toast's time, so its timer would end the second one early
         usleep((int) max(0, ($first + 3 - microtime(true)) * 1_000_000));
         self::tap('.sheet-body.is-open .sheet-footer button');
-        self::waitForLanding('Zapsáno: Hennování', self::OTHER);
+        self::waitForLanding('Zapsáno: Improliga', self::OTHER);
 
         // past the first toast's 6 s, the second one is still up
         usleep((int) max(0, ($first + 6.8 - microtime(true)) * 1_000_000));
-        self::assertSame('Zapsáno: Hennování a zaplétání copánků', self::script('const t = document.querySelector("[data-toast] strong"); return t === null ? null : t.textContent;'));
+        self::assertSame('Zapsáno: Improliga', self::script('const t = document.querySelector("[data-toast] strong"); return t === null ? null : t.textContent;'));
     }
 
     /**
@@ -199,7 +203,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testTheSwitchedButtonWaitsForTheRefresh(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
         $button = '.sheet-body.is-open .sheet-footer button';
@@ -227,9 +231,9 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAFailedUnregisterAsksAgainOnTheNextTry(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet(self::MINE);
-        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.method === "POST" ? Promise.resolve(new Response(JSON.stringify({next: "/korbo26/programy#section-6-program-5", ok: false}), {headers: {"Content-Type": "application/json"}})) : original(input, init));');
+        self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.method === "POST" ? Promise.resolve(new Response(JSON.stringify({next: "/blocks/programy#section-2-program-10", ok: false}), {headers: {"Content-Type": "application/json"}})) : original(input, init));');
         $button = '.sheet-body.is-open .sheet-footer button';
 
         self::tap($button);
@@ -246,8 +250,8 @@ final class ProgramRegisterTest extends BrowserTestCase
     /** The same refusal twice: the second landing's toast is as new as the first one was. */
     public function testTheSameRefusalTwiceShowsItsToastTwice(): void
     {
-        self::writeStubRegistrations('korbo26', [], [(int) self::ID]);
-        self::pair();
+        self::writeStubRegistrations('blocks', [], [(int) self::ID]);
+        self::pair('blocks');
         self::openSheet();
         $button = '.sheet-body.is-open .sheet-footer button';
 
@@ -267,7 +271,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testALandingForAQueryNoLongerWantedStillSaysItsToast(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
 
@@ -275,14 +279,14 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return typeof window.__release === "function";', [], 20);
         self::tap('.sheet.is-open .sheet-close');
         self::waitFor('return document.querySelector(".sheet.is-open") === null;');
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
-        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy?den=20260917"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s !== null && !s.hidden;');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
+        self::script('history.pushState({screen: "/blocks/programy"}, "", "/blocks/programy?den=20270520"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/programy"]\'); return s !== null && !s.hidden;');
 
         self::script('window.__release();');
-        self::waitFor('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Volejbal";', [], 20);
-        self::assertSame('/korbo26/programy?den=20260917', self::script('return location.pathname + location.search;'));
+        self::waitFor('const t = document.querySelector(\'[data-screen="/blocks/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Šifry";', [], 20);
+        self::assertSame('/blocks/programy?den=20270520', self::script('return location.pathname + location.search;'));
     }
 
     /**
@@ -292,7 +296,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testALandingDroppedForAQueryKeepsItsToastThroughTheNextMorph(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_LANDING_AND_DAY);
 
@@ -305,7 +309,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return window.__landingDone === true;');
         self::script('window.__releaseDay();');
         self::waitFor('return window.__dayDone === true;');
-        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+        self::assertToastStaysOnProgram('Zapsáno: Šifry');
     }
 
     /**
@@ -315,7 +319,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAHeldLandingDroppedOnTheWayBackKeepsItsToast(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_LANDING_AND_DAY);
 
@@ -323,23 +327,23 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
         self::tap('.sheet.is-open .sheet-close');
         self::waitFor('return document.querySelector(".sheet.is-open") === null;');
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
         self::script('window.__releaseLanding();');
         self::waitFor('return window.__landingDone === true;');
-        self::assertNull(self::script('return document.querySelector(\'[data-screen="/korbo26/"] [data-toast]\');'), 'the toast was put on Domů');
+        self::assertNull(self::script('return document.querySelector(\'[data-screen="/blocks/"] [data-toast]\');'), 'the toast was put on Domů');
 
-        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy?den=20260917"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
+        self::script('history.pushState({screen: "/blocks/programy"}, "", "/blocks/programy?den=20270520"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
         self::waitFor('return typeof window.__releaseDay === "function";');
         self::script('window.__releaseDay();');
         self::waitFor('return window.__dayDone === true;');
-        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+        self::assertToastStaysOnProgram('Zapsáno: Šifry');
     }
 
     /** The day's own check answers a 500 after the dropped landing: the landing's toast stays. */
     public function testADroppedLandingsToastStaysWhenTheNextCheckFails(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_LANDING_AND_DAY . ' window.__failDay = true;');
 
@@ -352,7 +356,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return window.__landingDone === true;');
         self::script('window.__releaseDay();');
         self::waitFor('return window.__dayDone === true;');
-        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+        self::assertToastStaysOnProgram('Zapsáno: Šifry');
     }
 
     /**
@@ -361,7 +365,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAToastPutOverAnArmedOneGetsItsOwnTime(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_LANDING_AND_DAY);
 
@@ -372,13 +376,13 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::script('window.__releaseDay();');
         self::waitFor('return window.__dayDone === true;');
 
-        self::asyncScript('const done = arguments[arguments.length - 1]; import("/js/shell/toast.js").then(m => { m.showToast("Jiný toast", null); document.querySelector(\'[data-screen="/korbo26/programy"] .pg\').prepend(document.querySelector("[data-toast]")); done(true); });');
+        self::asyncScript('const done = arguments[arguments.length - 1]; import("/js/shell/toast.js").then(m => { m.showToast("Jiný toast", null); document.querySelector(\'[data-screen="/blocks/programy"] .pg\').prepend(document.querySelector("[data-toast]")); done(true); });');
         $other = microtime(true);
         usleep(3_000_000);
         self::script('window.__releaseLanding();');
         self::waitFor('return window.__landingDone === true;');
         usleep((int) max(0, ($other + 6.8 - microtime(true)) * 1_000_000));
-        self::assertSame('Zapsáno: Volejbal', self::script('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;'));
+        self::assertSame('Zapsáno: Šifry', self::script('const t = document.querySelector(\'[data-screen="/blocks/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;'));
     }
 
     /**
@@ -388,7 +392,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAnOlderDroppedLandingLeavesTheNewerToast(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_FIRST_LANDING);
 
@@ -398,12 +402,12 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::script('document.querySelector(\'.tl-card[data-key="' . self::OTHER . '"]\').click();');
         self::waitForSheet(self::OTHER);
         self::tap('.sheet-body.is-open .sheet-footer button');
-        self::waitForLanding('Zapsáno: Hennování', self::OTHER);
+        self::waitForLanding('Zapsáno: Improliga', self::OTHER);
 
         self::script('window.__releaseLanding();');
         self::waitFor('return window.__landingDone === true;');
         self::assertSame(
-            ['Zapsáno: Hennování a zaplétání copánků'],
+            ['Zapsáno: Improliga'],
             self::script('return Array.from(document.querySelectorAll("[data-toast] strong"), t => t.textContent);'),
         );
     }
@@ -414,22 +418,22 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testADroppedLandingLeavesTheToastOfTheScreenOnShow(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_FIRST_LANDING);
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
-        self::leaveAndComeBackOn('?den=20260917');
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::leaveAndComeBackOn('?den=20270520');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
         self::asyncScript('const done = arguments[arguments.length - 1]; import("/js/shell/toast.js").then(m => { m.showToast("Jiný toast", null); done(true); });');
 
         self::script('window.__releaseLanding();');
         self::waitFor('return window.__landingDone === true;');
-        self::assertSame('Jiný toast', self::script('const t = document.querySelector(\'[data-screen="/korbo26/"] [data-toast] strong\'); return t === null ? null : t.textContent;'));
-        self::tap('.tabbar a[href="/korbo26/programy"]');
-        self::assertToastStaysOnProgram('Zapsáno: Volejbal');
+        self::assertSame('Jiný toast', self::script('const t = document.querySelector(\'[data-screen="/blocks/"] [data-toast] strong\'); return t === null ? null : t.textContent;'));
+        self::tap('.tabbar a[href="/blocks/programy"]');
+        self::assertToastStaysOnProgram('Zapsáno: Šifry');
     }
 
     /**
@@ -438,22 +442,22 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testASaidToastOutlastsTheNextMorph(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(self::HOLD_FIRST_LANDING);
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('return typeof window.__releaseLanding === "function";', [], 20);
-        self::leaveAndComeBackOn('?den=20260917');
+        self::leaveAndComeBackOn('?den=20270520');
         self::script('window.__releaseLanding();');
-        self::waitFor('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Volejbal";', [], 20);
+        self::waitFor('const t = document.querySelector(\'[data-screen="/blocks/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Šifry";', [], 20);
         $said = microtime(true);
 
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
         self::comeBackOn('?fbclid=1');
         self::assertLessThan(5.0, microtime(true) - $said, 'the toast\'s own 6 s would be over before the check');
-        self::assertSame('Zapsáno: Volejbal', self::script('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;'));
+        self::assertSame('Zapsáno: Šifry', self::script('const t = document.querySelector(\'[data-screen="/blocks/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;'));
     }
 
     /** Holds the answer to the first landing, sent at once, until the test releases it. */
@@ -484,16 +488,16 @@ final class ProgramRegisterTest extends BrowserTestCase
     {
         self::tap('.sheet.is-open .sheet-close');
         self::waitFor('return document.querySelector(".sheet.is-open") === null;');
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
         self::comeBackOn($query);
     }
 
     /** Goes back to Program on its address with `query`, as Back would, and waits until that answer is morphed in. */
     private static function comeBackOn(string $query): void
     {
-        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy" + arguments[0]); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));', [$query]);
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s !== null && !s.hidden && s.querySelector(\'a[href*="\' + arguments[0] + \'#"]\') !== null;', [$query]);
+        self::script('history.pushState({screen: "/blocks/programy"}, "", "/blocks/programy" + arguments[0]); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));', [$query]);
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/programy"]\'); return s !== null && !s.hidden && s.querySelector(\'a[href*="\' + arguments[0] + \'#"]\') !== null;', [$query]);
     }
 
     /** Holds the landing and the Program screen's fetch for a day's query, each until the test releases it. */
@@ -521,16 +525,16 @@ final class ProgramRegisterTest extends BrowserTestCase
     {
         self::tap('.sheet.is-open .sheet-close');
         self::waitFor('return document.querySelector(".sheet.is-open") === null;');
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
-        self::script('history.pushState({screen: "/korbo26/programy"}, "", "/korbo26/programy?den=20260917"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s !== null && !s.hidden;');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
+        self::script('history.pushState({screen: "/blocks/programy"}, "", "/blocks/programy?den=20270520"); window.dispatchEvent(new PopStateEvent("popstate", {state: history.state}));');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/programy"]\'); return s !== null && !s.hidden;');
     }
 
     /** The toast is on the shown Program screen, and still there a second later. */
     private static function assertToastStaysOnProgram(string $title): void
     {
-        $toast = 'const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;';
+        $toast = 'const t = document.querySelector(\'[data-screen="/blocks/programy"]:not([hidden]) [data-toast] strong\'); return t === null ? null : t.textContent;';
         self::waitFor('return (function () { ' . $toast . ' })() === arguments[0];', [$title]);
         usleep(1_000_000);
         self::assertSame($title, self::script($toast));
@@ -539,7 +543,7 @@ final class ProgramRegisterTest extends BrowserTestCase
     /** A page frozen in the back-forward cache while its refresh was on its way gets its button back when shown again. */
     public function testAPageShownAgainReleasesAButtonWaitingForItsRefresh(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Write-Landing"] === "1" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
         $button = '.sheet-body.is-open .sheet-footer button';
@@ -563,7 +567,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testLeavingTheProgramTabDuringTheWriteKeepsItsToast(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.method === "POST" ? new Promise(resolve => { window.__release = () => resolve(original(input, init)); }) : original(input, init));');
 
@@ -571,20 +575,20 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return typeof window.__release === "function";');
         self::tap('.sheet.is-open .sheet-close');
         self::waitFor('return document.querySelector(".sheet.is-open") === null;');
-        self::tap('.tabbar a[href="/korbo26/"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/"]\'); return s !== null && !s.hidden;');
+        self::tap('.tabbar a[href="/blocks/"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/"]\'); return s !== null && !s.hidden;');
         self::script('window.__release();');
-        self::waitFor('return document.querySelector(\'[data-screen="/korbo26/programy"] [data-pg-detail="' . self::ID . '"] .sheet-footer button[data-confirm]\') !== null;', [], 20);
+        self::waitFor('return document.querySelector(\'[data-screen="/blocks/programy"] [data-pg-detail="' . self::ID . '"] .sheet-footer button[data-confirm]\') !== null;', [], 20);
 
-        self::tap('.tabbar a[href="/korbo26/programy"]');
-        self::waitFor('const t = document.querySelector(\'[data-screen="/korbo26/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Volejbal";', [], 20);
-        self::assertNull(self::script('return document.querySelector(\'[data-screen="/korbo26/"] [data-toast]\');'));
+        self::tap('.tabbar a[href="/blocks/programy"]');
+        self::waitFor('const t = document.querySelector(\'[data-screen="/blocks/programy"]:not([hidden]) [data-toast] strong\'); return t !== null && t.textContent === "Zapsáno: Šifry";', [], 20);
+        self::assertNull(self::script('return document.querySelector(\'[data-screen="/blocks/"] [data-toast]\');'));
     }
 
     /** A first tap on the unregister asks; closing the sheet withdraws the question. */
     public function testClosingTheSheetResetsTheUnregisterQuestion(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openProgramScreen();
         $button = '.sheet-body.is-open .sheet-footer button';
         $open = 'document.querySelector(\'.tl-card[data-key="' . self::MINE . '"]\').click();';
@@ -608,7 +612,7 @@ final class ProgramRegisterTest extends BrowserTestCase
 
     public function testTheToastAndTheSheetCloseIndependently(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zapsáno: ');
@@ -648,7 +652,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testTheToastsCloseButtonIsInTheSheetsTabRing(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zapsáno: ');
@@ -675,7 +679,7 @@ final class ProgramRegisterTest extends BrowserTestCase
     /** Acted from Seznam: the screen stays on Seznam, on that programme, with its sheet open. */
     public function testARegistrationFromSeznamLandsOnSeznam(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openProgramScreen();
         self::script('document.querySelector(\'[data-pg-view="overview"]\').click();');
         self::waitFor('return document.querySelector("[data-pg-root]").dataset.view === "overview";');
@@ -686,7 +690,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitForLanding('Zapsáno: ');
         self::assertSame('overview', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
         self::assertSame('true', self::script('return document.querySelector(\'[data-pg-view="overview"]\').getAttribute("aria-selected");'));
-        self::assertSame('/korbo26/programy/seznam#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/blocks/programy/seznam#section-2-program-12', self::script('return location.pathname + location.hash;'));
         // the row is on screen under the sheet, and says it is the reader's now
         self::waitFor('const r = document.querySelector(\'.view-overview .pl-item[data-key="' . self::ID . '"]\').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight;');
         self::assertStringContainsString('is-registered', self::script('return document.querySelector(\'.view-overview .pl-item[data-key="' . self::ID . '"]\').className;'));
@@ -695,7 +699,7 @@ final class ProgramRegisterTest extends BrowserTestCase
     /** On Moje an unregister drops the row once the refresh is in, while the sheet stays open on it. */
     public function testUnregisteringOnMojeDropsTheRowAfterTheRefresh(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openProgramScreen();
         self::script('document.querySelector(\'[data-pg-view="list"]\').click();');
         self::waitFor('return document.querySelector("[data-pg-root]").dataset.view === "list";');
@@ -711,7 +715,7 @@ final class ProgramRegisterTest extends BrowserTestCase
             ['busy' => false, 'button' => 'Zapsat program', 'focusInside' => true, 'open' => true, 'registered' => false, 'sameDocument' => true],
             self::afterWrite(self::MINE),
         );
-        self::assertSame('/korbo26/programy/moje', self::script('return location.pathname;'));
+        self::assertSame('/blocks/programy/moje', self::script('return location.pathname;'));
         self::assertSame('list', self::script('return document.querySelector("[data-pg-root]").dataset.view;'));
         self::assertSame('true', self::script('return document.querySelector(\'[data-pg-view="list"]\').getAttribute("aria-selected");'));
     }
@@ -722,14 +726,14 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAFailedRefreshFallsBackToANavigation(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.headers && init.headers["X-Screen"] === "1" ? Promise.reject(new TypeError("no screen")) : original(input, init)); window.__marker = true;');
 
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('return window.__marker === undefined;', [], 20);
         self::waitForLanding('Zapsáno: ');
-        self::assertSame('/korbo26/programy/harmonogram#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/blocks/programy/harmonogram#section-2-program-12', self::script('return location.pathname + location.hash;'));
         self::assertSame('Zrušit zápis', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
     }
 
@@ -740,7 +744,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAHungLandingFallsBackToANavigation(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         self::script(
             'window.appLoadTimeout = 300;'
@@ -754,7 +758,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitFor('return window.__marker === undefined;', [], 20);
         self::waitForLanding('Zapsáno: ');
-        self::assertSame('/korbo26/programy/harmonogram#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/blocks/programy/harmonogram#section-2-program-12', self::script('return location.pathname + location.hash;'));
         self::assertSame('Zrušit zápis', self::script('return document.querySelector(".sheet-body.is-open .sheet-footer button").textContent;'));
     }
 
@@ -765,7 +769,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAnInPlaceWriteAddsNoEntryAndBackShowsNoStaleSheet(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openProgramScreen();
         self::script('document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').click();');
         self::waitForSheet(self::ID);
@@ -776,12 +780,12 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::tap('.sheet-body.is-open .sheet-footer button');
         self::waitForLanding('Zapsáno: ');
         self::assertSame($n, self::script('return history.length;'), 'the write added a history entry of its own');
-        self::assertSame('/korbo26/programy#section-1-program-1', self::script('return location.pathname + location.hash;'));
+        self::assertSame('/blocks/programy#section-2-program-12', self::script('return location.pathname + location.hash;'));
 
         self::script('history.back();');
         self::waitFor('return location.hash === "" && document.querySelector(".sheet.is-open") === null;');
         self::assertTrue(self::script('return window.__marker === true;'), 'Back loaded a new document');
-        self::assertSame('/korbo26/programy', self::script('return location.pathname;'));
+        self::assertSame('/blocks/programy', self::script('return location.pathname;'));
         self::assertSame('Zrušit zápis', self::script('return document.querySelector(\'.sheet-body[data-pg-detail="' . self::ID . '"] .sheet-footer button\').textContent;'));
         self::assertStringContainsString('is-registered', self::script('return document.querySelector(\'.tl-card[data-key="' . self::ID . '"]\').className;'));
     }
@@ -794,7 +798,7 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testTheButtonIsDisabledWhileTheWriteIsOnItsWayAndEnabledOnFailure(): void
     {
-        self::pair();
+        self::pair('blocks');
         self::openSheet();
         // only the write is held: the loader's warm-up may fetch meanwhile
         self::script('const original = window.fetch; window.fetch = (input, init) => (init && init.method === "POST" ? new Promise((_, reject) => { window.__reject = reject; }) : original(input, init));');
@@ -828,15 +832,15 @@ final class ProgramRegisterTest extends BrowserTestCase
      */
     public function testAMorphFromUnregisterToRegisterAsksNothing(): void
     {
-        self::pair();
-        self::visit('/korbo26/');
-        self::tap('.tabbar a[href="/korbo26/programy"]');
-        self::waitFor('const s = document.querySelector(\'[data-screen="/korbo26/programy"]\'); return s && !s.hidden && s.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
-        $footer = '[data-screen="/korbo26/programy"] [data-pg-detail="' . self::MINE . '"] .sheet-footer';
+        self::pair('blocks');
+        self::visit('/blocks/');
+        self::tap('.tabbar a[href="/blocks/programy"]');
+        self::waitFor('const s = document.querySelector(\'[data-screen="/blocks/programy"]\'); return s && !s.hidden && s.querySelector(\'[data-pg-root][data-pg-ready="1"]\') !== null;');
+        $footer = '[data-screen="/blocks/programy"] [data-pg-detail="' . self::MINE . '"] .sheet-footer';
         self::assertTrue(self::script('return document.querySelector(arguments[0] + " button[data-confirm]") !== null;', [$footer]));
 
-        self::writeStubRegistrations('korbo26', ['1' => [10, 26, 31, 45, 50]]);
-        self::script("navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {data: {type: 'screen-updated', path: '/korbo26/programy'}}));");
+        self::writeStubRegistrations('blocks', ['1' => []]);
+        self::script("navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {data: {type: 'screen-updated', path: '/blocks/programy'}}));");
 
         self::waitFor('return document.querySelector(arguments[0] + \' form[action$="/prihlasit"]\') !== null;', [$footer]);
         self::assertSame('Zapsat program', self::script('return document.querySelector(arguments[0] + " button").textContent;', [$footer]));

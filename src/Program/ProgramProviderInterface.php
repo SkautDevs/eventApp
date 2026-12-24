@@ -13,6 +13,9 @@ namespace App\Program;
  */
 interface ProgramProviderInterface
 {
+    /** The most programmes one swap() withdraws from: kissj's own limit of `withdrawFrom`. */
+    public const int SWAP_LIMIT = 10;
+
     /** @return list<Programme> */
     public function getPrograms(): array;
 
@@ -103,7 +106,7 @@ interface ProgramProviderInterface
      * (contract 6.0), a moment's reading: the writes decide, and refuse `full`.
      *
      * @return array<int, Occupancy> keyed by programme id, in the source's order; an
-     *                               auto-enrolled programme is not in it
+     *                               auto-enrolled or open programme is not in it
      * @throws ProgramUnavailableException|ProgramDataException when the provider fails
      */
     public function getOccupancy(): array;
@@ -145,7 +148,7 @@ interface ProgramProviderInterface
      * Withdraws from exactly the listed programmes and registers for this one, in one step:
      * a refusal of any of them changes nothing (contract 6.0).
      *
-     * @param list<int> $withdrawFrom one to ten distinct programme ids
+     * @param list<int> $withdrawFrom one to SWAP_LIMIT distinct programme ids
      * @throws RegistrationRefusedException with the contract's code when the source says no
      * @throws SessionExpiredException when the session is unknown, expired or revoked
      * @throws ProgramUnavailableException|ProgramDataException when the provider fails

@@ -6,7 +6,7 @@
 // (auto-enrolled); the morning block 10 Lezení and 11 Keramika, which overlap; 12 Šifry,
 // which starts as 11 ends; the afternoon block 20 Kánoe, which overlaps both 21 Divadlo and
 // 22 Improliga; 30 Koupání, open and all day in the plain section. fixtures/occupancy.json gives every one but the
-// auto-enrolled its places, 21 full. fixtures/registered.json: participant 1 has 10,
+// auto-enrolled a row, 21 full; the row of the open 30 is there to be left out. fixtures/registered.json: participant 1 has 10,
 // 2 has 20, 3 has 10, 12 and 21, and 4 nothing; fixtures/roles.json makes 1 and 2 `ist`,
 // 3 `tl` and 4 `guest`, whom nothing is offered to. The registration window is
 // 15 March 2027 18:00 to 23 May 2027. The tests pin the clock: before the window
