@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Functional;
 
+use App\Program\Group;
+use App\Program\LocalProgramProvider;
 use App\Program\Pairing;
 use App\Program\PairingPoll;
 use App\Program\Participant;
 use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
+use App\Program\Registration;
 use App\Program\SessionExpiredException;
-use App\Program\LocalProgramProvider;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
 use Slim\App;
@@ -1360,10 +1362,10 @@ final class PairingTest extends AppTestCase
         return $section[0];
     }
 
-    /** @return array<string, string> the facts of the section's list, in their order */
+    /** @return array<string, string> the facts of the section's list, in their order; the group's without its link */
     private static function facts(string $section): array
     {
-        preg_match_all('#<dt>([^<]*)</dt>\s*<dd[^>]*>([^<]*)</dd>#', $section, $rows);
+        preg_match_all('#<dt>([^<]*)</dt>\s*<dd[^>]*>([^<]*?)\s*(?:<a [^>]*>[^<]*</a>)?</dd>#', $section, $rows);
 
         return array_combine($rows[1], $rows[2]);
     }
@@ -1374,7 +1376,7 @@ final class PairingTest extends AppTestCase
         $section = self::registration($html);
 
         self::assertStringContainsString('<h2>Moje registrace</h2>', $section);
-        self::assertSame(['Stav' => 'Zaplacená', 'Osobní kód' => 'ABCDEF'], self::facts($section));
+        self::assertSame(['Stav' => 'Zaplacená', 'Oddíl' => 'Bobři · vede Petr Novák', 'Osobní kód' => 'ABCDEF'], self::facts($section));
         self::assertMatchesRegularExpression('#<svg [^>]*aria-label="Vstupní QR kód".*?</svg>\s*<figcaption>\s*<strong>Vstupní QR kód</strong>\s*Ukaž ho při příjezdu na akci\.#s', $section);
         self::assertStringContainsString('<a class="btn profile-kissj" href="https://kissj.example/v2/event/blocks" target="_blank" rel="noopener">Moje registrace v KissJ ↗</a>', $section);
         self::assertSame(1, substr_count($html, 'Moje registrace v KissJ ↗'), 'the link is there once');
@@ -1392,6 +1394,24 @@ final class PairingTest extends AppTestCase
 
         self::assertSame(['Stav' => 'Zaplacená', 'Oddíl' => 'Stopaři'], self::facts($section));
         self::assertStringContainsString('<svg', $section);
+        self::assertStringNotContainsString('tel:', $section);
+        self::assertStringNotContainsString('Zavolat vedoucímu', $section);
+    }
+
+    public function testAGroupWithALeadersPhoneOffersACall(): void
+    {
+        $section = self::registration($this->blocksProfil(1, [
+            ProgramProviderInterface::class => new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
+                public function getParticipant(string $sessionToken): Participant
+                {
+                    $group = new Group('troop', 'Stopaři', 'Petr Novák', '+420 777 123 456');
+
+                    return new Participant(1, 'Jana', [], registration: new Registration('paid', null, null, $group, []));
+                }
+            },
+        ]));
+
+        self::assertMatchesRegularExpression('#<div data-key="group"><dt>Oddíl</dt><dd>Stopaři · vede Petr Novák\s*<a class="btn" href="tel:\+420777123456" data-key="leader-call">Zavolat vedoucímu</a></dd></div>#u', $section);
     }
 
     public function testAnUnpaidReaderHasNoQr(): void
@@ -1447,7 +1467,7 @@ final class PairingTest extends AppTestCase
             ProgramProviderInterface::class => new class (new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stubState)) extends DelegatingProvider {
                 public function getParticipant(string $sessionToken): Participant
                 {
-                    return new Participant(1, 'Jana', [], registration: new \App\Program\Registration('paid', 'ABCDEF', str_repeat('x', 5000), null, []));
+                    return new Participant(1, 'Jana', [], registration: new Registration('paid', 'ABCDEF', str_repeat('x', 5000), null, []));
                 }
             },
         ]);

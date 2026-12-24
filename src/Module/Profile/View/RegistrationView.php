@@ -9,7 +9,8 @@ use App\View\QrCode;
 
 /**
  * Profil's `Moje registrace`: what KissJ knows of the reader's registration, in the words the
- * screen shows, each null when there is nothing to show. `qr` is markup, the only one here,
+ * screen shows, each null when there is nothing to show. `leaderCall` is the `tel:` address
+ * of the group leader's phone, without its whitespace. `qr` is markup, the only one here,
  * and the only place the entry code goes: drawn, never written out.
  */
 final readonly class RegistrationView
@@ -25,6 +26,7 @@ final readonly class RegistrationView
         public ?string $status,
         public ?string $groupLabel,
         public ?string $group,
+        public ?string $leaderCall,
         public ?string $personalCode,
         public ?string $qr,
         public ?string $kissjUrl,
@@ -48,6 +50,7 @@ final readonly class RegistrationView
                 'patrol' => 'Patrola',
             },
             group: $group === null ? null : $group->name . ($group->leaderName === null ? '' : ' · vede ' . $group->leaderName),
+            leaderCall: $group?->leaderPhone === null ? null : 'tel:' . preg_replace('/\s+/u', '', $group->leaderPhone),
             personalCode: $registration->personalCode,
             qr: $registration->entryCode === null ? null : self::qr($registration->entryCode),
             kissjUrl: $kissjUrl,

@@ -103,8 +103,9 @@ final class TouchTargetTest extends BrowserTestCase
 
     /**
      * The device card on Domů and Profil with both its buttons on show, and Profil's
-     * registration, on an ordinary phone and on the narrowest one: every button is a full
-     * target, nothing widens the page, and the entry QR is a square inside its card.
+     * registration, the call to the group's leader in it, on an ordinary phone and on the
+     * narrowest one: every button is a full target, nothing widens the page, and the entry QR
+     * is a square inside its card.
      */
     public function testTheDeviceCardsButtonsAreAtLeast44By44(): void
     {
@@ -123,6 +124,7 @@ final class TouchTargetTest extends BrowserTestCase
                     self::assertSame([], self::script(self::SMALL, [['.device-card .btn', '.profile-registration .btn', '.profile-settings .btn']]), $where);
                     self::assertSame($width, self::script('return document.documentElement.scrollWidth;'), $where . ': the page scrolls sideways');
                 }
+                self::assertSame(1, self::script('return Array.from(document.querySelectorAll(".profile-registration .btn[data-key=leader-call]")).filter(b => b.getClientRects().length > 0).length;'), 'the call is among the buttons measured');
                 [$qrWidth, $qrHeight] = self::script('const r = document.querySelector(".entry-qr svg").getBoundingClientRect(); return [r.width, r.height];');
                 self::assertEqualsWithDelta($qrWidth, $qrHeight, 0.5);
                 self::assertGreaterThanOrEqual(240, $qrWidth, 'too small to scan at arm\'s length');

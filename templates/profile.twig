@@ -57,7 +57,7 @@
 			<h2>Moje registrace</h2>
 			<dl>
 				{% if registration.status %}<div data-key="status"><dt>Stav</dt><dd>{{ registration.status }}</dd></div>{% endif %}
-				{% if registration.group %}<div data-key="group"><dt>{{ registration.groupLabel }}</dt><dd>{{ registration.group }}</dd></div>{% endif %}
+				{% if registration.group %}<div data-key="group"><dt>{{ registration.groupLabel }}</dt><dd>{{ registration.group }}{% if registration.leaderCall %} <a class="btn" href="{{ registration.leaderCall }}" data-key="leader-call">Zavolat vedoucímu</a>{% endif %}</dd></div>{% endif %}
 				{% if registration.personalCode %}<div data-key="personal-code"><dt>Osobní kód</dt><dd class="profile-code">{{ registration.personalCode }}</dd></div>{% endif %}
 			</dl>
 			{% if registration.qr %}

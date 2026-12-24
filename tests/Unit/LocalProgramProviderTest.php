@@ -678,7 +678,13 @@ final class LocalProgramProviderTest extends TestCase
     public function testTheRegistrationComesFromItsFile(): void
     {
         $provider = $this->blocks();
-        $first = new Registration('paid', 'ABCDEF', '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77', null, [new Deal('sfh', 'Bezpečný skauting', false, 'https://deal.example/sfh#token=t1')]);
+        $first = new Registration(
+            'paid',
+            'ABCDEF',
+            '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77',
+            new Group('troop', 'Bobři', 'Petr Novák', '+420 777 123 456'),
+            [new Deal('sfh', 'Bezpečný skauting', false, 'https://deal.example/sfh#token=t1')],
+        );
         $third = new Registration('paid', null, '7d2e9c10-1a2b-4c3d-8e4f-5a6b7c8d9e0f', new Group('troop', 'Stopaři', null, null), []);
 
         self::assertTrue($provider->getParticipant(self::token(1))->registration == $first, 'participant 1');

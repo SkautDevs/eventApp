@@ -46,6 +46,26 @@ final class RegistrationViewTest extends TestCase
         self::assertSame([null, null], [$none->groupLabel, $none->group]);
     }
 
+    public function testALeadersPhoneMakesACallAddress(): void
+    {
+        foreach (['+420 777 123 456', "+420\u{00A0}777 123 456"] as $phone) {
+            $view = self::view(group: new Group('troop', 'Stopaři', 'Petr Novák', $phone));
+
+            self::assertSame('tel:+420777123456', $view->leaderCall);
+        }
+    }
+
+    public function testWithoutAPhoneThereIsNoCall(): void
+    {
+        self::assertNull(self::view()->leaderCall);
+        self::assertNull(self::view(group: new Group('troop', 'Stopaři', 'Petr Novák', null))->leaderCall);
+    }
+
+    public function testTheLeaderGetsNoCall(): void
+    {
+        self::assertNull(self::view(group: new Group('patrol', 'Stopaři', null, null))->leaderCall);
+    }
+
     public function testTheCodeAndTheLinkAreHandedOn(): void
     {
         $view = self::view(personalCode: 'ABCDEF', kissjUrl: 'https://kissj.example/v2/event/blocks');
