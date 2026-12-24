@@ -623,13 +623,12 @@ final class LoginLinkTest extends AppTestCase
                 return null;
             },
         ]);
-        $previous = \Sentry\SentrySdk::getCurrentHub();
-        \Sentry\SentrySdk::setCurrentHub(new \Sentry\State\Hub((new \Sentry\ClientBuilder($options))->getClient()));
+        \Sentry\SentrySdk::init((new \Sentry\ClientBuilder($options))->getClient());
         try {
             $this->request($this->blocks(), 'GET', '/prihlaseni?kod=' . self::TOKEN);
             $this->confirm($this->blocks($this->failingExchange()));
         } finally {
-            \Sentry\SentrySdk::setCurrentHub($previous);
+            \Sentry\SentrySdk::init();
         }
 
         $names = array_map(static fn(\Sentry\Event $event): ?string => $event->getTransaction(), $events);

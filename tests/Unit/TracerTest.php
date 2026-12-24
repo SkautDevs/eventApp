@@ -12,6 +12,7 @@ use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use Sentry\NoOpClient;
 use Sentry\SentrySdk;
 
 /** Without a bound client — which is every test — a span is just the call. */
@@ -19,7 +20,7 @@ final class TracerTest extends TestCase
 {
     protected function setUp(): void
     {
-        self::assertNull(SentrySdk::getCurrentHub()->getClient(), 'a test must never bind a Sentry client');
+        self::assertInstanceOf(NoOpClient::class, SentrySdk::getClient(), 'a test must never bind a Sentry client');
     }
 
     public function testTheCallableRunsOnceAndItsResultIsReturned(): void
@@ -54,7 +55,7 @@ final class TracerTest extends TestCase
     {
         Tracer::tag('pairing_outcome', 'approved');
 
-        self::assertNull(SentrySdk::getCurrentHub()->getClient());
+        self::assertInstanceOf(NoOpClient::class, SentrySdk::getClient());
     }
 
     /** kissj's 404 or 401 is an answer, not a fault, and the span should say so. */
@@ -83,6 +84,6 @@ final class TracerTest extends TestCase
     {
         Tracer::spanTag('push.outcome', 'delivered');
 
-        self::assertNull(SentrySdk::getCurrentHub()->getClient());
+        self::assertInstanceOf(NoOpClient::class, SentrySdk::getClient());
     }
 }

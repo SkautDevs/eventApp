@@ -27,9 +27,8 @@ final class RouteNameMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $hub = SentrySdk::getCurrentHub();
-        if ($hub->getClient() !== null) {
-            $transaction = $hub->getTransaction();
+        if (Telemetry::enabled()) {
+            $transaction = SentrySdk::getIsolationScope()->getTransaction();
             $name = self::nameFor($request);
             if ($transaction !== null && $name !== null) {
                 $transaction->setName($name);

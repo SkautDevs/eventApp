@@ -1087,7 +1087,7 @@ final class PairingTest extends AppTestCase
     }
 
     /**
-     * Runs $fn with a Sentry hub whose client records every exception it is handed.
+     * Runs $fn with a Sentry client that records every exception it is handed.
      *
      * @return list<\Throwable>
      */
@@ -1102,12 +1102,11 @@ final class PairingTest extends AppTestCase
 
             return null;
         });
-        $previous = \Sentry\SentrySdk::getCurrentHub();
-        \Sentry\SentrySdk::setCurrentHub(new \Sentry\State\Hub($client));
+        \Sentry\SentrySdk::init($client);
         try {
             $fn();
         } finally {
-            \Sentry\SentrySdk::setCurrentHub($previous);
+            \Sentry\SentrySdk::init();
         }
 
         return $captured;

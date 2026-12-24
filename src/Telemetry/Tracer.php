@@ -7,7 +7,6 @@ namespace App\Telemetry;
 use App\Program\SessionExpiredException;
 use GuzzleHttp\Exception\ResponseException;
 use Sentry\SentrySdk;
-use Sentry\State\Scope;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
 
@@ -33,8 +32,8 @@ final class Tracer
      */
     public static function span(string $op, string $description, callable $fn, array $data = []): mixed
     {
-        $hub = SentrySdk::getCurrentHub();
-        $parent = $hub->getClient() === null ? null : $hub->getSpan();
+        $scope = SentrySdk::getIsolationScope();
+        $parent = Telemetry::enabled() ? $scope->getSpan() : null;
         if ($parent === null) {
             return $fn();
         }
@@ -46,7 +45,7 @@ final class Tracer
         $context->setOp($op);
         $context->setDescription($description);
         $span = $parent->startChild($context);
-        $hub->setSpan($span);
+        $scope->setSpan($span);
         try {
             $result = $fn();
             if ($fromResult instanceof \Closure) {
@@ -61,7 +60,7 @@ final class Tracer
         } finally {
             $span->setData($data);
             $span->finish();
-            $hub->setSpan($parent);
+            $scope->setSpan($parent);
         }
     }
 
@@ -112,22 +111,16 @@ final class Tracer
      */
     public static function spanTag(string $key, string $value): void
     {
-        $hub = SentrySdk::getCurrentHub();
-        if ($hub->getClient() === null) {
-            return;
+        if (Telemetry::enabled()) {
+            SentrySdk::getIsolationScope()->getSpan()?->setTags([$key => $value]);
         }
-        $hub->getSpan()?->setTags([$key => $value]);
     }
 
     /** A tag on the current scope, which the transaction carries when it is sent. */
     public static function tag(string $key, string $value): void
     {
-        $hub = SentrySdk::getCurrentHub();
-        if ($hub->getClient() === null) {
-            return;
+        if (Telemetry::enabled()) {
+            SentrySdk::getIsolationScope()->setTag($key, $value);
         }
-        $hub->configureScope(static function (Scope $scope) use ($key, $value): void {
-            $scope->setTag($key, $value);
-        });
     }
 }

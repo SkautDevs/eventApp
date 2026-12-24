@@ -122,7 +122,7 @@ final class Definitions
             // the counts it carries live on the push.send span; push.failed is a warning.
             \Psr\Log\LoggerInterface::class => fn(): \Psr\Log\LoggerInterface => new \Monolog\Logger('eventapp', [
                 new \Monolog\Handler\StreamHandler('php://stdout', \Monolog\Level::Info),
-                new \Sentry\Monolog\LogToSentryIssueHandler(\Sentry\SentrySdk::getCurrentHub(), \Monolog\Level::Warning),
+                new \Sentry\Monolog\LogToSentryIssueHandler(\Monolog\Level::Warning),
             ]),
             Kernel::ERRORS_LOGGER => fn(): \Psr\Log\LoggerInterface => self::errorsLogger(),
             \App\Push\PushSenderInterface::class => fn(

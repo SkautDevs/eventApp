@@ -6,6 +6,7 @@ namespace App\Telemetry;
 
 use App\Environment;
 use Sentry\ClientBuilder;
+use Sentry\NoOpClient;
 use Sentry\SentrySdk;
 
 /**
@@ -26,7 +27,13 @@ final class Telemetry
             return;
         }
 
-        SentrySdk::init()->bindClient(ClientBuilder::create(self::options($dsn, $environment))->getClient());
+        SentrySdk::init(ClientBuilder::create(self::options($dsn, $environment))->getClient());
+    }
+
+    /** Whether a client is bound; without one the SDK hands out a NoOpClient, never null. */
+    public static function enabled(): bool
+    {
+        return !SentrySdk::getClient() instanceof NoOpClient;
     }
 
     /**
@@ -45,8 +52,22 @@ final class Telemetry
             'release' => 'eventapp@' . self::release(dirname(__DIR__, 2), $environment),
             'traces_sample_rate' => self::rate($environment->get('SENTRY_TRACES_SAMPLE_RATE')),
             'profiles_sample_rate' => self::rate($environment->get('SENTRY_PROFILES_SAMPLE_RATE')),
-            // the SDK default, written out because it is a decision: no IPs, no cookies
-            'send_default_pii' => false,
+            // the SDK collects far more by default; what leaves is a decision: no IPs, no
+            // cookies, no frame vars, and of the bodies only the request's, for the Scrubber
+            'data_collection' => [
+                'user_info' => false,
+                'cookies' => ['mode' => 'off'],
+                // added to the SDK's own list of sensitive names: a proxy's headers carry the IP
+                'http_headers' => ['request' => ['mode' => 'denyList', 'terms' => ['x-forwarded-for', 'x-real-ip']]],
+                'http_bodies' => ['incomingRequest'],
+                'gen_ai' => ['inputs' => false, 'outputs' => false],
+                'database_query_data' => false,
+                'queues' => false,
+                'stack_frame_variables' => false,
+            ],
+            'max_value_length' => 1024,
+            // every status is measured: the 404s are the `unmatched` transactions
+            'trace_ignore_status_codes' => [],
             'before_send' => Scrubber::scrub(...),
             'before_send_transaction' => Scrubber::scrub(...),
         ];

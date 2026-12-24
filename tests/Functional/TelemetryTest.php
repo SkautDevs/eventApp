@@ -12,15 +12,17 @@ use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Sentry\Monolog\LogToSentryIssueHandler;
+use Sentry\NoOpClient;
 use Sentry\SentrySdk;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
 
-/** Everything here runs with Sentry off: no test ever binds a client. */
+/** Runs with Sentry off; the tests of what is sent bind a client of their own that sends nothing. */
 final class TelemetryTest extends TestCase
 {
     private string $dir;
@@ -50,7 +52,7 @@ final class TelemetryTest extends TestCase
         Kernel::boot('/');
         Kernel::boot('/obrok19/');
 
-        self::assertNull(SentrySdk::getCurrentHub()->getClient());
+        self::assertInstanceOf(NoOpClient::class, SentrySdk::getClient());
     }
 
     /** Arguments never reach a stack trace, whatever the host's ini says: a token is a plain string argument. */
@@ -102,7 +104,7 @@ final class TelemetryTest extends TestCase
     {
         \App\Telemetry\Collector::collect(new \RuntimeException('nobody listens'));
 
-        self::assertNull(SentrySdk::getCurrentHub()->getClient());
+        self::assertInstanceOf(NoOpClient::class, SentrySdk::getClient());
     }
 
     public function testTheTransactionMiddlewareIsAPassThroughWithoutSentry(): void
@@ -158,7 +160,110 @@ final class TelemetryTest extends TestCase
         self::assertArrayNotHasKey('default_integrations', $options);
         self::assertArrayNotHasKey('integrations', $options);
         self::assertArrayNotHasKey('error_types', $options);
-        self::assertFalse($options['send_default_pii']);
-        self::assertNull(SentrySdk::getCurrentHub()->getClient(), 'building the options binds nothing');
+        self::assertInstanceOf(NoOpClient::class, SentrySdk::getClient(), 'building the options binds nothing');
+    }
+
+    /**
+     * The SDK's own defaults send the IP, the cookies and more: the options must not. In a
+     * process of its own, as the SDK installs an integration (here with the request it is
+     * given, since it reads none from the globals on the command line) once per process.
+     */
+    #[RunInSeparateProcess]
+    public function testAnEventCarriesNoIpNoCookieAndNoSecret(): void
+    {
+        $fetcher = new class implements \Sentry\Integration\RequestFetcherInterface {
+            public function fetchRequest(): ServerRequestInterface
+            {
+                return (new ServerRequestFactory())
+                    ->createServerRequest('POST', 'https://app.example/korbo26/programy?den=1&token=query-secret', ['REMOTE_ADDR' => '203.0.113.7'])
+                    ->withHeader('X-Forwarded-For', '203.0.113.8')
+                    ->withHeader('X-Real-IP', '203.0.113.9')
+                    ->withHeader('Cookie', 'session=cookie-secret; theme=cookie-value')
+                    ->withHeader('Authorization', 'Bearer header-secret')
+                    ->withHeader('User-Agent', 'Phone/1.0')
+                    ->withHeader('Content-Type', 'application/x-www-form-urlencoded')
+                    ->withHeader('Content-Length', '30')
+                    ->withCookieParams(['session' => 'cookie-secret', 'theme' => 'cookie-value'])
+                    ->withParsedBody(['den' => 'patek', 'token' => 'body-secret']);
+            }
+        };
+        $events = $this->sent(static function (): void {
+            \App\Telemetry\Collector::collect(new \RuntimeException('kissj down'));
+        }, $fetcher);
+
+        self::assertCount(1, $events);
+        $request = $events[0]->getRequest();
+        self::assertStringContainsString('den=1', $request['query_string'], 'the request is on the event');
+        self::assertSame('patek', $request['data']['den'], 'and so is its body');
+        self::assertStringContainsString('Phone/1.0', print_r($request['headers'], true));
+        self::assertNull($events[0]->getUser());
+        self::assertArrayNotHasKey('cookies', $request);
+        $dump = print_r([$request, $events[0]->getContexts(), $events[0]->getTags()], true);
+        foreach (['203.0.113.', 'query-secret', 'cookie-secret', 'cookie-value', 'header-secret', 'body-secret'] as $secret) {
+            self::assertStringNotContainsString($secret, $dump);
+        }
+        self::assertCount(3, $events[0]->getFingerprint(), 'grouped by where it was thrown');
+    }
+
+    /** The SDK drops the transactions of 401-404 by default; here a 404 is measured as `unmatched`. */
+    public function testA404IsStillMeasuredWithItsSpansAndTags(): void
+    {
+        $events = $this->sent(static function (): void {
+            $handler = new class implements RequestHandlerInterface {
+                public function handle(ServerRequestInterface $request): ResponseInterface
+                {
+                    \App\Telemetry\Tracer::tag('event', 'korbo26');
+
+                    return \App\Telemetry\Tracer::span('kissj.list', 'GET list', static function (): ResponseInterface {
+                        \App\Telemetry\Tracer::spanTag('push.new', '1');
+
+                        return (new ResponseFactory())->createResponse(404);
+                    }, ['rows' => 3]);
+                }
+            };
+            (new \App\Telemetry\TransactionMiddleware())->process((new ServerRequestFactory())->createServerRequest('GET', '/wp-login.php'), $handler);
+        });
+
+        self::assertCount(1, $events);
+        self::assertSame('unmatched', $events[0]->getTransaction());
+        self::assertSame('korbo26', $events[0]->getTags()['event']);
+        $spans = $events[0]->getSpans();
+        self::assertCount(1, $spans);
+        self::assertSame('kissj.list', $spans[0]->getOp());
+        self::assertSame(['push.new' => '1'], $spans[0]->getTags());
+        self::assertSame(3, $spans[0]->getData()['rows']);
+    }
+
+    /**
+     * What the real options would send while $fn runs, after the Scrubber; nothing leaves.
+     *
+     * @param \Closure(): void $fn
+     *
+     * @return list<\Sentry\Event>
+     */
+    private function sent(\Closure $fn, ?\Sentry\Integration\RequestFetcherInterface $fetcher = null): array
+    {
+        $events = [];
+        $options = Telemetry::options('https://public@sentry.example/1', Environment::fromGlobals());
+        foreach (['before_send', 'before_send_transaction'] as $callback) {
+            $scrub = $options[$callback];
+            $options[$callback] = static function (\Sentry\Event $event) use ($scrub, &$events): null {
+                $events[] = $scrub($event);
+
+                return null;
+            };
+        }
+        $options['traces_sample_rate'] = 1.0;
+        // the defaults without the ones that set PHP's error handlers
+        $options['default_integrations'] = false;
+        $options['integrations'] = [new \Sentry\Integration\RequestIntegration($fetcher)];
+        SentrySdk::init(\Sentry\ClientBuilder::create($options)->getClient());
+        try {
+            $fn();
+        } finally {
+            SentrySdk::init();
+        }
+
+        return $events;
     }
 }

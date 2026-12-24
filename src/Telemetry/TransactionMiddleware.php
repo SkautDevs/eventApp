@@ -12,6 +12,8 @@ use Sentry\SentrySdk;
 use Sentry\Tracing\TransactionContext;
 use Sentry\Tracing\TransactionSource;
 
+use function Sentry\startTransaction;
+
 /**
  * One transaction per request. Added last, so it is the outermost layer: the error
  * middleware's 500 is measured too. Every transaction starts as `unmatched` and
@@ -25,14 +27,12 @@ final class TransactionMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $hub = SentrySdk::getCurrentHub();
-        $client = $hub->getClient();
-        if ($client === null || $request->getUri()->getPath() === '/health') {
+        if (!Telemetry::enabled() || $request->getUri()->getPath() === '/health') {
             return $handler->handle($request);
         }
 
-        $transaction = $hub->startTransaction(self::context());
-        $hub->setSpan($transaction);
+        $transaction = startTransaction(self::context());
+        SentrySdk::getIsolationScope()->setSpan($transaction);
         try {
             $response = $handler->handle($request);
             $transaction->setHttpStatus($response->getStatusCode());
@@ -43,8 +43,8 @@ final class TransactionMiddleware implements MiddlewareInterface
             throw $e;
         } finally {
             $transaction->finish();
-            $hub->setSpan(null);
-            $client->flush();
+            SentrySdk::getIsolationScope()->setSpan(null);
+            SentrySdk::getClient()->flush();
         }
     }
 
