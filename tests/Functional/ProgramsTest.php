@@ -11,6 +11,7 @@ use App\Program\ProgramDataException;
 use App\Program\ProgramProviderInterface;
 use App\Program\ProgramUnavailableException;
 use App\Program\Programme;
+use App\Program\Section;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Clock\ClockInterface;
@@ -213,7 +214,7 @@ final class ProgramsTest extends AppTestCase
 
             public function getSections(): array
             {
-                return array_map(\App\Program\Section::fromArray(...), $this->sections);
+                return array_map(Section::fromArray(...), $this->sections);
             }
 
             public function getPlaces(): array
@@ -503,6 +504,31 @@ final class ProgramsTest extends AppTestCase
         self::assertStringContainsString('Čt 20. 5. · 9:00–12:30', self::summaries($choice)['blok-202705200900']);
     }
 
+    public function testVyberTagsAnOptionalBlock(): void
+    {
+        $services = [
+            ProgramProviderInterface::class => new class (self::blocksProvider()) extends DelegatingProvider {
+                public function getSections(): array
+                {
+                    return array_map(
+                        static fn(Section $section): Section => $section->id === 2 ? new Section(2, $section->title, $section->description, false) : $section,
+                        parent::getSections(),
+                    );
+                }
+            },
+        ];
+
+        foreach ([null, 1] as $reader) {
+            $choice = self::choice($this->blocks('/programy/vyber', self::OPEN, $reader, $services));
+            $summaries = self::summaries($choice);
+
+            self::assertStringContainsString('Volitelné', $summaries['blok-202705201230']);
+            self::assertStringNotContainsString('Volitelné', $summaries['blok-202705200900']);
+            self::assertStringNotContainsString('Volitelné', $summaries['blok-202705201430']);
+            self::assertSame(1, substr_count($choice, '>Volitelné</span>'));
+        }
+    }
+
     public function testAPairedReaderSeesWhatTheyHold(): void
     {
         $choice = self::choice($this->blocks('/programy/vyber', self::OPEN, 1));
@@ -510,6 +536,7 @@ final class ProgramsTest extends AppTestCase
 
         self::assertStringContainsString('Zapsáno: Lezení', $summaries['blok-202705200900']);
         self::assertStringContainsString('Nevybráno', $summaries['blok-202705201230']);
+        self::assertStringContainsString('Vybrat z 3 programů', $summaries['blok-202705201430']);
         self::assertStringContainsString('>Zapsáno</span>', self::card($choice, 10));
         self::assertStringNotContainsString('Zapsáno', self::card($choice, 11));
         self::assertStringNotContainsString('pair-card', $choice);
@@ -525,6 +552,7 @@ final class ProgramsTest extends AppTestCase
             self::assertStringContainsString('pair-card', $choice);
             self::assertStringNotContainsString('Zapsáno', $choice);
             self::assertStringNotContainsString('Nevybráno', $choice);
+            self::assertStringNotContainsString('Vybrat z', $choice);
             self::assertStringNotContainsString('Přihlašování', $choice);
         }
     }
@@ -545,6 +573,7 @@ final class ProgramsTest extends AppTestCase
         self::assertStringNotContainsString('pair-card', $choice);
         self::assertStringNotContainsString('Zapsáno', $choice);
         self::assertStringNotContainsString('Nevybráno', $choice);
+        self::assertStringNotContainsString('Vybrat z', $choice);
     }
 
     public function testTheCardsShowTheirPlaces(): void

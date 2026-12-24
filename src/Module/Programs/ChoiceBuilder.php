@@ -52,8 +52,24 @@ final class ChoiceBuilder
                 );
             }
 
-            return new ChoiceBlock($block->key, self::label($block), $mineRead, $picked === [] ? null : implode(', ', $picked), $cards);
+            return new ChoiceBlock(
+                key: $block->key,
+                label: self::label($block),
+                claims: $mineRead,
+                picked: $picked === [] ? null : implode(', ', $picked),
+                unpicked: self::pickFrom($block) ?? 'Nevybráno',
+                optional: !$block->required,
+                cards: $cards,
+            );
         }, $blocks);
+    }
+
+    /** `Vybrat z 3 programů`, the words of an unpicked block; null for a block of one. */
+    public static function pickFrom(Block $block): ?string
+    {
+        $count = count($block->programmes);
+
+        return $count > 1 ? sprintf('Vybrat z %d programů', $count) : null;
     }
 
     /** `Volno 8 z 30`, `Plno`, or null when the programme's occupancy is not known. */

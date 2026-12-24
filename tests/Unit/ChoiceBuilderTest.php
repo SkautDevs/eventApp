@@ -116,6 +116,34 @@ final class ChoiceBuilderTest extends TestCase
         }
     }
 
+    public function testAnUnpickedBlockOfSeveralSaysHowManyToPickFrom(): void
+    {
+        $blocks = self::build();
+
+        self::assertSame(['Vybrat z 2 programů', 'Nevybráno', 'Vybrat z 3 programů'], array_column($blocks, 'unpicked'));
+    }
+
+    public function testAnUnpickedBlockOfOneSaysNevybrano(): void
+    {
+        $blocks = self::build(programmes: [self::programme(12, 'Šifry', 2, '2027-05-20 12:30', '2027-05-20 14:00')]);
+
+        self::assertSame('Nevybráno', $blocks[0]->unpicked);
+    }
+
+    public function testAnOptionalBlockIsMarked(): void
+    {
+        $blocks = ChoiceBuilder::build(
+            Blocks::of(self::programmes(), [2 => new Section(2, 'Dílny', null, false), 3 => new Section(3, 'Semináře', null, true)]),
+            [],
+            [],
+            true,
+            [],
+            static fn(Programme $programme): string => '#' . $programme->id,
+        );
+
+        self::assertSame([false, true, false], array_column($blocks, 'optional'));
+    }
+
     public function testCardsComeInStartThenNameOrder(): void
     {
         self::assertSame(['Divadlo', 'Kánoe', 'Improliga'], self::names(self::build()[2]));

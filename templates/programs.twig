@@ -160,7 +160,8 @@
 					<details class="vb-block" id="{{ block.key }}" data-key="{{ block.key }}" data-morph-keep="open">
 						<summary class="vb-head">
 							<h2 class="vb-when">{{ block.label }}</h2>
-							{% if block.claims %}<span class="vb-picked{{ block.picked is not null ? ' is-picked' }}">{{ block.picked is not null ? 'Zapsáno: ' ~ block.picked : 'Nevybráno' }}</span>{% endif %}
+							{% if block.optional %}<span class="vb-optional" data-key="optional">Volitelné</span>{% endif %}
+							{% if block.claims %}<span class="vb-picked{{ block.picked is not null ? ' is-picked' }}" data-key="picked">{{ block.picked is not null ? 'Zapsáno: ' ~ block.picked : block.unpicked }}</span>{% endif %}
 						</summary>
 						{% for card in block.cards %}
 							{# the name is the control and a press anywhere on the card opens the sheet, as a list row's (dayList) #}
