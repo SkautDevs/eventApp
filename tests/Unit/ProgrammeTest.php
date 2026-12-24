@@ -20,6 +20,24 @@ final class ProgrammeTest extends TestCase
         self::assertSame('2027-05-21T09:00:00+02:00', $programme->start->format(DATE_ATOM));
         self::assertSame(' Žlutý les ', $programme->location);
         self::assertSame($row, $programme->toArray());
+        self::assertFalse($programme->open);
+        self::assertTrue($programme->takesEnrolment());
+
+        $open = Programme::fromArray($row + ['open' => true]);
+        self::assertNotNull($open);
+        self::assertTrue($open->open);
+        self::assertSame($row + ['open' => true], $open->toArray());
+        self::assertArrayNotHasKey('open', Programme::fromArray(['open' => false] + $row)?->toArray() ?? []);
+    }
+
+    /** Neither an auto-enrolled programme nor an open one, and nothing but `true` makes one open. */
+    public function testOnlyAProgrammeNeitherAutoenrolledNorOpenTakesEnrolment(): void
+    {
+        self::assertFalse(Programme::fromArray(['id' => 1, 'preregistered' => true])?->takesEnrolment());
+        self::assertFalse(Programme::fromArray(['id' => 1, 'open' => true])?->takesEnrolment());
+        foreach ([1, 'true', null, []] as $value) {
+            self::assertTrue(Programme::fromArray(['id' => 1, 'open' => $value])?->takesEnrolment(), var_export($value, true));
+        }
     }
 
     /** The three irregular rows of tests/fixtures/events/programs, which the screens must keep handling as today. */
@@ -54,7 +72,9 @@ final class ProgrammeTest extends TestCase
     public function testAnEntryOfThePreviousReleaseIsRead(): void
     {
         $stored = json_decode('{"id":1,"name":"Volejbal","section":{"id":1},"start":{"date":"2026-09-16 08:00:00"},"end":{"date":"2026-09-16 10:00:00"},"lector":null,"location":"Volejbalové hřiště","perex":null,"tools":null,"preregistered":false}', true);
-        self::assertSame($stored, Programme::fromArray($stored)?->toArray());
+        $programme = Programme::fromArray($stored);
+        self::assertSame($stored, $programme?->toArray());
+        self::assertFalse($programme->open);
     }
 
     public function testARowWithoutPlaceOrImagesHasNone(): void

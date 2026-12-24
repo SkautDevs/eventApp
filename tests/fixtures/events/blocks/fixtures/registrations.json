@@ -9,7 +9,7 @@
     },
     "3": {
         "status": "paid", "personalCode": null, "entryCode": "7d2e9c10-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
-        "group": {"kind": "troop", "name": "Stopaři", "leaderName": null}, "deals": []
+        "group": {"kind": "troop", "name": "Stopaři", "leaderName": null, "leaderPhone": null}, "deals": []
     },
     "4": {"status": "open", "personalCode": null, "entryCode": null, "group": null, "deals": []}
 }

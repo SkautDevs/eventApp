@@ -36,8 +36,8 @@ use Tests\FixedClock;
 final class CachingProgramProviderTest extends TestCase
 {
     private const array SECTIONS = [
-        10 => ['id' => 10, 'title' => 'Putování', 'description' => null, 'exclusive' => true],
-        1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null, 'exclusive' => false],
+        10 => ['id' => 10, 'title' => 'Putování', 'description' => null, 'required' => true],
+        1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null, 'required' => false],
     ];
 
     private const array PROGRAMMES = [[
@@ -563,7 +563,7 @@ final class CachingProgramProviderTest extends TestCase
             'paid',
             'QWERTZ',
             '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77',
-            new Group('troop', 'Stopaři', 'Petr Novák - Bobr'),
+            new Group('troop', 'Stopaři', 'Petr Novák - Bobr', '+420 777 123 456'),
             [new Deal('sfh', 'Bezpečný skauting', false, 'https://deal.example/sfh#token=t1')],
         );
     }
@@ -592,6 +592,25 @@ final class CachingProgramProviderTest extends TestCase
         foreach (glob($this->dir . '/*') ?: [] as $file) {
             self::assertStringStartsWith($key . '.', basename($file));
         }
+    }
+
+    /** An entry of the release before the leader's phone; one of a reader without a group is read as it is. */
+    public function testASessionEntryWhoseGroupHasNoLeaderPhoneIsReadAgain(): void
+    {
+        $key = CachingProgramProvider::sessionKey(self::TOKEN);
+        $row = self::registration()->toArray();
+        self::assertNotNull($row['group']);
+        $old = ['registration' => ['group' => array_diff_key($row['group'], ['leaderPhone' => 0])] + $row] + self::sessionEntry(self::OLD_PROGRAMMES);
+        $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES, mine: self::PROGRAMMES);
+        $inner->registration = self::registration();
+
+        $this->seed($key, $old, 10);
+        self::assertSame('+420 777 123 456', $this->provider($inner)->getParticipant(self::TOKEN)->registration?->group?->leaderPhone);
+        self::assertSame(1, $inner->identityCalls);
+
+        $this->seed($key, self::sessionEntry(self::OLD_PROGRAMMES), 10);
+        self::assertSame(self::OLD_PROGRAMMES, self::mine($this->provider($inner)));
+        self::assertSame(1, $inner->identityCalls, 'a hit');
     }
 
     /** @return iterable<string, array{array<string, mixed>}> what replaces the entry's `registration`; nothing: as the previous release wrote it */
@@ -1221,12 +1240,12 @@ final class CachingProgramProviderTest extends TestCase
 
     /**
      * Entries written by the release before the Programme objects read as they did, row for
-     * row, once their sections carry the `exclusive` of contract 6.0; without it a list entry
-     * is a miss (testAListEntryWithoutTheExclusiveFlagIsReadAgain).
+     * row, once their sections carry `required`; without it a list entry
+     * is a miss (testAListEntryWithoutTheRequiredFlagIsReadAgain).
      */
     public function testEntriesOfThePreviousReleaseAreRead(): void
     {
-        $list = json_decode('{"sections":{"10":{"id":10,"title":"Putování","description":null,"exclusive":true},"1":{"id":1,"title":"Hlavní program","description":null,"exclusive":false}},"programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}],"registration":{"start":"2027-03-15T18:00:00+01:00","end":"2027-05-19T00:00:00+02:00"}}', true);
+        $list = json_decode('{"sections":{"10":{"id":10,"title":"Putování","description":null,"required":true},"1":{"id":1,"title":"Hlavní program","description":null,"required":false}},"programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}],"registration":{"start":"2027-03-15T18:00:00+01:00","end":"2027-05-19T00:00:00+02:00"}}', true);
         $session = json_decode('{"id":1,"nickname":"Jana","programmes":[{"id":5,"name":"Včerejší vycházka","section":{"id":10},"start":{"date":"2027-06-03 08:00:00"},"end":{"date":"2027-06-03 12:00:00"},"lector":null,"location":"Sraz u brány","perex":null,"tools":null,"preregistered":false}]}', true);
         $this->seed(CachingProgramProvider::LIST_KEY, $list, 10);
         $this->seed(CachingProgramProvider::sessionKey(self::TOKEN), $session, 10);
@@ -1517,15 +1536,14 @@ final class CachingProgramProviderTest extends TestCase
     }
 
     /**
-     * Contract 6.0, with no backward compatibility: a list entry from a release before the
-     * flag is of the wrong shape, fresh or stale, or no section would be exclusive until it
-     * expired.
+     * With no backward compatibility: a list entry from a release before the flag is of the
+     * wrong shape, fresh or stale, or no section would be required until it expired.
      */
-    public function testAListEntryWithoutTheExclusiveFlagIsReadAgain(): void
+    public function testAListEntryWithoutTheRequiredFlagIsReadAgain(): void
     {
-        $sections = array_map(static fn(array $row): array => array_diff_key($row, ['exclusive' => true]), self::SECTIONS);
+        $sections = array_map(static fn(array $row): array => array_diff_key($row, ['required' => true]) + ['exclusive' => true], self::SECTIONS);
         $old = ['sections' => $sections] + self::listEntry(self::OLD_PROGRAMMES);
-        $notBool = ['sections' => [1 => ['exclusive' => 1] + self::SECTIONS[1]]] + self::listEntry(self::OLD_PROGRAMMES);
+        $notBool = ['sections' => [1 => ['required' => 1] + self::SECTIONS[1]]] + self::listEntry(self::OLD_PROGRAMMES);
         foreach ([$old, $notBool] as $entry) {
             $this->tearDown();
             $this->seed(CachingProgramProvider::LIST_KEY, $entry, 10);

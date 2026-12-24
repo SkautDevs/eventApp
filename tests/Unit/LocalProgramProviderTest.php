@@ -10,6 +10,7 @@ use App\Program\Group;
 use App\Program\Occupancy;
 use App\Program\PairingStatus;
 use App\Program\ParticipantEnrolment;
+use App\Program\Programme;
 use App\Program\Registration;
 use App\Program\RegistrationRefusedException;
 use App\Program\RoleGroup;
@@ -101,7 +102,7 @@ final class LocalProgramProviderTest extends TestCase
         $sections = array_map(static fn(Section $section): array => $section->toArray(), $this->provider->getSections());
 
         self::assertSame([10, 12, 13, 1, 2, 11, 14, 15, 16, 3, 4, 17, 18], array_keys($sections));
-        self::assertSame(['id' => 10, 'title' => 'Putování', 'description' => null, 'exclusive' => false], $sections[10]);
+        self::assertSame(['id' => 10, 'title' => 'Putování', 'description' => null, 'required' => false], $sections[10]);
         self::assertSame('1. blok', $sections[3]['description']);
     }
 
@@ -433,63 +434,58 @@ final class LocalProgramProviderTest extends TestCase
 
     public function testARegistrationIsKeptForTheNextRequest(): void
     {
-        $provider = $this->korbo();
-        $token = self::pair($provider);
+        $provider = $this->blocks();
+        $token = self::token(2);
 
-        $provider->register($token, 1);
+        $provider->register($token, 12);
 
-        self::assertSame([1, ...self::KORBO_MINE], array_column($provider->getParticipant($token)->programmes, 'id'));
-        $next = new LocalProgramProvider(self::fixtures('korbo26'), $this->stateDir);
-        self::assertSame([1, ...self::KORBO_MINE], array_column($next->getParticipant($token)->programmes, 'id'));
+        self::assertSame([12, 20], array_column($provider->getParticipant($token)->programmes, 'id'));
+        self::assertSame([12, 20], array_column($this->blocks()->getParticipant($token)->programmes, 'id'));
         self::assertSame(
-            ['registrations' => ['1' => [...self::KORBO_MINE, 1]], 'revoked' => []],
-            json_decode((string) file_get_contents($this->stateDir . '/korbo26.json'), true),
+            ['registrations' => ['2' => [20, 12]], 'revoked' => []],
+            json_decode((string) file_get_contents($this->stateDir . '/blocks.json'), true),
             'the state file is <stateDir>/<slug>.json',
         );
     }
 
     public function testAnUnregistrationIsKeptForTheNextRequest(): void
     {
-        $provider = $this->korbo();
-        $token = self::pair($provider);
+        $this->blocks()->unregister(self::token(3), 10);
 
-        $provider->unregister($token, 5);
-
-        $next = new LocalProgramProvider(self::fixtures('korbo26'), $this->stateDir);
-        self::assertSame([10, 26, 31, 45, 50], array_column($next->getParticipant($token)->programmes, 'id'));
+        self::assertSame([12, 21], self::held($this->blocks(), 3));
     }
 
     public function testTheRefusalsInTheContractsOrder(): void
     {
-        $provider = $this->korbo();
+        $provider = $this->blocks();
         $token = self::pair($provider);
 
-        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->register($token, 5)));
-        self::assertSame('notRegistered', self::refusal(fn() => $provider->unregister($token, 1)));
+        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->register($token, 10)));
+        self::assertSame('notRegistered', self::refusal(fn() => $provider->unregister($token, 12)));
         self::assertSame('notFound', self::refusal(fn() => $provider->register($token, 9999)));
         self::assertSame('notFound', self::refusal(fn() => $provider->unregister($token, 9999)));
-        // preregistered: 51 is nobody's to take, 3 nobody's to leave
-        self::assertSame('notPossible', self::refusal(fn() => $provider->register($token, 51)));
-        self::assertSame('notPossible', self::refusal(fn() => $provider->unregister($token, 3)));
+        // preregistered: nobody's to take and nobody's to leave
+        self::assertSame('notPossible', self::refusal(fn() => $provider->register($token, 1)));
+        self::assertSame('notPossible', self::refusal(fn() => $provider->unregister($token, 1)));
         // every check is made under the state file's lock, which may create it empty
-        self::assertSame('', (string) @file_get_contents($this->stateDir . '/korbo26.json'), 'a refusal writes nothing');
+        self::assertSame('', (string) @file_get_contents($this->stateDir . '/blocks.json'), 'a refusal writes nothing');
     }
 
     /** A programme the state file lists as full is refused as kissj refuses one; the list survives a write. */
     public function testAFullProgrammeIsRefused(): void
     {
-        $provider = $this->korbo();
+        $provider = $this->blocks();
         $token = self::pair($provider);
-        file_put_contents($this->stateDir . '/korbo26.json', json_encode(['registrations' => [], 'revoked' => [], 'full' => [1]]));
+        file_put_contents($this->stateDir . '/blocks.json', json_encode(['registrations' => [], 'revoked' => [], 'full' => [12]]));
 
-        self::assertSame('full', self::refusal(fn() => $provider->register($token, 1)));
-        $provider->register($token, 2);
-        self::assertSame([1], json_decode((string) file_get_contents($this->stateDir . '/korbo26.json'), true)['full']);
+        self::assertSame('full', self::refusal(fn() => $provider->register($token, 12)));
+        $provider->register($token, 20);
+        self::assertSame([12], json_decode((string) file_get_contents($this->stateDir . '/blocks.json'), true)['full']);
         // already having it is said first, and leaving a full programme is never refused
-        file_put_contents($this->stateDir . '/korbo26.json', json_encode(['registrations' => [], 'revoked' => [], 'full' => [5]]));
-        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->register($token, 5)));
-        $provider->unregister($token, 5);
-        self::assertNotContains(5, array_column($provider->getParticipant($token)->programmes, 'id'));
+        file_put_contents($this->stateDir . '/blocks.json', json_encode(['registrations' => [], 'revoked' => [], 'full' => [10]]));
+        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->register($token, 10)));
+        $provider->unregister($token, 10);
+        self::assertNotContains(10, array_column($provider->getParticipant($token)->programmes, 'id'));
     }
 
     /**
@@ -545,11 +541,11 @@ final class LocalProgramProviderTest extends TestCase
         // a plain file where the directory should be: no mkdir under it, even for root
         $file = $this->stateDir . '/not-a-directory';
         touch($file);
-        $provider = new LocalProgramProvider(self::fixtures('korbo26'), $file . '/state', self::beforeKorbo());
+        $provider = $this->blocks(stateDir: $file . '/state');
         $token = self::pair($provider);
 
         try {
-            $provider->register($token, 1);
+            $provider->register($token, 12);
             self::fail('the write cannot have landed');
         } catch (\App\Program\ProgramUnavailableException $e) {
             self::assertInstanceOf(\App\Program\LocalStateException::class, $e);
@@ -569,33 +565,32 @@ final class LocalProgramProviderTest extends TestCase
     {
         $this->expectException(SessionExpiredException::class);
 
-        $this->korbo()->register('stub-2-0123456789abcdef', 1);
+        $this->blocks()->register(self::token(5), 12);
     }
 
     /** Two workers write the file at once; a reader that catches it half-written sees no state. */
     public function testAStateFileThatIsNotJsonCountsAsEmpty(): void
     {
-        file_put_contents($this->stateDir . '/korbo26.json', '{');
-        $provider = $this->korbo();
-        $token = self::pair($provider);
+        file_put_contents($this->stateDir . '/blocks.json', '{');
+        $provider = $this->blocks();
 
-        self::assertSame(self::KORBO_MINE, array_column($provider->getParticipant($token)->programmes, 'id'));
+        self::assertSame([20], self::held($provider, 2));
 
-        $provider->register($token, 1);
-        self::assertSame([1, ...self::KORBO_MINE], array_column($this->korbo()->getParticipant($token)->programmes, 'id'));
+        $provider->register(self::token(2), 12);
+        self::assertSame([12, 20], self::held($this->blocks(), 2));
     }
 
     public function testTheStateDirectoryIsCreatedOnTheFirstWrite(): void
     {
         $dir = $this->stateDir . '/nested';
-        $provider = new LocalProgramProvider(self::fixtures('korbo26'), $dir, self::beforeKorbo());
+        $provider = $this->blocks(stateDir: $dir);
         $token = self::pair($provider);
 
         try {
-            $provider->register($token, 1);
-            self::assertFileExists($dir . '/korbo26.json');
+            $provider->register($token, 12);
+            self::assertFileExists($dir . '/blocks.json');
         } finally {
-            @unlink($dir . '/korbo26.json');
+            @unlink($dir . '/blocks.json');
             @rmdir($dir);
         }
     }
@@ -626,11 +621,11 @@ final class LocalProgramProviderTest extends TestCase
     }
 
     /** The `blocks` fixture event at $at, a Prague time. */
-    private function blocks(string $at = self::OPEN): LocalProgramProvider
+    private function blocks(string $at = self::OPEN, ?string $stateDir = null): LocalProgramProvider
     {
         $clock = new FixedClock(new \DateTimeImmutable($at, new \DateTimeZone('Europe/Prague')));
 
-        return new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $this->stateDir, $clock);
+        return new LocalProgramProvider(dirname(__DIR__) . '/fixtures/events/blocks/fixtures', $stateDir ?? $this->stateDir, $clock);
     }
 
     private static function token(int $participantId): string
@@ -644,10 +639,17 @@ final class LocalProgramProviderTest extends TestCase
         return array_column($provider->getParticipant(self::token($id))->programmes, 'id');
     }
 
-    public function testASectionRowMayCarryItsExclusiveFlag(): void
+    public function testASectionRowMayCarryItsRequiredFlag(): void
     {
-        self::assertSame([1 => false, 2 => true, 3 => true], array_map(static fn(Section $s): bool => $s->exclusive, $this->blocks()->getSections()));
-        self::assertNotContains(true, array_column($this->roles()->getSections(), 'exclusive'), 'a row without the key is a plain section');
+        self::assertSame([1 => false, 2 => true, 3 => true], array_map(static fn(Section $s): bool => $s->required, $this->blocks()->getSections()));
+        self::assertNotContains(true, array_column($this->roles()->getSections(), 'required'), 'a row without the key is not required');
+    }
+
+    public function testAProgrammeRowMayBeOpen(): void
+    {
+        $open = array_filter($this->blocks()->getPrograms(), static fn(Programme $programme): bool => $programme->open);
+
+        self::assertSame([30], array_values(array_column($open, 'id')));
     }
 
     public function testOccupancyComesFromItsFileAndCountsTheAppsRegistrations(): void
@@ -677,7 +679,7 @@ final class LocalProgramProviderTest extends TestCase
     {
         $provider = $this->blocks();
         $first = new Registration('paid', 'ABCDEF', '0b1c7a52-6f0e-4c58-9d3e-2a4b8c1d9e77', null, [new Deal('sfh', 'Bezpečný skauting', false, 'https://deal.example/sfh#token=t1')]);
-        $third = new Registration('paid', null, '7d2e9c10-1a2b-4c3d-8e4f-5a6b7c8d9e0f', new Group('troop', 'Stopaři', null), []);
+        $third = new Registration('paid', null, '7d2e9c10-1a2b-4c3d-8e4f-5a6b7c8d9e0f', new Group('troop', 'Stopaři', null, null), []);
 
         self::assertTrue($provider->getParticipant(self::token(1))->registration == $first, 'participant 1');
         self::assertTrue($provider->getParticipant(self::token(3))->registration == $third, 'participant 3');
@@ -829,7 +831,7 @@ final class LocalProgramProviderTest extends TestCase
         self::assertSame('started', self::refusal(fn() => $this->blocks('2027-05-20 12:30')->unregister(self::token(1), 12)));
     }
 
-    public function testAnOverlapAcrossExclusiveSectionsIsAConflict(): void
+    public function testAnOverlapAcrossRequiredSectionsIsAConflict(): void
     {
         $provider = $this->blocks();
 

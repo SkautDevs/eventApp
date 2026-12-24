@@ -16,10 +16,11 @@ use App\Time\Zone;
  * (`[{url, thumbUrl, alt}]`); a row spells them out only when there is a place or a photo,
  * so a row without them is exactly the row of the release before. kissj's `targetRoles` and
  * `targetSubcamps` (contract 4.2: the role and subcamp codes the programme is offered to)
- * follow by the same rule, each only when it is not empty.
+ * follow by the same rule, each only when it is not empty, and so does `open` (kissj's
+ * `isOpen`: a programme without a capacity, which nobody enrols in), only when it is true.
  *
  * Reading is lenient, as the screens were: a missing or irregular field takes the value
- * they used to fall back to (no name '', no section 0, no text null, not preregistered;
+ * they used to fall back to (no name '', no section 0, no text null, not preregistered, not open;
  * only an integer `section.id` names a section, so a string one such as "1" is 0 — kissj
  * sends integers),
  * and a date that is empty, missing or does not parse is null. ScheduleBuilder keeps a
@@ -39,6 +40,7 @@ final readonly class Programme
      * @param list<ProgrammeImage> $images in the source's order
      * @param list<string> $targetRoles the role codes it is offered to, in the source's order; empty: every role
      * @param list<string> $targetSubcamps the subcamp codes it is offered to, in the source's order; empty: every subcamp
+     * @param bool $open nobody enrols in it: whoever wants just comes
      */
     public function __construct(
         public int $id,
@@ -55,7 +57,14 @@ final readonly class Programme
         public array $images = [],
         public array $targetRoles = [],
         public array $targetSubcamps = [],
+        public bool $open = false,
     ) {}
+
+    /** Whether a participant enrols in it for themselves: neither auto-enrolled nor open. */
+    public function takesEnrolment(): bool
+    {
+        return !$this->preregistered && !$this->open;
+    }
 
     /**
      * One row of programs.json or of a cache entry. Null when `id` is not an integer.
@@ -88,16 +97,17 @@ final readonly class Programme
             images: self::images($row['images'] ?? null),
             targetRoles: self::codes($row['targetRoles'] ?? null),
             targetSubcamps: self::codes($row['targetSubcamps'] ?? null),
+            open: ($row['open'] ?? false) === true,
         );
     }
 
     /**
      * The same row: keys id, name, section{id}, start{date}, end{date}, lector, location,
      * perex, tools, preregistered, then placeId only when there is one, images only when
-     * there are any and targetRoles and targetSubcamps each only when it is not empty; a null
-     * date is ''.
+     * there are any, targetRoles and targetSubcamps each only when it is not empty and open
+     * only when it is true; a null date is ''.
      *
-     * @return array{id: int, name: string, section: array{id: int}, start: array{date: string}, end: array{date: string}, lector: ?string, location: ?string, perex: ?string, tools: ?string, preregistered: bool, placeId?: int, images?: non-empty-list<array{url: string, thumbUrl: string, alt: string}>, targetRoles?: non-empty-list<string>, targetSubcamps?: non-empty-list<string>}
+     * @return array{id: int, name: string, section: array{id: int}, start: array{date: string}, end: array{date: string}, lector: ?string, location: ?string, perex: ?string, tools: ?string, preregistered: bool, placeId?: int, images?: non-empty-list<array{url: string, thumbUrl: string, alt: string}>, targetRoles?: non-empty-list<string>, targetSubcamps?: non-empty-list<string>, open?: true}
      */
     public function toArray(): array
     {
@@ -124,6 +134,9 @@ final readonly class Programme
         }
         if ($this->targetSubcamps !== []) {
             $row['targetSubcamps'] = $this->targetSubcamps;
+        }
+        if ($this->open) {
+            $row['open'] = true;
         }
 
         return $row;

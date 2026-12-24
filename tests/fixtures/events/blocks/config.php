@@ -1,11 +1,11 @@
 <?php
 
-// A fixture event with two exclusive sections, for the time blocks and all they carry:
-// Dílny (2) and Semináře (3) are exclusive, Společný program (1) is not.
+// A fixture event with two required sections, for the time blocks and all they carry:
+// Dílny (2) and Semináře (3) are required, Společný program (1) is not.
 // fixtures/programs.json, all on 20 May 2027 and offered to `ist` and `tl`: 1 Snídaně
 // (auto-enrolled); the morning block 10 Lezení and 11 Keramika, which overlap; 12 Šifry,
 // which starts as 11 ends; the afternoon block 20 Kánoe, which overlaps both 21 Divadlo and
-// 22 Improliga; 30 Koupání, all day in the plain section. fixtures/occupancy.json gives every one but the
+// 22 Improliga; 30 Koupání, open and all day in the plain section. fixtures/occupancy.json gives every one but the
 // auto-enrolled its places, 21 full. fixtures/registered.json: participant 1 has 10,
 // 2 has 20, 3 has 10, 12 and 21, and 4 nothing; fixtures/roles.json makes 1 and 2 `ist`,
 // 3 `tl` and 4 `guest`, whom nothing is offered to. The registration window is

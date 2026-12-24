@@ -105,7 +105,7 @@ final class CachingProgramProvider implements ProgramProviderInterface
     /**
      * refusals that prove the cached list stale: the programme is gone (`notFound`), the
      * window is not what we show (`closed`), the programme became preregistered
-     * (`notPossible`), or its start (`started`), or a time or an exclusive section
+     * (`notPossible`), or its start (`started`), or a time or a required section
      * (`conflict`), is not what the sheet was drawn from — the codes of kissj's API contract 6.0
      */
     private const array STALE_LIST_REFUSALS = ['notFound', 'closed', 'notPossible', 'started', 'conflict'];
@@ -225,7 +225,8 @@ final class CachingProgramProvider implements ProgramProviderInterface
                 // read as "no subcamp" it would hide the reader's own subcamp's programmes
                 // until it expired, so the participant is read again (`"subcamp": null` is a
                 // participant without one, and a hit). `registration` came with 6.1 and an
-                // entry without a whole one is a miss the same way: kissj always sends it
+                // entry without a whole one, its group's `leaderPhone` included, is a miss the
+                // same way: kissj always sends it
                 static fn(mixed $data): bool => is_array($data)
                     && is_int($data['id'] ?? null)
                     && array_key_exists('nickname', $data) && ($data['nickname'] === null || is_string($data['nickname']))
@@ -576,7 +577,7 @@ final class CachingProgramProvider implements ProgramProviderInterface
      * before either, without the key, stays usable and has none, so a stale copy served
      * during an outage still shows the programme. A `places` that is there must be a list of
      * rows (Place::toArray()), a `subcamps` a list of `{code, name}` strings, kissj's order.
-     * A section row's `exclusive` (contract 6.0) is required: an entry without it is missing.
+     * A section row must have its `required`: an entry without it is missing.
      *
      * @return array{sections: array<mixed>, programmes: mixed, registration: array{start: ?string, end: ?string}, places: array<mixed>, subcamps: array<mixed>}
      */
@@ -607,7 +608,7 @@ final class CachingProgramProvider implements ProgramProviderInterface
             },
             static fn(mixed $data): bool => is_array($data)
                 && is_array($data['sections'] ?? null)
-                && array_all($data['sections'], static fn(mixed $row): bool => is_array($row) && is_bool($row['exclusive'] ?? null))
+                && array_all($data['sections'], static fn(mixed $row): bool => is_array($row) && is_bool($row['required'] ?? null))
                 && is_array($data['programmes'] ?? null) && self::programmeRows($data['programmes'])
                 && is_array($data['registration'] ?? null)
                 && array_key_exists('start', $data['registration']) && self::storedInstant($data['registration']['start'])

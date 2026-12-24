@@ -185,7 +185,7 @@ final class SheetTest extends TestCase
         self::assertSame('register', self::footer(11, [1, 30])?->state);
         self::assertSame('register', self::footer(30, [10, 20])?->state, 'nor is a plain target');
 
-        // an auto-enrolled programme of an exclusive section, over the target
+        // an auto-enrolled programme of a required section, over the target
         $fixed = Programme::fromArray(['id' => 41, 'section' => ['id' => 2], 'start' => ['date' => '2027-05-20 09:00:00'], 'end' => ['date' => '2027-05-20 12:00:00'], 'preregistered' => true]);
         self::assertNotNull($fixed);
         self::assertSame([], SheetBuilder::swapFrom(self::programme(11), [$fixed], self::blocks()->getSections()));

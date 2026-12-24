@@ -6,14 +6,14 @@ namespace App\Program;
 
 /**
  * One programme section as the screens read it: kissj's section (Sections::fromKissj()
- * maps its `name`, `description` and `isExclusive`), with no description as null. Its row form
- * (fromArray(), toArray()) `{id, title, description, exclusive}` is what the cache's `list`
- * entry keeps. Of two programmes that overlap in time and are both of an exclusive section,
- * the same one or not, a participant can hold only one (contract 6.0).
+ * maps its `name`, `description` and `isRequired`), with no description as null. Its row form
+ * (fromArray(), toArray()) `{id, title, description, required}` is what the cache's `list`
+ * entry keeps. Of two programmes that overlap in time and are both of a required section,
+ * the same one or not, a participant can hold only one.
  */
 final readonly class Section
 {
-    public function __construct(public int $id, public string $title, public ?string $description, public bool $exclusive = false) {}
+    public function __construct(public int $id, public string $title, public ?string $description, public bool $required = false) {}
 
     /**
      * A row of the cache's `list` entry. Lenient like Programme::fromArray(): a missing or
@@ -31,13 +31,13 @@ final readonly class Section
             is_int($id) ? $id : 0,
             is_string($title) ? $title : '',
             is_string($description) ? $description : null,
-            ($row['exclusive'] ?? null) === true,
+            ($row['required'] ?? null) === true,
         );
     }
 
-    /** @return array{id: int, title: string, description: ?string, exclusive: bool} */
+    /** @return array{id: int, title: string, description: ?string, required: bool} */
     public function toArray(): array
     {
-        return ['id' => $this->id, 'title' => $this->title, 'description' => $this->description, 'exclusive' => $this->exclusive];
+        return ['id' => $this->id, 'title' => $this->title, 'description' => $this->description, 'required' => $this->required];
     }
 }

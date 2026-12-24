@@ -19,6 +19,7 @@
             "start": "2027-06-04T14:00:00+02:00",
             "end": "2027-06-04T16:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist"
             ],
@@ -40,6 +41,7 @@
             "start": "2027-06-04T14:00:00+02:00",
             "end": "2027-06-04T15:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist"
             ],

@@ -2,6 +2,8 @@
     {
         "id": 1,
         "name": "Doprovodný program",
-        "description": null
+        "description": null,
+        "isRequired": false,
+        "isExclusive": false
     }
 ]

@@ -27,7 +27,11 @@
                 "thumbUrl": "/events/navigamus27/demo/regata-2-thumb.webp",
                 "alt": ""
             }
-        ]
+        ],
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 2,
@@ -45,7 +49,11 @@
         "location": "Elektrárna Štěchovice",
         "perex": "Doprava autobusem – cca 50–100 Kč.\nDélka prohlídky: 1,5 hod.\nKapacita: max 40 osob (20 v infocentru sleduje video, 20 je na prohlídce).\nProhlídka je zdarma.\nCeny doprovodných programů nejsou zahrnuty v registračním poplatku.",
         "tools": null,
-        "placeId": 1
+        "placeId": 1,
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 3,
@@ -70,7 +78,11 @@
                 "thumbUrl": "/events/navigamus27/demo/lod-1-thumb.webp",
                 "alt": ""
             }
-        ]
+        ],
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 4,
@@ -88,7 +100,11 @@
         "location": "Zámek Konopiště",
         "perex": "Doprava autobusem – cca 50–100 Kč.\na) 2. okruh (Salony severního křídla) – 55 min., dospělí 280 Kč, mládež 220 Kč, děti 80 Kč.\nb) Muzeum sv. Jiří (patron skautů) – 30 min., 80 Kč bez rozdílu věku.\nCeny doprovodných programů nejsou zahrnuty v registračním poplatku.",
         "tools": null,
-        "placeId": 6
+        "placeId": 6,
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 5,
@@ -106,7 +122,11 @@
         "location": "Rozhledny za přehradou",
         "perex": "Pramicí na druhý břeh, pak pěšky cca 4 km tam a zpět.\nObě rozhledny jsou volně přístupné.\nCeny doprovodných programů nejsou zahrnuty v registračním poplatku.",
         "tools": null,
-        "placeId": 4
+        "placeId": 4,
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 6,
@@ -131,7 +151,11 @@
                 "thumbUrl": "/events/navigamus27/demo/lod-1-thumb.webp",
                 "alt": ""
             }
-        ]
+        ],
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 7,
@@ -149,7 +173,11 @@
         "location": "Přístaviště u kempu",
         "perex": "Na vlastních lodích cca 2 km na dnes zatopené místo, kde v roce 1915 tábořily první skautky.\nVyprávění a dobové fotografie: skautský historik Roman Šantora – Bobo.\nDélka cca 1,5 hod., vhodné pro děti starší 10 let.\nKapacita: max 30 osob.\nCeny doprovodných programů nejsou zahrnuty v registračním poplatku.",
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     },
     {
         "id": 8,
@@ -167,6 +195,10 @@
         "location": "Přístaviště u kempu",
         "perex": "Druhá plavba, pokud je zájem.\nNa vlastních lodích cca 2 km na dnes zatopené místo, kde v roce 1915 tábořily první skautky.\nVyprávění a dobové fotografie: skautský historik Roman Šantora – Bobo.\nDélka cca 1,5 hod., vhodné pro děti starší 10 let.\nKapacita: max 30 osob.\nCeny doprovodných programů nejsou zahrnuty v registračním poplatku.",
         "tools": null,
-        "placeId": 3
+        "placeId": 3,
+        "targetRoles": [
+            "ist"
+        ],
+        "open": true
     }
 ]

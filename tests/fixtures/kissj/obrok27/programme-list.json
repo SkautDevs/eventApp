@@ -8,42 +8,49 @@
             "id": 1,
             "name": "Společný program",
             "description": null,
+            "isRequired": false,
             "isExclusive": false
         },
         {
             "id": 2,
             "name": "V areálu",
             "description": null,
+            "isRequired": false,
             "isExclusive": false
         },
         {
             "id": 3,
             "name": "VaPro",
             "description": null,
+            "isRequired": true,
             "isExclusive": true
         },
         {
             "id": 4,
             "name": "VýRo",
             "description": null,
+            "isRequired": true,
             "isExclusive": true
         },
         {
             "id": 5,
             "name": "Semináře",
             "description": null,
+            "isRequired": true,
             "isExclusive": true
         },
         {
             "id": 6,
             "name": "RoPro",
             "description": null,
+            "isRequired": true,
             "isExclusive": true
         },
         {
             "id": 7,
             "name": "Inspiromat",
             "description": null,
+            "isRequired": true,
             "isExclusive": true
         }
     ],
@@ -192,6 +199,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T12:30:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -208,6 +216,7 @@
             "start": "2027-05-19T18:00:00+02:00",
             "end": "2027-05-19T20:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -224,6 +233,7 @@
             "start": "2027-05-19T22:30:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -240,6 +250,7 @@
             "start": "2027-05-19T16:30:00+02:00",
             "end": "2027-05-19T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -256,6 +267,7 @@
             "start": "2027-05-19T19:45:00+02:00",
             "end": "2027-05-19T20:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -283,6 +295,7 @@
             "start": "2027-05-19T20:30:00+02:00",
             "end": "2027-05-19T21:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -299,6 +312,7 @@
             "start": "2027-05-19T21:30:00+02:00",
             "end": "2027-05-19T22:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -315,6 +329,7 @@
             "start": "2027-05-19T22:45:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -331,6 +346,7 @@
             "start": "2027-05-19T21:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -347,6 +363,7 @@
             "start": "2027-05-19T20:30:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -374,6 +391,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T12:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -396,6 +414,7 @@
             "start": "2027-05-19T21:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -412,6 +431,7 @@
             "start": "2027-05-19T10:30:00+02:00",
             "end": "2027-05-19T13:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -428,6 +448,7 @@
             "start": "2027-05-19T20:30:00+02:00",
             "end": "2027-05-19T22:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -460,6 +481,7 @@
             "start": "2027-05-19T15:00:00+02:00",
             "end": "2027-05-19T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -476,6 +498,7 @@
             "start": "2027-05-19T21:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -492,6 +515,7 @@
             "start": "2027-05-19T20:30:00+02:00",
             "end": "2027-05-19T22:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -514,6 +538,7 @@
             "start": "2027-05-19T22:45:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -530,6 +555,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -546,6 +572,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -562,6 +589,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -578,6 +606,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T21:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -594,6 +623,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T14:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -610,6 +640,7 @@
             "start": "2027-05-19T14:45:00+02:00",
             "end": "2027-05-19T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -626,6 +657,7 @@
             "start": "2027-05-19T16:30:00+02:00",
             "end": "2027-05-19T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -648,6 +680,7 @@
             "start": "2027-05-19T12:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -664,6 +697,7 @@
             "start": "2027-05-19T21:00:00+02:00",
             "end": "2027-05-19T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -680,6 +714,7 @@
             "start": "2027-05-20T07:00:00+02:00",
             "end": "2027-05-20T08:30:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -696,6 +731,7 @@
             "start": "2027-05-20T12:30:00+02:00",
             "end": "2027-05-20T14:30:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -712,6 +748,7 @@
             "start": "2027-05-20T18:00:00+02:00",
             "end": "2027-05-20T20:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -728,6 +765,7 @@
             "start": "2027-05-20T22:00:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -744,6 +782,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -760,6 +799,7 @@
             "start": "2027-05-20T19:45:00+02:00",
             "end": "2027-05-20T20:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -776,6 +816,7 @@
             "start": "2027-05-20T20:00:00+02:00",
             "end": "2027-05-20T20:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -792,6 +833,7 @@
             "start": "2027-05-20T20:15:00+02:00",
             "end": "2027-05-20T22:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -808,6 +850,7 @@
             "start": "2027-05-20T22:45:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -824,6 +867,7 @@
             "start": "2027-05-20T08:45:00+02:00",
             "end": "2027-05-20T09:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -840,6 +884,7 @@
             "start": "2027-05-20T10:00:00+02:00",
             "end": "2027-05-20T13:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -856,6 +901,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -872,6 +918,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -888,6 +935,7 @@
             "start": "2027-05-20T19:30:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -904,6 +952,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -920,6 +969,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -936,6 +986,7 @@
             "start": "2027-05-20T20:15:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -952,6 +1003,7 @@
             "start": "2027-05-20T07:30:00+02:00",
             "end": "2027-05-20T08:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -968,6 +1020,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -984,6 +1037,7 @@
             "start": "2027-05-20T15:00:00+02:00",
             "end": "2027-05-20T16:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1000,6 +1054,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1016,6 +1071,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1032,6 +1088,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1048,6 +1105,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1064,6 +1122,7 @@
             "start": "2027-05-20T13:30:00+02:00",
             "end": "2027-05-20T14:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1080,6 +1139,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1096,6 +1156,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T16:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1112,6 +1173,7 @@
             "start": "2027-05-20T16:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1128,6 +1190,7 @@
             "start": "2027-05-20T19:30:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1144,6 +1207,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1160,6 +1224,7 @@
             "start": "2027-05-20T08:00:00+02:00",
             "end": "2027-05-20T08:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1176,6 +1241,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1192,6 +1258,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1208,6 +1275,7 @@
             "start": "2027-05-20T06:15:00+02:00",
             "end": "2027-05-20T06:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1224,6 +1292,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1240,6 +1309,7 @@
             "start": "2027-05-20T20:00:00+02:00",
             "end": "2027-05-20T22:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1256,6 +1326,7 @@
             "start": "2027-05-20T09:45:00+02:00",
             "end": "2027-05-20T11:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1272,6 +1343,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1288,6 +1360,7 @@
             "start": "2027-05-20T19:00:00+02:00",
             "end": "2027-05-20T19:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1304,6 +1377,7 @@
             "start": "2027-05-20T20:30:00+02:00",
             "end": "2027-05-20T22:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1320,6 +1394,7 @@
             "start": "2027-05-20T09:45:00+02:00",
             "end": "2027-05-20T12:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1336,6 +1411,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1352,6 +1428,7 @@
             "start": "2027-05-20T20:00:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1368,6 +1445,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1384,6 +1462,7 @@
             "start": "2027-05-20T19:30:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1400,6 +1479,7 @@
             "start": "2027-05-20T06:15:00+02:00",
             "end": "2027-05-20T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1416,6 +1496,7 @@
             "start": "2027-05-20T15:00:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1432,6 +1513,7 @@
             "start": "2027-05-20T08:45:00+02:00",
             "end": "2027-05-20T09:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1448,6 +1530,7 @@
             "start": "2027-05-20T06:15:00+02:00",
             "end": "2027-05-20T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1464,6 +1547,7 @@
             "start": "2027-05-20T15:00:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1480,6 +1564,7 @@
             "start": "2027-05-20T08:45:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1496,6 +1581,7 @@
             "start": "2027-05-20T13:00:00+02:00",
             "end": "2027-05-20T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1512,6 +1598,7 @@
             "start": "2027-05-20T15:00:00+02:00",
             "end": "2027-05-20T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1528,6 +1615,7 @@
             "start": "2027-05-20T08:45:00+02:00",
             "end": "2027-05-20T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1544,6 +1632,7 @@
             "start": "2027-05-20T15:00:00+02:00",
             "end": "2027-05-20T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1560,6 +1649,7 @@
             "start": "2027-05-20T08:45:00+02:00",
             "end": "2027-05-20T09:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1576,6 +1666,7 @@
             "start": "2027-05-20T10:00:00+02:00",
             "end": "2027-05-20T11:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1592,6 +1683,7 @@
             "start": "2027-05-20T16:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1608,6 +1700,7 @@
             "start": "2027-05-20T20:00:00+02:00",
             "end": "2027-05-20T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1624,6 +1717,7 @@
             "start": "2027-05-20T09:00:00+02:00",
             "end": "2027-05-20T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1640,6 +1734,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1656,6 +1751,7 @@
             "start": "2027-05-20T19:30:00+02:00",
             "end": "2027-05-20T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1672,6 +1768,7 @@
             "start": "2027-05-20T14:30:00+02:00",
             "end": "2027-05-20T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1688,6 +1785,7 @@
             "start": "2027-05-21T07:00:00+02:00",
             "end": "2027-05-21T09:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1704,6 +1802,7 @@
             "start": "2027-05-21T12:30:00+02:00",
             "end": "2027-05-21T14:30:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1720,6 +1819,7 @@
             "start": "2027-05-21T18:00:00+02:00",
             "end": "2027-05-21T20:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1736,6 +1836,7 @@
             "start": "2027-05-21T22:00:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1752,6 +1853,7 @@
             "start": "2027-05-21T09:00:00+02:00",
             "end": "2027-05-21T09:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1768,6 +1870,7 @@
             "start": "2027-05-21T09:30:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1784,6 +1887,7 @@
             "start": "2027-05-21T14:30:00+02:00",
             "end": "2027-05-21T15:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1800,6 +1904,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1816,6 +1921,7 @@
             "start": "2027-05-21T19:45:00+02:00",
             "end": "2027-05-21T20:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1832,6 +1938,7 @@
             "start": "2027-05-21T20:00:00+02:00",
             "end": "2027-05-21T20:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1848,6 +1955,7 @@
             "start": "2027-05-21T20:15:00+02:00",
             "end": "2027-05-21T21:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1864,6 +1972,7 @@
             "start": "2027-05-21T21:30:00+02:00",
             "end": "2027-05-21T22:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1880,6 +1989,7 @@
             "start": "2027-05-21T22:45:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1896,6 +2006,7 @@
             "start": "2027-05-21T09:00:00+02:00",
             "end": "2027-05-21T09:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1912,6 +2023,7 @@
             "start": "2027-05-21T14:30:00+02:00",
             "end": "2027-05-21T15:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1928,6 +2040,7 @@
             "start": "2027-05-21T09:30:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1944,6 +2057,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1960,6 +2074,7 @@
             "start": "2027-05-21T19:30:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1976,6 +2091,7 @@
             "start": "2027-05-21T11:00:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -1992,6 +2108,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2008,6 +2125,7 @@
             "start": "2027-05-21T20:15:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2024,6 +2142,7 @@
             "start": "2027-05-21T07:30:00+02:00",
             "end": "2027-05-21T08:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2040,6 +2159,7 @@
             "start": "2027-05-21T09:30:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2056,6 +2176,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2072,6 +2193,7 @@
             "start": "2027-05-21T09:30:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2088,6 +2210,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2104,6 +2227,7 @@
             "start": "2027-05-21T09:30:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2120,6 +2244,7 @@
             "start": "2027-05-21T13:30:00+02:00",
             "end": "2027-05-21T14:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2136,6 +2261,7 @@
             "start": "2027-05-21T14:30:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2152,6 +2278,7 @@
             "start": "2027-05-21T18:00:00+02:00",
             "end": "2027-05-21T18:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2168,6 +2295,7 @@
             "start": "2027-05-21T19:30:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2184,6 +2312,7 @@
             "start": "2027-05-21T09:00:00+02:00",
             "end": "2027-05-21T10:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2200,6 +2329,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T16:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2216,6 +2346,7 @@
             "start": "2027-05-21T17:00:00+02:00",
             "end": "2027-05-21T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2232,6 +2363,7 @@
             "start": "2027-05-21T08:00:00+02:00",
             "end": "2027-05-21T08:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2248,6 +2380,7 @@
             "start": "2027-05-21T09:00:00+02:00",
             "end": "2027-05-21T11:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2264,6 +2397,7 @@
             "start": "2027-05-21T07:00:00+02:00",
             "end": "2027-05-21T08:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2280,6 +2414,7 @@
             "start": "2027-05-21T09:30:00+02:00",
             "end": "2027-05-21T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2296,6 +2431,7 @@
             "start": "2027-05-21T14:30:00+02:00",
             "end": "2027-05-21T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2312,6 +2448,7 @@
             "start": "2027-05-21T20:00:00+02:00",
             "end": "2027-05-21T21:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2328,6 +2465,7 @@
             "start": "2027-05-21T21:00:00+02:00",
             "end": "2027-05-21T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2344,6 +2482,7 @@
             "start": "2027-05-21T21:30:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2360,6 +2499,7 @@
             "start": "2027-05-21T20:00:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2376,6 +2516,7 @@
             "start": "2027-05-21T20:00:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2392,6 +2533,7 @@
             "start": "2027-05-21T06:15:00+02:00",
             "end": "2027-05-21T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2408,6 +2550,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2424,6 +2567,7 @@
             "start": "2027-05-21T08:45:00+02:00",
             "end": "2027-05-21T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2440,6 +2584,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2456,6 +2601,7 @@
             "start": "2027-05-21T06:15:00+02:00",
             "end": "2027-05-21T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2472,6 +2618,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2488,6 +2635,7 @@
             "start": "2027-05-21T08:45:00+02:00",
             "end": "2027-05-21T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2504,6 +2652,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2520,6 +2669,7 @@
             "start": "2027-05-21T08:45:00+02:00",
             "end": "2027-05-21T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2536,6 +2686,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2552,6 +2703,7 @@
             "start": "2027-05-21T09:00:00+02:00",
             "end": "2027-05-21T11:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2568,6 +2720,7 @@
             "start": "2027-05-21T15:00:00+02:00",
             "end": "2027-05-21T16:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2584,6 +2737,7 @@
             "start": "2027-05-21T16:30:00+02:00",
             "end": "2027-05-21T17:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2600,6 +2754,7 @@
             "start": "2027-05-21T20:30:00+02:00",
             "end": "2027-05-21T22:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2616,6 +2771,7 @@
             "start": "2027-05-21T19:30:00+02:00",
             "end": "2027-05-21T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2632,6 +2788,7 @@
             "start": "2027-05-22T07:00:00+02:00",
             "end": "2027-05-22T09:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2648,6 +2805,7 @@
             "start": "2027-05-22T12:30:00+02:00",
             "end": "2027-05-22T14:30:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2664,6 +2822,7 @@
             "start": "2027-05-22T18:00:00+02:00",
             "end": "2027-05-22T20:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2680,6 +2839,7 @@
             "start": "2027-05-22T22:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": true,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2696,6 +2856,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2712,6 +2873,7 @@
             "start": "2027-05-22T19:45:00+02:00",
             "end": "2027-05-22T20:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2728,6 +2890,7 @@
             "start": "2027-05-22T20:30:00+02:00",
             "end": "2027-05-22T21:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2744,6 +2907,7 @@
             "start": "2027-05-22T21:30:00+02:00",
             "end": "2027-05-22T22:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2760,6 +2924,7 @@
             "start": "2027-05-22T22:30:00+02:00",
             "end": "2027-05-22T23:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2776,6 +2941,7 @@
             "start": "2027-05-22T23:45:00+02:00",
             "end": "2027-05-23T00:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2792,6 +2958,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2808,6 +2975,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2824,6 +2992,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2840,6 +3009,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2856,6 +3026,7 @@
             "start": "2027-05-22T21:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2872,6 +3043,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2888,6 +3060,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2904,6 +3077,7 @@
             "start": "2027-05-22T20:15:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2920,6 +3094,7 @@
             "start": "2027-05-22T07:30:00+02:00",
             "end": "2027-05-22T08:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2936,6 +3111,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2952,6 +3128,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2968,6 +3145,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -2984,6 +3162,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3000,6 +3179,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T15:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3016,6 +3196,7 @@
             "start": "2027-05-22T21:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3032,6 +3213,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3048,6 +3230,7 @@
             "start": "2027-05-22T08:00:00+02:00",
             "end": "2027-05-22T08:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3064,6 +3247,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3080,6 +3264,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3096,6 +3281,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3112,6 +3298,7 @@
             "start": "2027-05-22T20:30:00+02:00",
             "end": "2027-05-22T22:45:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3128,6 +3315,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3144,6 +3332,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T16:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3160,6 +3349,7 @@
             "start": "2027-05-22T16:15:00+02:00",
             "end": "2027-05-22T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3176,6 +3366,7 @@
             "start": "2027-05-22T20:45:00+02:00",
             "end": "2027-05-22T22:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3192,6 +3383,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3208,6 +3400,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T17:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3224,6 +3417,7 @@
             "start": "2027-05-22T21:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3240,6 +3434,7 @@
             "start": "2027-05-22T06:15:00+02:00",
             "end": "2027-05-22T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3256,6 +3451,7 @@
             "start": "2027-05-22T15:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3272,6 +3468,7 @@
             "start": "2027-05-22T08:45:00+02:00",
             "end": "2027-05-22T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3288,6 +3485,7 @@
             "start": "2027-05-22T15:00:00+02:00",
             "end": "2027-05-22T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3304,6 +3502,7 @@
             "start": "2027-05-22T06:15:00+02:00",
             "end": "2027-05-22T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3320,6 +3519,7 @@
             "start": "2027-05-22T15:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3336,6 +3536,7 @@
             "start": "2027-05-22T08:45:00+02:00",
             "end": "2027-05-22T14:15:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3352,6 +3553,7 @@
             "start": "2027-05-22T15:00:00+02:00",
             "end": "2027-05-22T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3368,6 +3570,7 @@
             "start": "2027-05-22T11:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3384,6 +3587,7 @@
             "start": "2027-05-22T15:00:00+02:00",
             "end": "2027-05-22T21:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3400,6 +3604,7 @@
             "start": "2027-05-22T10:00:00+02:00",
             "end": "2027-05-22T11:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3416,6 +3621,7 @@
             "start": "2027-05-22T13:30:00+02:00",
             "end": "2027-05-22T14:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3432,6 +3638,7 @@
             "start": "2027-05-22T14:30:00+02:00",
             "end": "2027-05-22T18:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3448,6 +3655,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3464,6 +3672,7 @@
             "start": "2027-05-22T21:00:00+02:00",
             "end": "2027-05-22T23:00:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3480,6 +3689,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -3496,6 +3706,7 @@
             "start": "2027-05-22T09:00:00+02:00",
             "end": "2027-05-22T12:30:00+02:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"

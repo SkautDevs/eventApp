@@ -54,7 +54,7 @@ final class DemoMediaTest extends TestCase
         ], $out['places']);
         self::assertSame([2, 1, null, 2], array_column($out['programmes'], 'placeId'));
         self::assertSame(
-            ['id', 'name', 'sectionId', 'description', 'place', 'placeId', 'start', 'end', 'isAutoenrolled', 'targetRoles', 'images'],
+            ['id', 'name', 'sectionId', 'description', 'place', 'placeId', 'start', 'end', 'isAutoenrolled', 'isOpen', 'targetRoles', 'images'],
             array_keys($out['programmes'][0]),
         );
         self::assertSame([], $out['programmes'][0]['images']);
@@ -104,17 +104,26 @@ final class DemoMediaTest extends TestCase
         return $list;
     }
 
-    /** The converters write no `isExclusive`, which the provider requires: every section gets one. */
-    public function testEverySectionSaysWhetherItIsExclusive(): void
+    /** The converters write no `isRequired`, which the provider requires: every section gets one, and kissj's deprecated twin of it. */
+    public function testEverySectionSaysWhetherItIsRequired(): void
     {
-        $flags = static fn(array $demo): array => array_column(
-            DemoMedia::apply(self::sectionedList(), $demo, 'x')['sections'],
-            'isExclusive',
-            'name',
-        );
+        $sections = DemoMedia::apply(self::sectionedList(), ['requiredSections' => ['B']], 'x')['sections'];
+        self::assertSame(['A' => false, 'B' => true], array_column($sections, 'isRequired', 'name'));
+        self::assertSame(['A' => false, 'B' => true], array_column($sections, 'isExclusive', 'name'));
+        self::assertSame(['id', 'name', 'description', 'isRequired', 'isExclusive'], array_keys($sections[0]));
 
-        self::assertSame(['A' => false, 'B' => true], $flags(['exclusiveSections' => ['B']]));
-        self::assertSame(['A' => false, 'B' => false], $flags([]));
+        $plain = DemoMedia::apply(self::sectionedList(), [], 'x')['sections'];
+        self::assertSame(['A' => false, 'B' => false], array_column($plain, 'isRequired', 'name'));
+    }
+
+    /** Open: not auto-enrolled, and of a section nobody has to pick in. */
+    public function testEveryProgrammeSaysWhetherItIsOpen(): void
+    {
+        $open = static fn(array $demo): array => array_column(DemoMedia::apply(self::sectionedList(), $demo, 'x')['programmes'], 'isOpen', 'id');
+
+        self::assertSame([7 => true, 9 => true, 4 => true, 2 => true], $open([]));
+        self::assertSame([7 => true, 9 => false, 4 => true, 2 => false], $open(['requiredSections' => ['B']]));
+        self::assertSame([7 => false, 9 => false, 4 => false, 2 => false], $open(['requiredSections' => ['B'], 'autoenrolledSections' => ['A']]));
     }
 
     public function testEveryProgrammeOfAnAutoenrolledSectionIsAutoenrolled(): void
@@ -127,9 +136,9 @@ final class DemoMediaTest extends TestCase
         self::assertTrue(DemoMedia::apply($list, [], 'x')['programmes'][0]['isAutoenrolled'], 'the overlay names no section: the list decides');
     }
 
-    public function testTheOccupancyHasARowForEveryProgrammeOfAnExclusiveSection(): void
+    public function testTheOccupancyHasARowForEveryProgrammeThatTakesEnrolment(): void
     {
-        $demo = ['exclusiveSections' => ['A', 'B'], 'capacities' => [30, 5, 2]];
+        $demo = ['requiredSections' => ['A', 'B'], 'capacities' => [30, 5, 2]];
         $list = DemoMedia::apply(self::sectionedList(), $demo, 'x');
 
         // in id order: the capacities cycle, enrolled is (id * 7) % (capacity + 1)
@@ -140,21 +149,24 @@ final class DemoMediaTest extends TestCase
             ['id' => 9, 'capacity' => 30, 'enrolled' => 1],
         ]], DemoMedia::occupancy($list, $demo));
 
-        $demo['exclusiveSections'] = ['B'];
+        $demo['requiredSections'] = ['B'];
         $list = DemoMedia::apply(self::sectionedList(), $demo, 'x');
         self::assertSame([2, 9], array_column(DemoMedia::occupancy($list, $demo)['programmes'] ?? [], 'id'));
+
+        $list['programmes'][1]['isAutoenrolled'] = true;
+        self::assertSame([2], array_column(DemoMedia::occupancy($list, $demo)['programmes'] ?? [], 'id'), '9 is auto-enrolled');
     }
 
     public function testAnOverlayWithoutCapacitiesHasNoOccupancy(): void
     {
-        $demo = ['exclusiveSections' => ['A']];
+        $demo = ['requiredSections' => ['A']];
 
         self::assertNull(DemoMedia::occupancy(DemoMedia::apply(self::sectionedList(), $demo, 'x'), $demo));
     }
 
     public function testASectionTheListDoesNotHaveThrows(): void
     {
-        foreach (['exclusiveSections', 'autoenrolledSections'] as $key) {
+        foreach (['requiredSections', 'autoenrolledSections'] as $key) {
             try {
                 DemoMedia::apply(self::sectionedList(), [$key => ['Nikde']], 'x');
                 self::fail($key . ': an unknown section name must throw');
@@ -169,7 +181,7 @@ final class DemoMediaTest extends TestCase
         $demo = [
             'places' => ['A' => ['lat' => 50.1, 'lng' => 15.2]],
             'images' => ['1' => ['a', 'b'], '2' => ['a']],
-            'exclusiveSections' => ['S'],
+            'requiredSections' => ['S'],
             'autoenrolledSections' => ['S'],
         ];
         $once = DemoMedia::apply(self::list(), $demo, 'x');

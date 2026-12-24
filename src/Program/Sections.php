@@ -6,9 +6,9 @@ namespace App\Program;
 
 /**
  * Maps kissj's `sections` list onto Section objects — see
- * kissj's API contract 6.0. It lives apart from KissjProgramProvider because the stub's
+ * kissj's API 4.0.0. It lives apart from KissjProgramProvider because the stub's
  * fixtures/sections.json is that same list, so both providers map it identically (the
- * stub fills in an `isExclusive` its file leaves out).
+ * stub fills in an `isRequired` its file leaves out). Its deprecated `isExclusive` is not read.
  */
 final class Sections
 {
@@ -33,15 +33,15 @@ final class Sections
             if (!isset($section['name']) || !is_string($section['name'])) {
                 throw new ProgramDataException('kissj section record has no name');
             }
-            if (!is_bool($section['isExclusive'] ?? null)) {
-                throw new ProgramDataException('kissj section record has no boolean isExclusive');
+            if (!is_bool($section['isRequired'] ?? null)) {
+                throw new ProgramDataException('kissj section record has no boolean isRequired');
             }
 
             $sections[$section['id']] = new Section(
                 $section['id'],
                 $section['name'],
                 self::optionalString($section, 'description'),
-                $section['isExclusive'],
+                $section['isRequired'],
             );
         }
 

@@ -111,8 +111,8 @@ final class SheetBuilder
 
     /**
      * The programmes the reader has to give up for $target, by kissj's rule for `conflict`:
-     * the ones they hold by their own registration, of an exclusive section, that overlap it,
-     * when its section is exclusive too. One that ends as the other starts does not overlap.
+     * the ones they hold by their own registration, of a required section, that overlap it,
+     * when its section is required too. One that ends as the other starts does not overlap.
      * In the order they start.
      *
      * @param array<Programme> $held the reader's programmes; an auto-enrolled one never counts
@@ -121,15 +121,15 @@ final class SheetBuilder
      */
     public static function swapFrom(Programme $target, array $held, array $sections): array
     {
-        $exclusive = static fn(Programme $programme): bool => ($sections[$programme->sectionId] ?? null)?->exclusive === true;
-        if (!$exclusive($target)) {
+        $required = static fn(Programme $programme): bool => ($sections[$programme->sectionId] ?? null)?->required === true;
+        if (!$required($target)) {
             return [];
         }
         $overlapping = array_values(array_filter(
             $held,
             static fn(Programme $programme): bool => $programme->id !== $target->id
                 && !$programme->preregistered
-                && $exclusive($programme)
+                && $required($programme)
                 && $programme->start !== null && $programme->end !== null && $target->start !== null && $target->end !== null
                 && $programme->start < $target->end && $target->start < $programme->end,
         ));

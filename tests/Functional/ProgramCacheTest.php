@@ -188,9 +188,13 @@ final class ProgramCacheTest extends AppTestCase
     {
         $list = KorboResponses::decoded(KorboResponses::LIST);
         self::assertIsArray($list['sections']);
-        $list['sections'] = array_map(static fn(array $section): array => ['isExclusive' => true] + $section, $list['sections']);
+        $list['sections'] = array_map(static fn(array $section): array => ['isRequired' => true] + $section, $list['sections']);
+        $withEnrolment = static fn(array $programme): array => ['isOpen' => false] + $programme;
+        self::assertIsArray($list['programmes']);
+        $list['programmes'] = array_map($withEnrolment, $list['programmes']);
         $before = KorboResponses::decoded(KorboResponses::PARTICIPANT);
         self::assertIsArray($before['programmes']);
+        $before['programmes'] = array_map($withEnrolment, $before['programmes']);
         $after = ['programmes' => array_values(array_filter($before['programmes'], static fn(array $row): bool => $row['id'] === 5))] + $before;
         $before['programmes'] = [];
         $json = static fn(array $body, int $status = 200): Response => new Response($status, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));

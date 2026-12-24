@@ -12,8 +12,8 @@ use Psr\Clock\ClockInterface;
  * answering as kissj would, with no network. Dev and every test read it.
  *
  * - programs.json and sections.json are the programme list; a section row may carry
- *   `isExclusive` as kissj's do (no key: not exclusive). registration.json is the
- *   registration window (`{"start": DATE_ATOM|null, "end": …}`, no file: no window).
+ *   `isRequired` as kissj's do (no key: not required), and a programme row `open` (no key:
+ *   not open). registration.json is the registration window (`{"start": DATE_ATOM|null, "end": …}`, no file: no window).
  * - places.json is kissj's own `places` list (contract 3.1), like sections.json; no file:
  *   no places.
  * - occupancy.json gives programmes their places (`{"10": {"capacity": 30, "enrolled": 22}}`,
@@ -54,7 +54,7 @@ use Psr\Clock\ClockInterface;
  *   (`full`); nothing in the app writes it, a test or a developer does.
  * - Writes follow kissj's order of checks (contract 6.0): the session, `closed`, `notFound`,
  *   `notPossible`, `started` by this class's clock, `alreadyRegistered` or `notRegistered`,
- *   `conflict` (an overlap of two programmes of exclusive sections, of which one is held),
+ *   `conflict` (an overlap of two programmes of required sections, of which one is held),
  *   `full`. Its `notPaid`, `wrongRole` and `wrongSubcamp` are not played.
  * - As in kissj, a preregistered programme is in no participant's list: it belongs to a
  *   role, which the app does not know.
@@ -102,12 +102,12 @@ final class LocalProgramProvider implements ProgramProviderInterface
     /**
      * fixtures/sections.json is kissj's own `sections` list, so it goes through the same
      * mapping — and a fixture that would fail against kissj fails here too, but for a missing
-     * `isExclusive`, which is false.
+     * `isRequired`, which is false.
      */
     public function getSections(): array
     {
         return Sections::fromKissj(array_map(
-            static fn(mixed $row): mixed => is_array($row) ? $row + ['isExclusive' => false] : $row,
+            static fn(mixed $row): mixed => is_array($row) ? $row + ['isRequired' => false] : $row,
             $this->readJson('sections.json'),
         ));
     }
@@ -481,7 +481,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * Whether the programme overlaps one of the held ones and both are of an exclusive
+     * Whether the programme overlaps one of the held ones and both are of a required
      * section, the same or not. One that ends as the other starts does not overlap it.
      *
      * @param list<int> $held programme ids
@@ -489,12 +489,12 @@ final class LocalProgramProvider implements ProgramProviderInterface
     private function conflicts(Programme $programme, array $held): bool
     {
         $sections = $this->getSections();
-        $exclusive = static fn(Programme $one): bool => ($sections[$one->sectionId] ?? null)?->exclusive === true;
+        $required = static fn(Programme $one): bool => ($sections[$one->sectionId] ?? null)?->required === true;
 
-        return $exclusive($programme) && array_any(
+        return $required($programme) && array_any(
             $this->getPrograms(),
             static fn(Programme $other): bool => in_array($other->id, $held, true)
-                && $exclusive($other)
+                && $required($other)
                 && $programme->start !== null && $programme->end !== null && $other->start !== null && $other->end !== null
                 && $programme->start < $other->end && $other->start < $programme->end,
         );

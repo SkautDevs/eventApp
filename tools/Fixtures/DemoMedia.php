@@ -9,12 +9,14 @@ namespace Tools\Fixtures;
  * committed overlay tests/fixtures/kissj/<slug>/demo.json (every key is optional):
  *
  *     {"places": {"<place string>": {"lat": …, "lng": …} | null}, "images": {"<programme id>": ["<name>", …]},
- *      "exclusiveSections": ["<section name>", …], "autoenrolledSections": ["<section name>", …], "capacities": [30, …]}
+ *      "requiredSections": ["<section name>", …], "autoenrolledSections": ["<section name>", …], "capacities": [30, …]}
  *
  * The converters write contract 3.0, so bin/demo-media.php runs this after them. Every
- * section gets the `isExclusive` that kissj always sends, true only for the named ones; every
- * programme of an auto-enrolled section becomes `isAutoenrolled`, the others stay as the list
- * has them. The capacities are dealt out to the programmes of the exclusive sections. Every
+ * section gets the `isRequired` that kissj always sends, true only for the named ones, and
+ * `isExclusive`, kissj's deprecated twin of it; every programme of an auto-enrolled section
+ * becomes `isAutoenrolled`, the others stay as the list has them. Every programme gets
+ * `isOpen`: true when it is not auto-enrolled and its section is not required. The capacities
+ * are dealt out to the programmes that take enrolment, neither auto-enrolled nor open. Every
  * distinct non-empty `place` string becomes a place; ids run from 1 in strcmp order of the
  * names. Photos sit on the converter's fake origin, which bin/kissj-fixtures.php strips
  * again for the served fixtures. Applying twice gives the same list.
@@ -27,7 +29,8 @@ final class DemoMedia
      * @param array<string, mixed> $list the programme-list.json body
      * @param array<string, mixed> $demo the demo.json body
      * @return array<string, mixed> the list with `places` right after `sections`,
-     *                              `isExclusive` on every section, and `placeId` (after `place`) and `images` (after `targetRoles`) on every programme
+     *                              `isRequired` and `isExclusive` on every section, and `placeId` (after `place`), `isOpen` (after `isAutoenrolled`)
+     *                              and `images` (after `targetRoles`) on every programme
      */
     public static function apply(array $list, array $demo, string $slug): array
     {
@@ -51,7 +54,7 @@ final class DemoMedia
             }
         }
         $images = self::images($demo, array_column($programmes, 'id'));
-        $exclusive = self::sectionIds($list, $demo, 'exclusiveSections');
+        $required = self::sectionIds($list, $demo, 'requiredSections');
         $autoenrolled = self::sectionIds($list, $demo, 'autoenrolledSections');
 
         $places = [];
@@ -71,16 +74,19 @@ final class DemoMedia
                 continue;
             }
             if ($key === 'sections') {
-                $value = array_map(
-                    static fn(array $section): array => array_merge($section, ['isExclusive' => in_array($section['id'], $exclusive, true)]),
-                    $value,
-                );
+                $value = array_map(static function (array $section) use ($required): array {
+                    unset($section['isRequired'], $section['isExclusive']);
+                    $isRequired = in_array($section['id'], $required, true);
+
+                    return $section + ['isRequired' => $isRequired, 'isExclusive' => $isRequired];
+                }, $value);
             }
             if ($key === 'programmes') {
-                $value = array_map(static function (array $programme) use ($ids, $images, $slug, $autoenrolled): array {
+                $value = array_map(static function (array $programme) use ($ids, $images, $slug, $required, $autoenrolled): array {
                     if (in_array($programme['sectionId'], $autoenrolled, true)) {
                         $programme['isAutoenrolled'] = true;
                     }
+                    $open = ($programme['isAutoenrolled'] ?? false) !== true && !in_array($programme['sectionId'], $required, true);
                     $place = self::place($programme);
                     $photos = array_map(
                         static fn(string $name): array => [
@@ -91,7 +97,7 @@ final class DemoMedia
                         $images[$programme['id']] ?? [],
                     );
 
-                    return self::withFields($programme, $place === '' ? null : $ids[$place] + 1, $photos);
+                    return self::withFields($programme, $place === '' ? null : $ids[$place] + 1, $open, $photos);
                 }, $value);
             }
             $out[$key] = $value;
@@ -105,7 +111,7 @@ final class DemoMedia
 
     /**
      * The occupancy.json body, as kissj's `GET v3/programme/occupancy` answers: a row for every
-     * programme of an exclusive section, in id order, with the overlay's capacities in turn and
+     * programme that takes enrolment, in id order, with the overlay's capacities in turn and
      * an invented `enrolled` between nobody and full.
      *
      * @param array<string, mixed> $appliedList apply()'s result
@@ -119,10 +125,9 @@ final class DemoMedia
         if ($capacities === []) {
             return null;
         }
-        $exclusive = self::sectionIds($appliedList, $demo, 'exclusiveSections');
         $ids = [];
         foreach ($appliedList['programmes'] as $programme) {
-            if (in_array($programme['sectionId'], $exclusive, true)) {
+            if (($programme['isAutoenrolled'] ?? false) !== true && !$programme['isOpen']) {
                 $ids[] = $programme['id'];
             }
         }
@@ -138,8 +143,8 @@ final class DemoMedia
     }
 
     /**
-     * The participant body's programmes get the `placeId` and `images` their ids have in the
-     * applied list; the body itself gets no `places` (kissj sends them with the list only).
+     * The participant body's programmes get the `placeId`, `isOpen` and `images` their ids have
+     * in the applied list; the body itself gets no `places` (kissj sends them with the list only).
      *
      * @param array<string, mixed> $participant the participant.json body
      * @param array<string, mixed> $appliedList apply()'s result
@@ -154,7 +159,7 @@ final class DemoMedia
                 sprintf('participant.json has programme %d, which the list does not', $programme['id']),
             );
 
-            return self::withFields($programme, $listed['placeId'], $listed['images']);
+            return self::withFields($programme, $listed['placeId'], $listed['isOpen'], $listed['images']);
         }, $participant['programmes']);
 
         return $participant;
@@ -231,21 +236,24 @@ final class DemoMedia
     }
 
     /**
-     * The programme with `placeId` right after `place` and `images` right after
-     * `targetRoles` (each at the end when its anchor is missing); old values are replaced.
+     * The programme with `placeId` right after `place`, `isOpen` right after `isAutoenrolled`
+     * and `images` right after `targetRoles` (each at the end when its anchor is missing); old values are replaced.
      *
      * @param array<string, mixed> $programme
      * @param list<array{url: string, thumbUrl: string, alt: string}> $images
      * @return array<string, mixed>
      */
-    private static function withFields(array $programme, ?int $placeId, array $images): array
+    private static function withFields(array $programme, ?int $placeId, bool $open, array $images): array
     {
-        unset($programme['placeId'], $programme['images']);
+        unset($programme['placeId'], $programme['isOpen'], $programme['images']);
         $out = [];
         foreach ($programme as $key => $value) {
             $out[$key] = $value;
             if ($key === 'place') {
                 $out['placeId'] = $placeId;
+            }
+            if ($key === 'isAutoenrolled') {
+                $out['isOpen'] = $open;
             }
             if ($key === 'targetRoles') {
                 $out['images'] = $images;
@@ -253,6 +261,9 @@ final class DemoMedia
         }
         if (!array_key_exists('placeId', $out)) {
             $out['placeId'] = $placeId;
+        }
+        if (!array_key_exists('isOpen', $out)) {
+            $out['isOpen'] = $open;
         }
         if (!array_key_exists('images', $out)) {
             $out['images'] = $images;

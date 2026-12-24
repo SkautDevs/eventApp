@@ -14,17 +14,18 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Talks to kissj's programme and device API, as kissj's API contract 6.2 describes it: the
+ * Talks to kissj's programme and device API, as kissj's API 4.0.0 describes it: the
  * list (with its places and subcamp names), the device pairing, the login exchange, the
  * participant behind a device session (role, subcamp and registration), the event's roles and
  * subcamps, its unfinished deals and enrolments, the programmes' occupancy, the write
  * endpoints and the revoke. kissj's names stop here: its `enrol` and `withdraw` are
  * register() and unregister(), its `enrolment` window the RegistrationWindow, its
- * `isAutoenrolled` a programme's `preregistered`, and its refusals `alreadyEnrolled` and
+ * `isAutoenrolled` a programme's `preregistered`, its `isOpen` a programme's `open`, a
+ * section's `isRequired` its `required`, and its refusals `alreadyEnrolled` and
  * `notEnrolled` are `alreadyRegistered` and `notRegistered` (REFUSALS). Everything that
  * arrives is validated here rather than trusted: the 3.0 fields strict, the 3.1 additions
- * lenient, and a section's `isExclusive` (6.0) and the participant's registration (6.1,
- * Registration::fromKissj()) required: an older kissj is not read. A list without `places`, `placeId` or `images` reads without them. The 4.2
+ * lenient, and a programme's `isOpen`, a section's `isRequired` and the participant's
+ * registration (Registration::fromKissj()) required: a kissj before API 4.0.0 is not read. A list without `places`, `placeId` or `images` reads without them. The 4.2
  * additions (`targetRoles`, `targetSubcamps`, the participant's `subcamp`) read as none
  * when missing and are strict when sent: a malformed one fails the answer. The 4.3
  * `subcamps` names are lenient, as `places` are (subcampNames()). A
@@ -765,8 +766,8 @@ final class KissjProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * Maps one kissj programme onto a Programme — see kissj's API contract 4.3. The 3.0
-     * fields are strict; `placeId` (a positive integer, else none) and `images` (malformed
+     * Maps one kissj programme onto a Programme: see kissj's API 4.0.0. The 3.0
+     * fields and `isOpen` are strict; `placeId` (a positive integer, else none) and `images` (malformed
      * elements and photos off the provider's origin left out) are lenient; `targetRoles` and
      * `targetSubcamps` are none when missing and strict when sent.
      * Fields the contract does not map (whatever comes later) are ignored.
@@ -794,6 +795,10 @@ final class KissjProgramProvider implements ProgramProviderInterface
         if (!is_bool($preregistered)) {
             throw new ProgramDataException('kissj program record has an isAutoenrolled that is not a boolean');
         }
+        $open = $kissj['isOpen'] ?? null;
+        if (!is_bool($open)) {
+            throw new ProgramDataException('kissj program record has an isOpen that is not a boolean');
+        }
 
         return new Programme(
             id: (int) $kissj['id'],
@@ -810,6 +815,7 @@ final class KissjProgramProvider implements ProgramProviderInterface
             images: $this->images($kissj['images'] ?? null, $dropped, $droppedOrigin),
             targetRoles: self::targets($kissj, 'targetRoles'),
             targetSubcamps: self::targets($kissj, 'targetSubcamps'),
+            open: $open,
         );
     }
 

@@ -119,11 +119,11 @@ final class KissjKorboFixtureTest extends TestCase
     }
 
     /**
-     * `isAutoenrolled` and `targetRoles` are in every record, and three records carry
-     * `isAutoenrolled: true`. The first becomes `preregistered`. Contract 3.1's `placeId`
+     * `isAutoenrolled`, `isOpen` and `targetRoles` are in every record, and three records
+     * carry `isAutoenrolled: true`. The first becomes `preregistered`. Contract 3.1's `placeId`
      * and `images` (the demo overlay's, bin/demo-media.php) follow only where they are set,
-     * then `targetRoles` (every record has one) and contract 4.2's `targetSubcamps` (none
-     * has one, so none follows).
+     * then `targetRoles` (every record has one), contract 4.2's `targetSubcamps` (none
+     * has one, so none follows) and `open` where it is true: every record but those three.
      */
     public function testOnlyTheContractsFieldsReachTheInternalShape(): void
     {
@@ -137,11 +137,12 @@ final class KissjKorboFixtureTest extends TestCase
                 array_slice(array_keys($program), 0, 10),
             );
             self::assertSame(
-                array_values(array_intersect(['placeId', 'images', 'targetRoles'], array_keys($program))),
+                array_values(array_intersect(['placeId', 'images', 'targetRoles', 'open'], array_keys($program))),
                 array_slice(array_keys($program), 10),
             );
             self::assertSame(['ist'], $program['targetRoles'] ?? null);
             self::assertSame(['id'], array_keys($program['section']));
+            self::assertSame(!$program['preregistered'], $program['open'] ?? false, "programme {$id}");
             if ($program['preregistered']) {
                 $preregistered[] = $id;
             }

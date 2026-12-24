@@ -36,10 +36,10 @@ final class RegistrationViewTest extends TestCase
 
     public function testTheGroupWithItsKindAndItsLeader(): void
     {
-        $troop = self::view(group: new Group('troop', 'Stopaři', 'Petr Novák - Bobr'));
+        $troop = self::view(group: new Group('troop', 'Stopaři', 'Petr Novák - Bobr', null));
         self::assertSame(['Oddíl', 'Stopaři · vede Petr Novák - Bobr'], [$troop->groupLabel, $troop->group]);
 
-        $patrol = self::view(group: new Group('patrol', 'Stopaři', null));
+        $patrol = self::view(group: new Group('patrol', 'Stopaři', null, null));
         self::assertSame(['Patrola', 'Stopaři'], [$patrol->groupLabel, $patrol->group]);
 
         $none = self::view();

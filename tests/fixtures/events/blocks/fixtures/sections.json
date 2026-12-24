@@ -3,18 +3,18 @@
         "id": 1,
         "name": "Společný program",
         "description": null,
-        "isExclusive": false
+        "isRequired": false
     },
     {
         "id": 2,
         "name": "Dílny",
         "description": null,
-        "isExclusive": true
+        "isRequired": true
     },
     {
         "id": 3,
         "name": "Semináře",
         "description": null,
-        "isExclusive": true
+        "isRequired": true
     }
 ]

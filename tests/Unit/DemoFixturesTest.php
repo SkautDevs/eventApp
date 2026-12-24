@@ -18,7 +18,7 @@ use Tools\Fixtures\AllDayClamp;
 
 /**
  * The committed demo events (bin/demo-media.php, then bin/kissj-fixtures.php): the kissj
- * fixtures are contract 4.0, every photo the served fixtures name is on disk within the
+ * fixtures are the shape of kissj's API 4.0.0, every photo the served fixtures name is on disk within the
  * size budget, and the served places and times are the provider's own mapping.
  */
 final class DemoFixturesTest extends TestCase
@@ -64,8 +64,13 @@ final class DemoFixturesTest extends TestCase
         $sections = array_search('sections', $keys, true);
         self::assertIsInt($sections);
         self::assertSame('places', $keys[$sections + 1] ?? null, 'places right after sections');
+        foreach ($list['sections'] as $section) {
+            self::assertIsBool($section['isRequired'] ?? null, 'section ' . $section['id']);
+            self::assertSame($section['isRequired'], $section['isExclusive'] ?? null, 'the deprecated twin of section ' . $section['id']);
+        }
         foreach ($list['programmes'] as $programme) {
             self::assertArrayHasKey('isAutoenrolled', $programme, 'programme ' . $programme['id']);
+            self::assertIsBool($programme['isOpen'] ?? null, 'programme ' . $programme['id']);
             self::assertArrayNotHasKey('isPreregistered', $programme, 'programme ' . $programme['id']);
             self::assertArrayHasKey('placeId', $programme, 'programme ' . $programme['id']);
             self::assertArrayHasKey('images', $programme, 'programme ' . $programme['id']);
@@ -76,6 +81,7 @@ final class DemoFixturesTest extends TestCase
         self::assertNotNull(Registration::fromArray($participant['participant']), 'the five keys of contract 6.1');
         foreach ($participant['programmes'] as $programme) {
             self::assertArrayHasKey('isAutoenrolled', $programme, 'participant programme ' . $programme['id']);
+            self::assertIsBool($programme['isOpen'] ?? null, 'participant programme ' . $programme['id']);
             self::assertArrayNotHasKey('isPreregistered', $programme, 'participant programme ' . $programme['id']);
             self::assertArrayHasKey('placeId', $programme, 'participant programme ' . $programme['id']);
             self::assertArrayHasKey('images', $programme, 'participant programme ' . $programme['id']);
@@ -90,6 +96,26 @@ final class DemoFixturesTest extends TestCase
 
         self::assertSame([1], array_keys($served));
         self::assertTrue(Registration::fromArray($participant)?->toArray() === $served[1]);
+    }
+
+    /** Its three rounds of lectures are to pick in; the opening and the closing one are open to everybody. */
+    public function testMiquikHasThreeRequiredSections(): void
+    {
+        $sections = self::json('events/miquik26/fixtures/sections.json');
+        self::assertSame([1 => false, 2 => true, 3 => true, 4 => true, 5 => false], array_column($sections, 'isRequired', 'id'));
+
+        $occupancy = self::json('events/miquik26/fixtures/occupancy.json');
+        $withEnrolment = [];
+        foreach (self::served('miquik26') as $programme) {
+            self::assertIsArray($programme['section']);
+            $required = in_array($programme['section']['id'], [2, 3, 4], true);
+            self::assertSame(!$required, $programme['open'] ?? false, 'programme ' . $programme['id']);
+            if ($required) {
+                $withEnrolment[] = $programme['id'];
+            }
+        }
+        self::assertCount(39, $withEnrolment);
+        self::assertEqualsCanonicalizing($withEnrolment, array_keys($occupancy));
     }
 
     #[DataProvider('events')]

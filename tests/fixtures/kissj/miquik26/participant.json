@@ -19,6 +19,7 @@
             "start": "2026-11-14T09:00:00+01:00",
             "end": "2026-11-14T10:00:00+01:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -41,6 +42,7 @@
             "start": "2026-11-14T10:15:00+01:00",
             "end": "2026-11-14T11:15:00+01:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -57,6 +59,7 @@
             "start": "2026-11-14T11:30:00+01:00",
             "end": "2026-11-14T12:30:00+01:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -73,6 +76,7 @@
             "start": "2026-11-14T13:45:00+01:00",
             "end": "2026-11-14T15:30:00+01:00",
             "isAutoenrolled": false,
+            "isOpen": false,
             "targetRoles": [
                 "ist",
                 "pl"
@@ -89,6 +93,7 @@
             "start": "2026-11-14T15:45:00+01:00",
             "end": "2026-11-14T16:45:00+01:00",
             "isAutoenrolled": false,
+            "isOpen": true,
             "targetRoles": [
                 "ist",
                 "pl"

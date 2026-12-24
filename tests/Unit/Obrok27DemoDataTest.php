@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * What obrok27's served fixtures give the screens to show: nine blocks to pick in, a common
- * programme everyone is enrolled in, places on every programme of a block and a fixture
+ * programme everyone is enrolled in, an open programme around the area, places on every programme of a block and a fixture
  * participant who has picked in the first three. The marks come from the overlay
  * tests/fixtures/kissj/obrok27/demo.json.
  */
@@ -75,6 +75,20 @@ final class Obrok27DemoDataTest extends TestCase
         }
 
         self::assertCount(15, $common);
+    }
+
+    /** Section 2, `V areálu`: come as you like. Every programme of the sections to pick in takes enrolment. */
+    public function testTheAreaProgrammeIsOpen(): void
+    {
+        $open = [];
+        foreach ($this->provider->getPrograms() as $programme) {
+            self::assertSame($programme->sectionId === 2, $programme->open, 'programme ' . $programme->id);
+            if ($programme->open) {
+                $open[] = $programme->id;
+            }
+        }
+
+        self::assertCount(135, $open);
     }
 
     public function testEveryBlockProgrammeHasItsPlaces(): void

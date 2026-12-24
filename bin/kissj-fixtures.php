@@ -10,7 +10,8 @@
 // places.json are kissj's own shape already and are copied as they are (places.json is `[]`
 // for a list without `places`). programs.json carries `preregistered` only where it is true
 // (the stub reads a missing key as false), `placeId` only where it is set, `images` only
-// where there are any and `targetRoles` and `targetSubcamps` only where they are not empty;
+// where there are any, `targetRoles` and `targetSubcamps` only where they are not empty and
+// `open` only where it is true;
 // a photo URL loses the converter's fake origin `https://kissj.example`, so it is
 // root-relative and served from www/ (bin/demo-media.php draws the photos, and runs
 // before this script, after a converter). registration.json is the

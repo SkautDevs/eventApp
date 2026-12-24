@@ -6,10 +6,10 @@ namespace App\Program;
 
 /**
  * Groups programmes into blocks. kissj lets a participant hold only one of two overlapping
- * programmes of exclusive sections, the same section or not (`conflict`, contract 6.0), so
+ * programmes of required sections, the same section or not (`conflict`, contract 6.0), so
  * each run of such overlaps is one slot to pick for.
  *
- * Left out: a programme of a section that is not exclusive or not known, an auto-enrolled
+ * Left out: a programme of a section that is not required or not known, an auto-enrolled
  * (`preregistered`) one, and one without both its dates or that ends at or before its start:
  * it overlaps nothing, so the next programme to start with it would be a second block under
  * the same key. Two programmes that only touch, one ending as the other starts, do not overlap.
@@ -28,7 +28,7 @@ final class Blocks
         $choices = array_filter(
             $programmes,
             static fn(Programme $programme): bool => !$programme->preregistered
-                && ($sections[$programme->sectionId] ?? null)?->exclusive === true,
+                && ($sections[$programme->sectionId] ?? null)?->required === true,
         );
         usort($choices, static fn(Programme $a, Programme $b): int => [$a->start, $a->id] <=> [$b->start, $b->id]);
 

@@ -9,12 +9,13 @@ namespace App\Program;
  * deal's `url` are secrets: whoever holds the entry code enters the event as the participant.
  * They live in the session's cache entry, on the participant's own Profil (the codes) and
  * Domů's checklist (a deal's address), and in the copies of those screens the service worker
- * stores on their phone; and in no log line, exception message, span or file name.
+ * stores on their phone; and in no log line, exception message, span or file name. The phone
+ * of the group's leader is another person's, and kept out of those the same way.
  *
  * Its row form is kissj's own: the five keys of the session's `participant`, of a row of the
  * local source's registrations.json and of the cache entry's `registration` alike.
  *
- * @phpstan-type Row array{status: string, personalCode: ?string, entryCode: ?string, group: array{kind: string, name: string, leaderName: ?string}|null, deals: list<array{slug: string, name: string, isDone: bool, url: ?string}>}
+ * @phpstan-type Row array{status: string, personalCode: ?string, entryCode: ?string, group: array{kind: string, name: string, leaderName: ?string, leaderPhone: ?string}|null, deals: list<array{slug: string, name: string, isDone: bool, url: ?string}>}
  */
 final readonly class Registration
 {
@@ -36,8 +37,9 @@ final readonly class Registration
     ) {}
 
     /**
-     * Strict: every key is required. Only the names people type are forgiven for being blank: a
-     * group with a blank name is no group, a blank leader's name is null. A message names the key that is wrong, never its value.
+     * Strict: every key is required. Only what people type is forgiven for being blank: a
+     * group with a blank name is no group, a leader's blank name or phone is null. A message names
+     * the key that is wrong, never its value.
      *
      * @param array<mixed> $row
      * @param string $where what the message names: the endpoint, in words
@@ -80,6 +82,7 @@ final readonly class Registration
                 'kind' => $this->group->kind,
                 'name' => $this->group->name,
                 'leaderName' => $this->group->leaderName,
+                'leaderPhone' => $this->group->leaderPhone,
             ],
             'deals' => array_map(
                 static fn(Deal $deal): array => ['slug' => $deal->slug, 'name' => $deal->name, 'isDone' => $deal->done, 'url' => $deal->url],
@@ -117,10 +120,8 @@ final readonly class Registration
         if (!is_string($name)) {
             throw self::unusable('group', 'name', $where);
         }
-        $leaderName = $group['leaderName'] ?? null;
-        if (!array_key_exists('leaderName', $group) || ($leaderName !== null && !is_string($leaderName))) {
-            throw self::unusable('group', 'leaderName', $where);
-        }
+        $leaderName = self::typed($group, 'leaderName', $where);
+        $leaderPhone = self::typed($group, 'leaderPhone', $where);
 
         // a leader types the name, and kissj's trim() keeps a non-breaking or other Unicode space:
         // a group without a name is no group, never a failed read for its members
@@ -128,7 +129,22 @@ final readonly class Registration
             return null;
         }
 
-        return new Group($kind, $name, $leaderName === null || self::blank($leaderName) ? null : $leaderName);
+        return new Group($kind, $name, $leaderName, $leaderPhone);
+    }
+
+    /**
+     * What the group's leader typed about themselves; blank is none.
+     *
+     * @param array<mixed> $group
+     */
+    private static function typed(array $group, string $key, string $where): ?string
+    {
+        $value = $group[$key] ?? null;
+        if (!array_key_exists($key, $group) || ($value !== null && !is_string($value))) {
+            throw self::unusable('group', $key, $where);
+        }
+
+        return $value === null || self::blank($value) ? null : $value;
     }
 
     /** @return list<Deal> */

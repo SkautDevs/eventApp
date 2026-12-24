@@ -6,7 +6,7 @@ namespace App\Program;
 
 /**
  * One time slot out of which a reader picks a programme: a run of overlapping programmes
- * of exclusive sections, built by Blocks::of(). It runs from its first programme's start
+ * of required sections, built by Blocks::of(). It runs from its first programme's start
  * to the latest end among them.
  */
 final readonly class Block

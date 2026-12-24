@@ -38,8 +38,8 @@ use Psr\Http\Message\RequestInterface;
 final class KissjProgramProviderTest extends TestCase
 {
     private const array SECTIONS = [
-        ['id' => 10, 'name' => 'Putování', 'isExclusive' => false],
-        ['id' => 1, 'name' => 'Hlavní program', 'isExclusive' => false],
+        ['id' => 10, 'name' => 'Putování', 'isRequired' => false],
+        ['id' => 1, 'name' => 'Hlavní program', 'isRequired' => false],
     ];
 
     private const array ENROLMENT = ['start' => '2027-03-15T18:00:00+01:00', 'end' => '2027-05-19T00:00:00+02:00'];
@@ -109,6 +109,7 @@ final class KissjProgramProviderTest extends TestCase
             'start' => '2027-06-03T08:00:00+02:00',
             'end' => '2027-06-03T12:00:00+02:00',
             'isAutoenrolled' => false,
+            'isOpen' => false,
             'targetRoles' => ['ist', 'guest'],
         ];
     }
@@ -125,7 +126,7 @@ final class KissjProgramProviderTest extends TestCase
         return [
             'id' => 4711, 'nickname' => 'Jana', 'role' => 'tp', 'subcamp' => 'orange', 'status' => 'paid',
             'personalCode' => 'QWERTZ', 'entryCode' => self::ENTRY_CODE,
-            'group' => ['kind' => 'troop', 'name' => 'Stopaři', 'leaderName' => 'Petr Novák - Bobr'],
+            'group' => ['kind' => 'troop', 'name' => 'Stopaři', 'leaderName' => 'Petr Novák - Bobr', 'leaderPhone' => '+420 777 123 456'],
             'deals' => [['slug' => 'sfh', 'name' => 'Bezpečný skauting', 'isDone' => false, 'url' => self::DEAL_URL]],
         ];
     }
@@ -184,6 +185,39 @@ final class KissjProgramProviderTest extends TestCase
         self::assertSame([true, false, false, false], array_column($programs, 'preregistered'));
     }
 
+    /** kissj's `isOpen`: a programme without a capacity, which nobody enrols in. */
+    public function testAProgrammeWithoutCapacityIsOpen(): void
+    {
+        $programmes = $this->answering(new Response(200, [], self::listBody([
+            self::programme(['isOpen' => true]),
+            self::programme(['id' => 6]),
+        ])))->getPrograms();
+
+        self::assertTrue($programmes[0]->open);
+        self::assertFalse($programmes[0]->takesEnrolment());
+        self::assertFalse($programmes[1]->open);
+        self::assertTrue($programmes[1]->takesEnrolment());
+    }
+
+    /** A kissj before API 4.0.0 is not read, and nothing but a boolean is a flag; no value it sent is quoted. */
+    public function testAProgrammeWithoutTheOpenFlagIsADataError(): void
+    {
+        $without = array_diff_key(self::programme(), ['isOpen' => true]);
+        foreach ([
+            'missing' => $without,
+            'null' => ['isOpen' => null] + $without,
+            'a number' => ['isOpen' => 98765] + $without,
+            'a string' => ['isOpen' => 'sentinelflag'] + $without,
+        ] as $label => $programme) {
+            try {
+                $this->answering(new Response(200, [], self::listBody([$programme])))->getPrograms();
+                self::fail(sprintf('no provider error for %s', $label));
+            } catch (ProgramDataException $e) {
+                self::assertSame('kissj program record has an isOpen that is not a boolean', $e->getMessage(), $label);
+            }
+        }
+    }
+
     public function testGetProgramsCallsTheListEndpointWithTheApiKey(): void
     {
         self::assertSame([], $this->answering(new Response(200, [], self::listBody()))->getPrograms());
@@ -199,8 +233,8 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionsKeepKissjsOrderAndAreKeyedById(): void
     {
         self::assertSame([
-            10 => ['id' => 10, 'title' => 'Putování', 'description' => null, 'exclusive' => false],
-            1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null, 'exclusive' => false],
+            10 => ['id' => 10, 'title' => 'Putování', 'description' => null, 'required' => false],
+            1 => ['id' => 1, 'title' => 'Hlavní program', 'description' => null, 'required' => false],
         ], self::sectionRows($this->answering(new Response(200, [], self::listBody()))->getSections()));
     }
 
@@ -211,48 +245,49 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionPresentationFieldsMapOntoTheScreensShape(): void
     {
         $sections = $this->answering(new Response(200, [], self::listBody(sections: [
-            ['id' => 17, 'name' => 'Vapro', 'description' => 'Na celé dopoledne', 'isExclusive' => false],
-            ['id' => 18, 'name' => 'Mše', 'description' => '', 'isExclusive' => false],
-            ['id' => 19, 'name' => 'Hry', 'description' => null, 'isExclusive' => false],
-            ['id' => 20, 'name' => 'Sporty', 'isExclusive' => false],
-            ['id' => 21, 'name' => 'Dříve', 'subtitle' => '1. blok', 'isExclusive' => false],
+            ['id' => 17, 'name' => 'Vapro', 'description' => 'Na celé dopoledne', 'isRequired' => false],
+            ['id' => 18, 'name' => 'Mše', 'description' => '', 'isRequired' => false],
+            ['id' => 19, 'name' => 'Hry', 'description' => null, 'isRequired' => false],
+            ['id' => 20, 'name' => 'Sporty', 'isRequired' => false],
+            ['id' => 21, 'name' => 'Dříve', 'subtitle' => '1. blok', 'isRequired' => false],
         ])))->getSections();
         $sections = self::sectionRows($sections);
 
-        self::assertSame(['id' => 17, 'title' => 'Vapro', 'description' => 'Na celé dopoledne', 'exclusive' => false], $sections[17]);
-        self::assertSame(['id' => 18, 'title' => 'Mše', 'description' => null, 'exclusive' => false], $sections[18]);
-        self::assertSame(['id' => 19, 'title' => 'Hry', 'description' => null, 'exclusive' => false], $sections[19]);
-        self::assertSame(['id' => 20, 'title' => 'Sporty', 'description' => null, 'exclusive' => false], $sections[20]);
-        self::assertSame(['id' => 21, 'title' => 'Dříve', 'description' => null, 'exclusive' => false], $sections[21]);
+        self::assertSame(['id' => 17, 'title' => 'Vapro', 'description' => 'Na celé dopoledne', 'required' => false], $sections[17]);
+        self::assertSame(['id' => 18, 'title' => 'Mše', 'description' => null, 'required' => false], $sections[18]);
+        self::assertSame(['id' => 19, 'title' => 'Hry', 'description' => null, 'required' => false], $sections[19]);
+        self::assertSame(['id' => 20, 'title' => 'Sporty', 'description' => null, 'required' => false], $sections[20]);
+        self::assertSame(['id' => 21, 'title' => 'Dříve', 'description' => null, 'required' => false], $sections[21]);
     }
 
-    /** Contract 6.0: a participant holds one programme at a time across the exclusive sections. */
-    public function testSectionsCarryTheirExclusiveFlag(): void
+    /** A required section is one a participant has to pick in. */
+    public function testSectionsCarryTheirRequiredFlag(): void
     {
         $sections = $this->answering(new Response(200, [], self::listBody(sections: [
-            ['id' => 2, 'name' => 'Dílny', 'description' => null, 'isExclusive' => true],
-            ['id' => 1, 'name' => 'Společný program', 'description' => null, 'isExclusive' => false],
+            ['id' => 2, 'name' => 'Dílny', 'description' => null, 'isRequired' => true, 'isExclusive' => false],
+            ['id' => 1, 'name' => 'Společný program', 'description' => null, 'isRequired' => false, 'isExclusive' => true],
         ])))->getSections();
 
-        self::assertTrue($sections[2]->exclusive);
-        self::assertFalse($sections[1]->exclusive);
-        self::assertSame(['id' => 2, 'title' => 'Dílny', 'description' => null, 'exclusive' => true], $sections[2]->toArray());
+        self::assertTrue($sections[2]->required, 'the deprecated isExclusive is not read');
+        self::assertFalse($sections[1]->required);
+        self::assertSame(['id' => 2, 'title' => 'Dílny', 'description' => null, 'required' => true], $sections[2]->toArray());
     }
 
-    /** A kissj before 6.0 is not read, and nothing but a boolean is a flag; no value it sent is quoted. */
-    public function testASectionWithoutTheExclusiveFlagIsADataError(): void
+    /** A kissj before API 4.0.0 is not read, and nothing but a boolean is a flag; no value it sent is quoted. */
+    public function testASectionWithoutTheRequiredFlagIsADataError(): void
     {
         foreach ([
             'missing' => [],
-            'null' => ['isExclusive' => null],
-            'a number' => ['isExclusive' => 98765],
-            'a string' => ['isExclusive' => 'sentinelflag'],
+            'only the deprecated flag' => ['isExclusive' => true],
+            'null' => ['isRequired' => null],
+            'a number' => ['isRequired' => 98765],
+            'a string' => ['isRequired' => 'sentinelflag'],
         ] as $label => $flag) {
             try {
                 $this->answering(new Response(200, [], self::listBody(sections: [['id' => 10, 'name' => 'Putování'] + $flag])))->getSections();
                 self::fail(sprintf('no provider error for %s', $label));
             } catch (ProgramDataException $e) {
-                self::assertSame('kissj section record has no boolean isExclusive', $e->getMessage(), $label);
+                self::assertSame('kissj section record has no boolean isRequired', $e->getMessage(), $label);
             }
         }
     }
@@ -435,16 +470,17 @@ final class KissjProgramProviderTest extends TestCase
             'non-int sectionId' => $list([self::programme(['sectionId' => '10'])]),
             'null sectionId' => $list([self::programme(['sectionId' => null])]),
             'non-bool isAutoenrolled' => $list([self::programme(['isAutoenrolled' => 'yes'])]),
+            'non-bool isOpen' => $list([self::programme(['isOpen' => 'yes'])]),
             'no sections key' => json_encode(['enrolment' => self::ENROLMENT, 'programmes' => [self::programme()]]),
             'no enrolment key' => self::listBody([self::programme()], enrolment: null),
             'sections not a list' => $withSections('none'),
             'sections a map' => $withSections(['a' => self::SECTIONS[0]]),
             'section not an object' => $withSections([10]),
-            'section without id' => $withSections([['name' => 'Bez id', 'isExclusive' => false]]),
-            'section with a non-int id' => $withSections([['id' => '10', 'name' => 'Putování', 'isExclusive' => false]]),
-            'section without name' => $withSections([['id' => 10, 'isExclusive' => false]]),
-            'section with a non-string name' => $withSections([['id' => 10, 'name' => 7, 'isExclusive' => false]]),
-            'section with a non-string description' => $withSections([['id' => 10, 'name' => 'P', 'description' => 3, 'isExclusive' => false]]),
+            'section without id' => $withSections([['name' => 'Bez id', 'isRequired' => false]]),
+            'section with a non-int id' => $withSections([['id' => '10', 'name' => 'Putování', 'isRequired' => false]]),
+            'section without name' => $withSections([['id' => 10, 'isRequired' => false]]),
+            'section with a non-string name' => $withSections([['id' => 10, 'name' => 7, 'isRequired' => false]]),
+            'section with a non-string description' => $withSections([['id' => 10, 'name' => 'P', 'description' => 3, 'isRequired' => false]]),
         ];
 
         foreach ($bodies as $label => $body) {
@@ -851,7 +887,7 @@ final class KissjProgramProviderTest extends TestCase
         self::assertSame('paid', $registration->status);
         self::assertTrue($registration->personalCode === 'QWERTZ', 'the personal code');
         self::assertTrue($registration->entryCode === self::ENTRY_CODE, 'the entry code');
-        self::assertEquals(new Group('troop', 'Stopaři', 'Petr Novák - Bobr'), $registration->group);
+        self::assertEquals(new Group('troop', 'Stopaři', 'Petr Novák - Bobr', '+420 777 123 456'), $registration->group);
         self::assertCount(1, $registration->deals);
         self::assertFalse($registration->deals[0]->done);
         self::assertTrue($registration->deals[0] == new Deal('sfh', 'Bezpečný skauting', false, self::DEAL_URL), 'the deal');
@@ -893,7 +929,7 @@ final class KissjProgramProviderTest extends TestCase
     #[DataProvider('blankNames')]
     public function testAGroupWithABlankNameIsNoGroup(string $name): void
     {
-        $record = ['group' => ['kind' => 'troop', 'name' => $name, 'leaderName' => 'Petr Novák']] + self::registered();
+        $record = ['group' => ['kind' => 'troop', 'name' => $name, 'leaderName' => 'Petr Novák', 'leaderPhone' => null]] + self::registered();
         $registration = $this->answering(self::session($record))->getParticipant(self::TOKEN)->registration;
 
         self::assertNotNull($registration);
@@ -911,10 +947,10 @@ final class KissjProgramProviderTest extends TestCase
     public function testNoOtherTypedValueFailsAReadForBeingBlank(string $blank): void
     {
         $participant = $this->answering(self::session(
-            ['id' => 7, 'nickname' => $blank, 'subcamp' => $blank, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => $blank]],
+            ['id' => 7, 'nickname' => $blank, 'subcamp' => $blank, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => $blank, 'leaderPhone' => $blank]],
             [self::programme(['name' => $blank, 'description' => $blank, 'place' => $blank])],
         ))->getParticipant(self::TOKEN);
-        self::assertNull($participant->registration?->group?->leaderName);
+        self::assertEquals(new Group('patrol', 'Vlci', null, null), $participant->registration?->group);
         self::assertCount(1, $participant->programmes);
 
         self::assertCount(1, $this->answering(self::json(['participants' => [
@@ -926,9 +962,31 @@ final class KissjProgramProviderTest extends TestCase
     public function testALeaderWithoutANameIsNull(): void
     {
         foreach ([null, '', '  ', "\t\n", "\u{a0}"] as $name) {
-            $group = $this->answering(self::session(['id' => 7, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => $name]]))
+            $group = $this->answering(self::session(['id' => 7, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => $name, 'leaderPhone' => null]]))
                 ->getParticipant(self::TOKEN)->registration?->group;
-            self::assertEquals(new Group('patrol', 'Vlci', null), $group);
+            self::assertEquals(new Group('patrol', 'Vlci', null, null), $group);
+        }
+    }
+
+    public function testTheGroupCarriesItsLeadersPhone(): void
+    {
+        $registration = $this->answering(self::json((array) json_decode(
+            '{"participant": {"id": 7, "nickname": "Vlk", "status": "paid", "personalCode": null, "entryCode": null, "deals": [],
+              "group": {"kind": "patrol", "name": "Vlci", "leaderName": "Petr Novák", "leaderPhone": "+420 777 123 456"}}, "programmes": []}',
+            true,
+        )))->getParticipant(self::TOKEN)->registration;
+
+        self::assertSame('+420 777 123 456', $registration?->group?->leaderPhone);
+        self::assertEquals($registration, Registration::fromArray($registration->toArray()), 'the round trip');
+    }
+
+    /** kissj sends null for the leader itself and for one without a phone; a blank one is no phone either. */
+    public function testABlankLeaderPhoneIsNull(): void
+    {
+        foreach ([null, '', '  ', "\t\n", "\u{a0}"] as $phone) {
+            $group = $this->answering(self::session(['id' => 7, 'group' => ['kind' => 'patrol', 'name' => 'Vlci', 'leaderName' => 'Petr Novák', 'leaderPhone' => $phone]]))
+                ->getParticipant(self::TOKEN)->registration?->group;
+            self::assertEquals(new Group('patrol', 'Vlci', 'Petr Novák', null), $group);
         }
     }
 
@@ -958,6 +1016,9 @@ final class KissjProgramProviderTest extends TestCase
         yield 'a group of another kind' => [$group(['kind' => 'sentinelvalue']), 'kind'];
         yield 'a group without a leaderName' => [static fn(array $p): array => ['group' => ['kind' => 'troop', 'name' => 'Stopaři']] + $p, 'leaderName'];
         yield 'a leaderName that is a number' => [$group(['leaderName' => 98765]), 'leaderName'];
+        yield 'a group without a leaderPhone' => [static fn(array $p): array => ['group' => array_diff_key($p['group'], ['leaderPhone' => true])] + $p, 'leaderPhone'];
+        yield 'a leaderPhone that is a number' => [$group(['leaderPhone' => 98765]), 'leaderPhone'];
+        yield 'a group with a blank name and no usable leaderPhone' => [$group(['name' => ' ', 'leaderPhone' => 98765]), 'leaderPhone'];
         yield 'deals null' => [$with('deals', null), 'deals'];
         yield 'deals an object' => [static fn(array $p): array => ['deals' => $p['deals'][0]] + $p, 'deals'];
         yield 'a deal that is a string' => [$with('deals', ['sentinelvalue']), 'deal'];
@@ -1003,7 +1064,7 @@ final class KissjProgramProviderTest extends TestCase
         $e = $this->registrationError($break);
 
         self::assertNull($e->getPrevious());
-        foreach (['entry code' => self::ENTRY_CODE, 'deal link' => self::DEAL_URL, 'deal token' => 'token=t1', 'personal code' => 'QWERTZ', 'session token' => self::TOKEN] as $what => $secret) {
+        foreach (['entry code' => self::ENTRY_CODE, 'deal link' => self::DEAL_URL, 'deal token' => 'token=t1', 'personal code' => 'QWERTZ', 'leader phone' => '777 123 456', 'session token' => self::TOKEN] as $what => $secret) {
             self::assertFalse(str_contains($e->getMessage(), $secret), 'the message on ' . $key . ' carries the ' . $what);
         }
         self::assertSame([], $this->log->getRecords(), 'nothing is logged');

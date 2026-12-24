@@ -1,6 +1,6 @@
 <?php
 
-// Puts a demo event's places, photos, exclusive and auto-enrolled sections and capacities into
+// Puts a demo event's places, photos, required and auto-enrolled sections, open programmes and capacities into
 // its kissj fixtures, from the committed overlay tests/fixtures/kissj/<slug>/demo.json
 // (Tools\Fixtures\DemoMedia), and draws the photos that are missing under
 // www/events/<slug>/demo/ (Tools\Fixtures\DemoPhoto, needs GD with WebP; when no

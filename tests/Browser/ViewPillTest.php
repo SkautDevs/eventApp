@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\Group;
 
 /**
  * The Program screen's view pill: Seznam, Harmonogram and Moje, with Výběr before Moje on
- * an event with blocks (obrok27). Every label on show must be whole, in its regular weight
+ * an event with blocks (obrok27, miquik26). Every label on show must be whole, in its regular weight
  * and in the bold it takes while selected, on every event with a Program screen, in the
  * event's own fonts, from the narrowest 320px phone up. Three labels fit there; of four
  * only the shown view's is on show under 375px, and the other pills are icons that keep
@@ -39,7 +39,7 @@ final class ViewPillTest extends BrowserTestCase
     /** The views of $slug's pill: Výběr only where the event has blocks. */
     private static function views(string $slug): array
     {
-        return array_values(array_filter(array_keys(self::PATHS), static fn(string $view): bool => $view !== 'choice' || $slug === 'obrok27'));
+        return array_values(array_filter(array_keys(self::PATHS), static fn(string $view): bool => $view !== 'choice' || in_array($slug, ['obrok27', 'miquik26'], true)));
     }
 
     /** Every label of the pill whose text is wider than its box, measured once the fonts are in. */

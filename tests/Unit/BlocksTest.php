@@ -43,12 +43,12 @@ final class BlocksTest extends TestCase
     }
 
     /** @return array<int, Section> */
-    private static function sections(bool $exclusive = true): array
+    private static function sections(bool $required = true): array
     {
         return [
             1 => new Section(1, 'Společný program', null),
-            2 => new Section(2, 'Dílny', null, $exclusive),
-            3 => new Section(3, 'Semináře', null, $exclusive),
+            2 => new Section(2, 'Dílny', null, $required),
+            3 => new Section(3, 'Semináře', null, $required),
         ];
     }
 
@@ -67,7 +67,7 @@ final class BlocksTest extends TestCase
         self::assertSame($ids, self::ids($block));
     }
 
-    public function testOverlappingProgrammesOfExclusiveSectionsAreOneBlock(): void
+    public function testOverlappingProgrammesOfRequiredSectionsAreOneBlock(): void
     {
         $blocks = Blocks::of(self::programmes(), self::sections());
 
@@ -136,9 +136,9 @@ final class BlocksTest extends TestCase
         );
     }
 
-    public function testNoExclusiveSectionIsNoBlocks(): void
+    public function testNoRequiredSectionIsNoBlocks(): void
     {
-        self::assertSame([], Blocks::of(self::programmes(), self::sections(exclusive: false)));
+        self::assertSame([], Blocks::of(self::programmes(), self::sections(required: false)));
         self::assertSame([], Blocks::of(self::programmes(), []));
     }
 
