@@ -41,7 +41,6 @@ final class RegistrationWriter
         'notFound' => 'Tenhle program už neexistuje.',
         'notPossible' => 'Na tenhle program se nepřihlašuje, máš ho automaticky.',
         'started' => 'Program už začal, zápis už nejde změnit.',
-        'open' => 'Na tento program se nepřihlašuje, stačí přijít.',
         'wrongRole' => 'Tenhle program není určený pro tvoji roli.',
         'wrongSubcamp' => 'Tenhle program není určený pro tvůj subcamp.',
         'alreadyRegistered' => 'Tenhle program už máš.',
@@ -156,7 +155,9 @@ final class RegistrationWriter
             $accepted = true;
             $programme = $this->programme($programmeId);
             $name = $programme?->name;
-            if ($register) {
+            if ($programme?->open === true) {
+                $toasts->put(($register ? 'Přidáno do Moje: ' : 'Odebráno z Moje: ') . $programme->name, $register ? self::toastLine($programme) : null, $tag);
+            } elseif ($register) {
                 $toasts->put($name === null ? 'Zapsáno' : 'Zapsáno: ' . $name, $programme === null ? null : self::toastLine($programme), $tag);
             } else {
                 $toasts->put($name === null ? 'Zápis zrušen' : 'Zápis zrušen: ' . $name, 'Místo jsme uvolnili', $tag);

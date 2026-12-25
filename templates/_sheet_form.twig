@@ -1,8 +1,8 @@
-{#- One of the three forms of a programme sheet's footer, `state` 'register', 'unregister' or
-    'swap', posting to `action` with the view `view` in `pohled`. A swap also says what it
+{#- One of the forms of a programme sheet's footer, `state` 'register', 'unregister' or
+    'swap', and 'add' or 'remove' for an open programme, posting to `action` with the view `view` in `pohled`. A swap also says what it
     gives up (`line`) and names it (`swapIds`, one `misto[]` each); the line is inside the
     form, so it goes when write.js replaces the form after the swap. programs.twig renders
-    each footer's, and, with no action, the register and the unregister in the sheet's
+    each footer's, and, with no action, all but the swap in the sheet's
     template, from which www/js/shell/write.js switches a footer after a write made in place.
     data-write: write.js sends it; www/js/programs/deeplink.js first writes the view on show
     into pohled, which the answer's next lands on. -#}
@@ -10,6 +10,8 @@
 <form method="post" action="{{ action }}" data-key="register" data-write><input type="hidden" name="pohled" value="{{ view }}"><button class="btn btn-primary">Zapsat program</button></form>
 {%- elseif state == 'swap' -%}
 <form method="post" action="{{ action }}" data-key="swap" data-write><p class="sheet-line">{{ line }}</p><input type="hidden" name="pohled" value="{{ view }}">{% for id in swapIds %}<input type="hidden" name="misto[]" value="{{ id }}" data-key="misto-{{ id }}">{% endfor %}<button class="btn btn-primary">Vyměnit program</button></form>
+{%- elseif state in ['add', 'remove'] -%}
+<form method="post" action="{{ action }}" data-key="{{ state }}" data-write><p class="sheet-line">{{ constant('App\\Module\\Programs\\SheetBuilder::OPEN_LINE') }}</p><input type="hidden" name="pohled" value="{{ view }}"><button class="btn">{{ state == 'add' ? 'Přidat do Moje' : 'Odebrat z Moje' }}</button></form>
 {%- else -%}
 {#- the first tap asks, the second submits (www/js/shell/confirm.js) -#}
 <form method="post" action="{{ action }}" data-key="unregister" data-write><input type="hidden" name="pohled" value="{{ view }}"><button class="btn" data-confirm="Opravdu zrušit zápis?">Zrušit zápis</button></form>

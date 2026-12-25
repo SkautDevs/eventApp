@@ -71,7 +71,7 @@ use Psr\Clock\ClockInterface;
  * A refusal changed nothing and keeps both, except `alreadyRegistered`/`notRegistered`/`conflict`
  * (STALE_REFUSALS: the cached participant is not what kissj holds, so the session entry
  * goes the same way, and the occupancy with it), `full` (the occupancy goes, the session
- * entry stays) and `notFound`/`closed`/`notPossible`/`started`/`open`/`conflict`
+ * entry stays) and `notFound`/`closed`/`notPossible`/`started`/`conflict`
  * (STALE_LIST_REFUSALS: the cached list is out of date, so the `list` entry goes). `conflict`
  * is in both: the sheet offers a swap for every overlap it knows of
  * (Programs\SheetBuilder::swapFrom()), so one it did not foresee is a pick made elsewhere, or
@@ -106,11 +106,11 @@ final class CachingProgramProvider implements ProgramProviderInterface
     /**
      * refusals that prove the cached list stale: the programme is gone (`notFound`), the
      * window is not what we show (`closed`), the programme became preregistered
-     * (`notPossible`) or open (`open`), or its start (`started`), or a time or whether a
-     * programme takes enrolment (`conflict`), is not what the sheet was drawn from; the codes
-     * are those of contract 6.0, and `open` came with kissj's API 4.0.0
+     * (`notPossible`), or its start (`started`), or a time or whether a programme takes
+     * enrolment (`conflict`), is not what the sheet was drawn from; the codes are those of
+     * contract 6.0
      */
-    private const array STALE_LIST_REFUSALS = ['notFound', 'closed', 'notPossible', 'started', 'open', 'conflict'];
+    private const array STALE_LIST_REFUSALS = ['notFound', 'closed', 'notPossible', 'started', 'conflict'];
 
     /**
      * The prefix of an entry's write marker: a random value rewritten whenever the entry is

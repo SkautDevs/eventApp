@@ -116,11 +116,11 @@ final class ScreenMorphTest extends AppTestCase
         preg_match_all('#<div class="sheet-footer">(<(\w+)[^>]*>)#', $html, $children, PREG_SET_ORDER);
         self::assertNotEmpty($children);
         foreach ($children as [, $open]) {
-            self::assertMatchesRegularExpression('/ data-key="(?:open|unpaired|before|after|none|started|register|unregister|swap)"/', $open);
+            self::assertMatchesRegularExpression('/ data-key="(?:open|add|remove|unpaired|before|after|none|started|register|unregister|swap)"/', $open);
         }
         self::assertStringContainsString('action="/blocks/programy/12/prihlasit" data-key="register"', $html);
         self::assertStringContainsString('action="/blocks/programy/10/odhlasit" data-key="unregister"', $html);
-        self::assertStringContainsString('<div class="sheet-footer"><p class="sheet-line" data-key="open">', $html);
+        self::assertStringContainsString('action="/blocks/programy/30/prihlasit" data-key="add"', $html);
         // data-confirm lives on the unregister form's button only
         self::assertSame(0, preg_match('#data-key="register"[^>]*><button[^>]*data-confirm#', $html));
     }

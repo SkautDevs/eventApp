@@ -52,9 +52,9 @@ use Psr\Clock\ClockInterface;
  *   is a LocalStateException, which callers treat as an outage. An optional `"full": [1, 2]`
  *   there lists the programmes a register is refused for as kissj refuses a full one
  *   (`full`); nothing in the app writes it, a test or a developer does.
- * - Writes follow kissj's order of checks (contract 6.0): the session, `closed`, `notFound`,
- *   `notPossible`, `started` by this class's clock, `open` (what is registered for is open),
- *   `alreadyRegistered` or `notRegistered`, `conflict` (an overlap of two programmes that take
+ * - Writes follow kissj's order of checks (contract 6.0): the session, `closed` (never
+ *   for a register or unregister of an open programme), `notFound`, `notPossible`, `started` by
+ *   this class's clock, `alreadyRegistered` or `notRegistered`, `conflict` (an overlap of two programmes that take
  *   enrolment, of which one is held), `full`. Its `notPaid`, `wrongRole` and `wrongSubcamp` are not played.
  * - As in kissj, a preregistered programme is in no participant's list: it belongs to a
  *   role, which the app does not know.
@@ -427,7 +427,10 @@ final class LocalProgramProvider implements ProgramProviderInterface
     {
         $participantId = $this->participantId($sessionToken);
         $now = $this->clock->now();
-        if (!$this->getRegistrationWindow()->isOpen($now)) {
+        // an open programme has no window, but a swap always needs one
+        $only = $target === null ? $withdrawFrom[0] ?? null : ($withdrawFrom === [] ? $target : null);
+        $open = array_any($this->getPrograms(), static fn(Programme $programme): bool => $programme->id === $only && $programme->open);
+        if (!$open && !$this->getRegistrationWindow()->isOpen($now)) {
             throw new RegistrationRefusedException('closed');
         }
 
@@ -437,7 +440,7 @@ final class LocalProgramProvider implements ProgramProviderInterface
             $mine = $this->registrations($state)[$participantId] ?? [];
             $programme = null;
             if ($target !== null) {
-                $programme = $this->changeable($target, $now, enrolling: true);
+                $programme = $this->changeable($target, $now);
                 if (in_array($target, $mine, true)) {
                     throw new RegistrationRefusedException('alreadyRegistered');
                 }
@@ -466,10 +469,9 @@ final class LocalProgramProvider implements ProgramProviderInterface
     }
 
     /**
-     * The programme, or kissj's refusal of any change to it: `notFound`, `notPossible`,
-     * `started`, and `open` for an enrolment alone, because one held may be given back.
+     * The programme, or kissj's refusal of any change to it: `notFound`, `notPossible` or `started`.
      */
-    private function changeable(int $id, \DateTimeImmutable $now, bool $enrolling = false): Programme
+    private function changeable(int $id, \DateTimeImmutable $now): Programme
     {
         $programme = array_find($this->getPrograms(), static fn(Programme $candidate): bool => $candidate->id === $id)
             ?? throw new RegistrationRefusedException('notFound');
@@ -478,9 +480,6 @@ final class LocalProgramProvider implements ProgramProviderInterface
         }
         if ($programme->start !== null && $programme->start <= $now) {
             throw new RegistrationRefusedException('started');
-        }
-        if ($enrolling && $programme->open) {
-            throw new RegistrationRefusedException('open');
         }
 
         return $programme;

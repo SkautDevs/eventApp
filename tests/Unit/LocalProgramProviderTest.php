@@ -554,11 +554,10 @@ final class LocalProgramProviderTest extends TestCase
 
     public function testOutsideTheWindowEveryWriteIsClosed(): void
     {
-        // obrok19 has no registration.json
-        $token = self::pair($this->provider);
+        $provider = $this->blocks('2027-03-01T12:00:00+01:00');
 
-        self::assertSame('closed', self::refusal(fn() => $this->provider->register($token, 1)));
-        self::assertSame('closed', self::refusal(fn() => $this->provider->unregister($token, 5)));
+        self::assertSame('closed', self::refusal(fn() => $provider->register(self::token(1), 12)));
+        self::assertSame('closed', self::refusal(fn() => $provider->unregister(self::token(1), 10)));
     }
 
     public function testAWriteWithAnExpiredSessionIsNoRefusal(): void
@@ -882,14 +881,19 @@ final class LocalProgramProviderTest extends TestCase
         );
     }
 
-    /** kissj's order: the lock of a started programme, then `open`, for a register and a swap's target alone. */
-    public function testEnrollingInAnOpenProgrammeIsRefusedAsOpen(): void
+    /** As at kissj: no window, no limit and no conflict, only the start locks it; a swap still needs the window. */
+    public function testAnOpenProgrammeIsAddedAndLeftWithoutAWindow(): void
     {
-        $provider = $this->blocks();
+        $provider = $this->blocks('2027-03-01T12:00:00+01:00');
 
-        self::assertSame('open', self::refusal(fn() => $provider->register(self::token(1), 30)));
-        self::assertSame('open', self::refusal(fn() => $provider->swap(self::token(1), 30, [10])));
+        $provider->register(self::token(1), 30);
+        self::assertSame([10, 30], self::held($provider, 1));
+        self::assertSame('alreadyRegistered', self::refusal(fn() => $provider->register(self::token(1), 30)));
+        $provider->unregister(self::token(1), 30);
         self::assertSame([10], self::held($provider, 1));
+        self::assertSame('closed', self::refusal(fn() => $provider->swap(self::token(1), 30, [10])));
+        self::assertSame('closed', self::refusal(fn() => $provider->register(self::token(1), 12)));
+        self::assertSame('closed', self::refusal(fn() => $provider->register(self::token(1), 999)));
         self::assertSame('started', self::refusal(fn() => $this->blocks(self::STARTED)->register(self::token(1), 30)));
     }
 

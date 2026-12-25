@@ -41,7 +41,7 @@ final class ProgramRegistrationTest extends AppTestCase
 
     private const int PREREGISTERED = 1;
 
-    /** Koupání, all day in the plain section: nobody enrols in it. */
+    /** Koupání, all day in the plain section: open, anyone can come. */
     private const int ANYBODYS = 30;
 
     private const string NO_ENROLMENT = '<p class="sheet-line" data-key="open">Bez zápisu, stačí přijít.</p>';
@@ -316,10 +316,10 @@ final class ProgramRegistrationTest extends AppTestCase
     }
 
     /**
-     * The sheet holds both footer forms as a template, rendered from the same partial as the
+     * The sheet holds both pairs of footer forms as a template, rendered from the same partial as the
      * footers: shell/write.js switches a footer from it, so the markup has one source.
      */
-    public function testTheSheetCarriesBothFooterFormsAsATemplate(): void
+    public function testTheSheetCarriesTheFooterFormsAsATemplate(): void
     {
         $app = $this->event();
         $this->pair($app);
@@ -328,7 +328,8 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertSame(1, preg_match('#<template data-pg-sheet-forms data-key="sheet-forms">(.*?)</template>#s', $html, $template));
         $register = str_replace('action="/blocks/programy/' . self::FREE . '/prihlasit"', 'action=""', self::sheet($html, self::FREE));
         $unregister = str_replace('action="/blocks/programy/' . self::MINE . '/odhlasit"', 'action=""', self::sheet($html, self::MINE));
-        self::assertSame($register . $unregister, $template[1]);
+        $open = str_replace(['/blocks/programy/30/prihlasit', '/blocks/programy/30/odhlasit'], '', self::openForm('add', 'list') . self::openForm('remove', 'list'));
+        self::assertSame($register . $unregister . $open, $template[1]);
         self::assertStringContainsString('data-key="register"', $register);
         self::assertStringContainsString('data-key="unregister"', $unregister);
 
@@ -431,7 +432,7 @@ final class ProgramRegistrationTest extends AppTestCase
 
     /**
      * A window that cannot be read leaves the footers empty: "register" would be a guess. An
-     * open programme has no window.
+     * open programme has no window, so it keeps its own.
      */
     public function testAnUnreadableWindowOffersNoButton(): void
     {
@@ -442,8 +443,8 @@ final class ProgramRegistrationTest extends AppTestCase
         foreach ([self::FREE, self::MINE, self::PREREGISTERED] as $id) {
             self::assertSame('', self::sheet($html, $id), "programme {$id}");
         }
-        self::assertSame(self::NO_ENROLMENT, self::sheet($html, self::ANYBODYS));
-        self::assertStringNotContainsString('/prihlasit"', $html);
+        self::assertSame(self::openForm('add'), self::sheet($html, self::ANYBODYS));
+        self::assertSame(1, substr_count($html, '/prihlasit"'));
         self::assertStringNotContainsString('/odhlasit"', $html);
     }
 
@@ -492,7 +493,7 @@ final class ProgramRegistrationTest extends AppTestCase
         self::assertStringContainsString('<p><strong>Tenhle program už máš.</strong></p>', (string) self::toast($this->html($app)));
     }
 
-    /** Every footer but an open programme's (testAnOpenProgrammesSheetHasNoFormAndNoPlaces()). */
+    /** Every footer but an open programme's (testAnOpenProgrammesSheetTakesNoEnrolmentAndHasNoPlaces()). */
     public function testLoggedOutEveryFooterLinksToProfil(): void
     {
         $html = $this->html($this->event());
@@ -586,14 +587,31 @@ final class ProgramRegistrationTest extends AppTestCase
         }
     }
 
-    /** Nobody enrols in a programme without a capacity; a page from before it was opened still has the form. */
-    public function testARefusalForAnOpenProgrammeIsSaidInCzech(): void
+    /** Anyone can come to it, so adding it takes no place: the toasts say Moje, not a pick. */
+    public function testAnOpenProgrammeIsAddedToMojeAndRemoved(): void
     {
-        $app = $this->event(static fn() => throw new RegistrationRefusedException('open'));
-        $this->pair($app);
-        $this->post($app, self::FREE);
+        $app = $this->blocks('2027-03-01T12:00:00+01:00');
+        $this->loginAs($app);
+        self::assertSame(self::openForm('add'), self::sheet($this->html($app), self::ANYBODYS));
 
-        self::assertStringContainsString('<p><strong>Na tento program se nepřihlašuje, stačí přijít.</strong></p>', (string) self::toast($this->html($app)));
+        $this->post($app, self::ANYBODYS);
+        $html = $this->html($app, '/programy/moje');
+        self::assertStringContainsString('<strong>Přidáno do Moje: Koupání</strong>', (string) self::toast($html));
+        self::assertSame([self::MINE, self::ANYBODYS], $this->held(1));
+        self::assertSame(self::openForm('remove', 'list'), self::sheet($html, self::ANYBODYS));
+
+        $this->post($app, self::ANYBODYS, 'odhlasit');
+        $toast = (string) self::toast($this->html($app));
+        self::assertStringContainsString('<strong>Odebráno z Moje: Koupání</strong>', $toast);
+        self::assertStringNotContainsString('Místo jsme uvolnili', $toast);
+        self::assertSame([self::MINE], $this->held(1));
+    }
+
+    private static function openForm(string $state, string $view = 'choice'): string
+    {
+        return '<form method="post" action="/blocks/programy/30/' . ($state === 'add' ? 'prihlasit' : 'odhlasit') . '" data-key="' . $state . '" data-write>'
+            . '<p class="sheet-line">Bez zápisu, stačí přijít.</p><input type="hidden" name="pohled" value="' . $view . '">'
+            . '<button class="btn">' . ($state === 'add' ? 'Přidat do Moje' : 'Odebrat z Moje') . '</button></form>';
     }
 
     /** Contract 4.2: kissj refuses a programme not offered to the participant's subcamp. */
@@ -780,11 +798,11 @@ final class ProgramRegistrationTest extends AppTestCase
     }
 
     /**
-     * An organiser can assign a participant to an open programme: it is theirs, and there is
-     * still nothing to give back.
+     * An open programme the reader holds, added by themselves or assigned by an organiser, is
+     * theirs and can be removed.
      */
     #[DataProvider('assignedRecords')]
-    public function testAnAssignedOpenProgrammeIsTheReadersWithoutAForm(bool $saysOpen): void
+    public function testAHeldOpenProgrammeIsTheReaders(bool $saysOpen): void
     {
         $row = $this->programme(self::ANYBODYS)->toArray();
         if ($saysOpen === false) {
@@ -798,10 +816,10 @@ final class ProgramRegistrationTest extends AppTestCase
         $html = $this->html($app, '/programy/moje');
 
         self::assertSame(1, preg_match('#id="pg-view-list".*?<article class="pl-item is-registered" data-key="30".*?</article>#s', $html, $item), 'it is in Moje');
-        self::assertStringContainsString('<span class="pl-tag">Zapsáno</span>', $item[0]);
+        self::assertStringContainsString('<span class="pl-tag">Přidáno</span>', $item[0]);
         self::assertStringContainsString('is-registered', self::cardClasses($html, self::ANYBODYS));
         self::assertMatchesRegularExpression('#data-pg-detail="30".*?<p class="sheet-mine">.*?Tvůj program</p>.*?<div class="sheet-footer">#s', $html);
-        self::assertSame(self::NO_ENROLMENT, self::sheet($html, self::ANYBODYS));
+        self::assertSame(self::openForm('remove', 'list'), self::sheet($html, self::ANYBODYS));
     }
 
     /** The time of a programme changed between the two reads: Moje and the sheet read the one record, the session's. */
@@ -977,9 +995,9 @@ final class ProgramRegistrationTest extends AppTestCase
 
     /**
      * obrok27's `V areálu` (programme 4 of it), while its registration window is open: whoever
-     * reads it, anyone just comes.
+     * reads it, anyone just comes, and a paired reader can keep it in Moje.
      */
-    public function testAnOpenProgrammesSheetHasNoFormAndNoPlaces(): void
+    public function testAnOpenProgrammesSheetTakesNoEnrolmentAndHasNoPlaces(): void
     {
         $app = $this->createApp('obrok27', [ClockInterface::class => new FixedClock(new \DateTimeImmutable(self::OPEN))]);
         $loggedOut = $this->html($app);
@@ -988,9 +1006,11 @@ final class ProgramRegistrationTest extends AppTestCase
 
         foreach (['logged out' => $loggedOut, 'paired' => $paired] as $reader => $html) {
             self::assertMatchesRegularExpression('#data-pg-detail="4".*?<span class="sheet-chip">V areálu</span>#s', $html, $reader);
-            self::assertSame(self::NO_ENROLMENT, self::sheet($html, 4), $reader);
+            self::assertStringContainsString('Bez zápisu, stačí přijít.', self::sheet($html, 4), $reader);
             self::assertNull(self::placesFact($html, 4), $reader);
         }
+        self::assertSame(self::NO_ENROLMENT, self::sheet($loggedOut, 4));
+        self::assertStringContainsString('<button class="btn">Přidat do Moje</button>', self::sheet($paired, 4));
         self::assertStringContainsString('Pro zápis na programy se přihlas', self::sheet($loggedOut, 41), 'one that takes enrolment still asks for the login');
         self::assertNotNull(self::placesFact($paired, 41), 'and has its places');
     }

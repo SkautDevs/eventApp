@@ -101,6 +101,27 @@ final class ProgramRegisterTest extends BrowserTestCase
         return $state;
     }
 
+    /** An open programme is kept in Moje and removed again with one tap each, its line staying on the sheet. */
+    public function testAnOpenProgrammeIsAddedToMojeAndRemovedFromTheSheet(): void
+    {
+        self::pair('blocks');
+        self::openProgramScreen();
+        self::openSheet('30');
+        $footer = 'const f = document.querySelector(".sheet-body.is-open .sheet-footer"); return [f.querySelector(".sheet-line").textContent, f.querySelector("button").textContent];';
+        $inMoje = 'return document.querySelector(\'#pg-view-list .pl-item[data-key="30"] .pl-tag\')?.textContent ?? null;';
+        self::assertSame(['Bez zápisu, stačí přijít.', 'Přidat do Moje'], self::script($footer));
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Přidáno do Moje: ', '30');
+        self::assertSame(['Bez zápisu, stačí přijít.', 'Odebrat z Moje'], self::script($footer));
+        self::assertSame('Přidáno', self::script($inMoje));
+
+        self::tap('.sheet-body.is-open .sheet-footer button');
+        self::waitForLanding('Odebráno z Moje: ', '30');
+        self::assertSame(['Bez zápisu, stačí přijít.', 'Přidat do Moje'], self::script($footer));
+        self::assertNull(self::script($inMoje));
+    }
+
     /**
      * Review Focus: a write that does not reload. The button switches as soon as the answer
      * is in, and the screens are refreshed in place under the open sheet: the document from

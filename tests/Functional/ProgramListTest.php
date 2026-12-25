@@ -103,7 +103,7 @@ final class ProgramListTest extends AppTestCase
         foreach ($rows as $id => $classes) {
             self::assertSame(in_array($id, self::MINE, true) ? 'pl-item is-registered' : 'pl-item', $classes, "programme {$id}");
         }
-        self::assertSame(count(self::MINE), substr_count($overview, '<span class="pl-tag">Zapsáno</span>'));
+        self::assertSame(count(self::MINE), substr_count($overview, '<span class="pl-tag">Přidáno</span>'));
     }
 
     public function testLoggedOutSeznamListsEveryProgrammeAndDimsNothing(): void
@@ -128,7 +128,7 @@ final class ProgramListTest extends AppTestCase
         foreach ($rows as $id => $classes) {
             self::assertSame('pl-item is-registered', $classes, "programme {$id}");
         }
-        self::assertSame(count(self::MINE), substr_count($list, '<span class="pl-tag">Zapsáno</span>'));
+        self::assertSame(count(self::MINE), substr_count($list, '<span class="pl-tag">Přidáno</span>'));
     }
 
     /** Both events' registration window is open. */

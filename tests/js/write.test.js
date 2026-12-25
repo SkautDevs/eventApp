@@ -79,6 +79,27 @@ test('switchForm makes a swap the unregister form, its warning gone', () => {
 	assert.equal(box.querySelectorAll('p, input').length, 0);
 });
 
+test('switchForm and renewForm keep to the forms of an open programme', () => {
+	const box = holder(
+		'<form action="/k/programy/30/prihlasit" data-key="add"><button>A</button></form>' +
+			'<template><form action="" data-key="register"><button>R</button></form><form action="" data-key="unregister"><button>U</button></form>' +
+			'<form action="" data-key="add"><button>A</button></form><form action="" data-key="remove"><button>D</button></form></template>',
+	);
+	const template = box.querySelector('template');
+
+	const remove = switchForm(box.firstChild, template);
+	assert.equal(remove.getAttribute('data-key'), 'remove');
+	assert.equal(remove.getAttribute('action'), '/k/programy/30/odhlasit');
+
+	const refused = renewForm(remove, template);
+	assert.equal(refused.getAttribute('data-key'), 'remove');
+	assert.equal(refused.getAttribute('action'), '/k/programy/30/odhlasit');
+
+	const add = switchForm(refused, template);
+	assert.equal(add.getAttribute('data-key'), 'add');
+	assert.equal(add.getAttribute('action'), '/k/programy/30/prihlasit');
+});
+
 test('renewForm leaves a refused swap in place, with its ids and its button back', () => {
 	const box = swapBox();
 	const swap = box.firstChild;

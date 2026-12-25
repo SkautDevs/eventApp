@@ -905,14 +905,14 @@ final class CachingProgramProviderTest extends TestCase
     }
 
     /**
-     * notFound, closed, notPossible and open say the programme list is not what kissj holds:
-     * the programme is gone, the window moved, or the programme became preregistered or open.
+     * notFound, closed and notPossible say the programme list is not what kissj holds:
+     * the programme is gone, the window moved, or the programme became preregistered.
      * The list entry and its memo go, so the redirect's read refetches the list and the window. So do
      * `started` and `conflict` (below); any other refusal keeps the list.
      */
     public function testARefusalThatProvesTheListStaleForgetsIt(): void
     {
-        foreach (['notFound' => true, 'closed' => true, 'notPossible' => true, 'open' => true, 'full' => false, 'alreadyRegistered' => false] as $code => $forgets) {
+        foreach (['notFound' => true, 'closed' => true, 'notPossible' => true, 'full' => false, 'alreadyRegistered' => false] as $code => $forgets) {
             $this->tearDown();
             $this->seed(CachingProgramProvider::LIST_KEY, self::listEntry(self::OLD_PROGRAMMES), 10);
             $inner = new FakeProgramProvider(self::SECTIONS, self::PROGRAMMES);

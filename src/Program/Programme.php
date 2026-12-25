@@ -17,7 +17,7 @@ use App\Time\Zone;
  * so a row without them is exactly the row of the release before. kissj's `targetRoles` and
  * `targetSubcamps` (contract 4.2: the role and subcamp codes the programme is offered to)
  * follow by the same rule, each only when it is not empty, and so does `open` (kissj's
- * `isOpen`: a programme without a capacity, which nobody enrols in), only when it is true.
+ * `isOpen`: a programme without a capacity, which anyone can come to), only when it is true.
  *
  * Reading is lenient, as the screens were: a missing or irregular field takes the value
  * they used to fall back to (no name '', no section 0, no text null, not preregistered, not open;
@@ -40,7 +40,7 @@ final readonly class Programme
      * @param list<ProgrammeImage> $images in the source's order
      * @param list<string> $targetRoles the role codes it is offered to, in the source's order; empty: every role
      * @param list<string> $targetSubcamps the subcamp codes it is offered to, in the source's order; empty: every subcamp
-     * @param bool $open nobody enrols in it: whoever wants just comes
+     * @param bool $open whoever wants just comes; keeping it in Moje holds no place
      */
     public function __construct(
         public int $id,
@@ -80,7 +80,7 @@ final readonly class Programme
         return array_values($byId);
     }
 
-    /** Whether a participant enrols in it for themselves: neither auto-enrolled nor open. */
+    /** Whether a participant enrols in it for a place: neither auto-enrolled nor open. */
     public function takesEnrolment(): bool
     {
         return !$this->preregistered && !$this->open;

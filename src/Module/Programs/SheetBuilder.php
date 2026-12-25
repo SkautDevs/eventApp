@@ -18,6 +18,9 @@ use App\Time\Zone;
  */
 final class SheetBuilder
 {
+    /** What every open programme's footer says, with a form or without (_sheet_form.twig). */
+    public const string OPEN_LINE = 'Bez zápisu, stačí přijít.';
+
     /**
      * The sheet prints the location as given; only the cards and the list rows trim it.
      *
@@ -71,8 +74,8 @@ final class SheetBuilder
     }
 
     /**
-     * What a sheet's footer offers: an open programme first, which says to anybody and at any
-     * time that nobody enrols in it; then not paired; then a window that is not open, by
+     * What a sheet's footer offers: an open programme first, whatever the window (openFooter());
+     * then not paired; then a window that is not open, by
      * why; then, paired and open, nothing for a preregistered programme, the lock of one that
      * has started, else unregister, a swap or register. Null when the participant's own list
      * could not be read: "register" would be a guess.
@@ -84,7 +87,7 @@ final class SheetBuilder
     public static function footer(Sheet $detail, bool $paired, bool $mineRead, RegistrationWindow $window, \DateTimeImmutable $now, array $swapFrom = []): ?SheetFooter
     {
         if ($detail->open) {
-            return new SheetFooter('open', 'Bez zápisu, stačí přijít.');
+            return self::openFooter($detail, $paired && $mineRead, $now);
         }
         if (!$paired) {
             return new SheetFooter('unpaired', null);
@@ -112,6 +115,19 @@ final class SheetBuilder
             self::swapLine(array_map(static fn(Programme $programme): string => $programme->name, $swapFrom)),
             array_map(static fn(Programme $programme): int => $programme->id, $swapFrom),
         );
+    }
+
+    /**
+     * An open programme's: the line that anyone can come, to everybody and at any time. With it a
+     * reader whose own list was read may add the programme to Moje or remove it, until it starts.
+     */
+    private static function openFooter(Sheet $detail, bool $mineKnown, \DateTimeImmutable $now): SheetFooter
+    {
+        if (!$mineKnown || ($detail->start !== null && $detail->start <= $now)) {
+            return new SheetFooter('open', self::OPEN_LINE);
+        }
+
+        return new SheetFooter($detail->registered ? 'remove' : 'add', null);
     }
 
     /**

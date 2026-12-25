@@ -63,6 +63,7 @@ final class DayListBuilder
                         registered: $registered,
                         // a preregistered or an open programme is never dimmed: see TimelineBuilder::buildCard()
                         dimmed: $mineRead && !$registered && !$p->preregistered && !$p->open,
+                        open: $p->open,
                         // the row shows the first photo only, as a thumbnail
                         thumb: $p->images[0]->thumbUrl ?? null,
                     );

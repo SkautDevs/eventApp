@@ -32,7 +32,7 @@
 					<p class="pl-time">{{ item.time }}</p>
 					<h3 class="pl-name"><a class="pl-open" href="{{ pageAddress }}#section-{{ item.sectionId }}-program-{{ item.id }}" data-pg-open="{{ item.id }}">{{ item.name }}</a></h3>
 					<p class="pl-meta">{{ item.until }}{% if item.location %} · {{ item.location }}{% endif %}</p>
-					{% if item.registered %}<span class="pl-tag">Zapsáno</span>{% endif %}
+					{% if item.registered %}<span class="pl-tag">{{ item.open ? 'Přidáno' : 'Zapsáno' }}</span>{% endif %}
 					{# The first photo's thumbnail, in a third column beside the name, over the event's
 					   placeholder (_photo_mark.twig); a row without photos has no frame. Decorative:
 					   the sheet carries the photos. The frame is keyed for the morph, and the thumb's
@@ -297,6 +297,8 @@
 										{%- include '_sheet_form.twig' with {state: 'register', action: url_for('program-register', {id: detail.id}), view: view} only -%}
 									{%- elseif detail.footer.state == 'unregister' -%}
 										{%- include '_sheet_form.twig' with {state: 'unregister', action: url_for('program-unregister', {id: detail.id}), view: view} only -%}
+									{%- elseif detail.footer.state in ['add', 'remove'] -%}
+										{%- include '_sheet_form.twig' with {state: detail.footer.state, action: url_for(detail.footer.state == 'add' ? 'program-register' : 'program-unregister', {id: detail.id}), view: view} only -%}
 									{%- elseif detail.footer.state == 'swap' -%}
 										{%- include '_sheet_form.twig' with {state: 'swap', action: url_for('program-swap', {id: detail.id}), view: view, line: detail.footer.line, swapIds: detail.footer.swapIds} only -%}
 									{%- endif -%}
@@ -307,8 +309,8 @@
 				</div>
 				<a class="sheet-close" href="{{ pageAddress }}#zavrit" data-pg-close>✕ Zavřít</a>
 			</div>
-			{# the two footer forms that www/js/shell/write.js switches a footer to after a write made in place #}
-			{% if isLogged %}<template data-pg-sheet-forms data-key="sheet-forms">{% include '_sheet_form.twig' with {state: 'register', action: '', view: view} only %}{% include '_sheet_form.twig' with {state: 'unregister', action: '', view: view} only %}</template>{% endif %}
+			{# the footer forms, a pair for a pick and a pair for an open programme, that www/js/shell/write.js switches a footer to after a write made in place #}
+			{% if isLogged %}<template data-pg-sheet-forms data-key="sheet-forms">{% include '_sheet_form.twig' with {state: 'register', action: '', view: view} only %}{% include '_sheet_form.twig' with {state: 'unregister', action: '', view: view} only %}{% include '_sheet_form.twig' with {state: 'add', action: '', view: view} only %}{% include '_sheet_form.twig' with {state: 'remove', action: '', view: view} only %}</template>{% endif %}
 		</div>
 	</div>
 {% endblock %}

@@ -114,7 +114,7 @@ function takes(form) {
  * Puts the other footer form of `template` (the sheet's `template[data-pg-sheet-forms]`, which
  * templates/_sheet_form.twig renders, as it renders every footer) in place of `form`, an
  * unregister for a register or a swap (whose line and ids go with it) and a register for an
- * unregister, posting to its verb of the same programme. Returns the form now in place; the refresh's morph, which matches it by its
+ * unregister, an open programme's `add` and `remove` likewise, posting to its verb of the same programme. Returns the form now in place; the refresh's morph, which matches it by its
  * data-key, then finds it as the server has it.
  */
 export function switchForm(form, template) {
@@ -137,7 +137,8 @@ export function renewForm(form, template) {
 }
 
 function placeForm(form, template, register) {
-	const fresh = document.importNode(template.content.querySelector('form[data-key="' + (register ? 'register' : 'unregister') + '"]'), true);
+	const [take, leave] = /^(add|remove)$/.test(form.getAttribute('data-key')) ? ['add', 'remove'] : ['register', 'unregister'];
+	const fresh = document.importNode(template.content.querySelector('form[data-key="' + (register ? take : leave) + '"]'), true);
 	fresh.setAttribute('action', form.getAttribute('action').replace(/\/(prihlasit|odhlasit|vymenit)$/, register ? '/prihlasit' : '/odhlasit'));
 	form.replaceWith(fresh);
 

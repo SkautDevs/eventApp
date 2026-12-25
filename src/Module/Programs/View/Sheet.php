@@ -11,7 +11,7 @@ use App\Program\ProgrammeImage;
  * the perex, the lector and what to bring, the section's title and its description, the timeline page its deep
  * link opens, the section it belongs to (the deep link's `section-<sectionId>-program-<id>`,
  * 0 when the record names none), and whether it is the participant's, preregistered or
- * open (nobody enrols in it). ScheduleBuilder leaves `messages` empty and `footer` null;
+ * open (anyone can come). ScheduleBuilder leaves `messages` empty and `footer` null;
  * ShowAction then makes the completed() copy with the
  * organisers' messages and what the footer offers. `images` are the programme's photos,
  * the sheet's gallery, and `imageKeys` the morph's key of each one's frame and dot; `placeId`
