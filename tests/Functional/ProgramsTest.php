@@ -537,7 +537,7 @@ final class ProgramsTest extends AppTestCase
 
         self::assertStringContainsString('Zapsáno: Lezení', $summaries['blok-202705200900']);
         self::assertStringContainsString('Nevybráno', $summaries['blok-202705201230']);
-        self::assertStringContainsString('Vybrat z 3 programů', $summaries['blok-202705201430']);
+        self::assertStringContainsString('Vybrat z nabídky 3 programů', $summaries['blok-202705201430']);
         self::assertStringContainsString('>Zapsáno</span>', self::card($choice, 10));
         self::assertStringNotContainsString('Zapsáno', self::card($choice, 11));
         self::assertStringNotContainsString('pair-card', $choice);
@@ -555,9 +555,9 @@ final class ProgramsTest extends AppTestCase
         }];
         $unpicked = fn(string $at, array $services = []): string => self::summaries(self::choice($this->blocks('/programy/vyber', $at, 1, $services)))['blok-202705201430'];
 
-        self::assertStringEndsWith(' Vybrat z 3 programů', $unpicked('2027-03-01 12:00'), 'the window is ahead');
-        self::assertStringEndsWith(' Vybrat z 3 programů', $unpicked(self::OPEN), 'the window is open');
-        self::assertStringEndsWith(' Vybrat z 3 programů', $unpicked(self::OPEN, $unread), 'the window was not read');
+        self::assertStringEndsWith(' Vybrat z nabídky 3 programů', $unpicked('2027-03-01 12:00'), 'the window is ahead');
+        self::assertStringEndsWith(' Vybrat z nabídky 3 programů', $unpicked(self::OPEN), 'the window is open');
+        self::assertStringEndsWith(' Vybrat z nabídky 3 programů', $unpicked(self::OPEN, $unread), 'the window was not read');
         self::assertStringEndsWith(' Nevybráno', $unpicked('2027-05-20 16:00'), 'the last programme of it has started');
     }
 

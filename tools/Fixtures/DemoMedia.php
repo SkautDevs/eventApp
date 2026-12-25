@@ -12,14 +12,14 @@ namespace Tools\Fixtures;
  *      "requiredSections": ["<section name>", …], "autoenrolledSections": ["<section name>", …], "capacities": [30, …]}
  *
  * The converters write contract 3.0, so bin/demo-media.php runs this after them. Every
- * section gets the `isRequired` that kissj always sends, true only for the named ones, and
- * `isExclusive`, kissj's deprecated twin of it; every programme of an auto-enrolled section
- * becomes `isAutoenrolled`, the others stay as the list has them. Every programme gets
- * `isOpen`: true when it is not auto-enrolled and its section is not required. The capacities
- * are dealt out to the programmes that take enrolment, neither auto-enrolled nor open. Every
- * distinct non-empty `place` string becomes a place; ids run from 1 in strcmp order of the
- * names. Photos sit on the converter's fake origin, which bin/kissj-fixtures.php strips
- * again for the served fixtures. Applying twice gives the same list.
+ * section gets the `isRequired` that kissj always sends, true only for the named ones; every
+ * programme of an auto-enrolled section becomes `isAutoenrolled`, the others stay as the list
+ * has them. Every programme gets `isOpen`: true when it is not auto-enrolled and its section
+ * is not required. The capacities are dealt out to the programmes that take enrolment,
+ * neither auto-enrolled nor open. Every distinct non-empty `place` string becomes a place;
+ * ids run from 1 in strcmp order of the names. Photos sit on the converter's fake origin,
+ * which bin/kissj-fixtures.php strips again for the served fixtures. Applying twice gives
+ * the same list.
  */
 final class DemoMedia
 {
@@ -29,7 +29,7 @@ final class DemoMedia
      * @param array<string, mixed> $list the programme-list.json body
      * @param array<string, mixed> $demo the demo.json body
      * @return array<string, mixed> the list with `places` right after `sections`,
-     *                              `isRequired` and `isExclusive` on every section, and `placeId` (after `place`), `isOpen` (after `isAutoenrolled`)
+     *                              `isRequired` on every section, and `placeId` (after `place`), `isOpen` (after `isAutoenrolled`)
      *                              and `images` (after `targetRoles`) on every programme
      */
     public static function apply(array $list, array $demo, string $slug): array
@@ -75,10 +75,9 @@ final class DemoMedia
             }
             if ($key === 'sections') {
                 $value = array_map(static function (array $section) use ($required): array {
-                    unset($section['isRequired'], $section['isExclusive']);
-                    $isRequired = in_array($section['id'], $required, true);
+                    unset($section['isRequired']);
 
-                    return $section + ['isRequired' => $isRequired, 'isExclusive' => $isRequired];
+                    return $section + ['isRequired' => in_array($section['id'], $required, true)];
                 }, $value);
             }
             if ($key === 'programmes') {

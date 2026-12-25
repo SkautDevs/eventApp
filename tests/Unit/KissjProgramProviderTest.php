@@ -264,11 +264,11 @@ final class KissjProgramProviderTest extends TestCase
     public function testSectionsCarryTheirRequiredFlag(): void
     {
         $sections = $this->answering(new Response(200, [], self::listBody(sections: [
-            ['id' => 2, 'name' => 'Dílny', 'description' => null, 'isRequired' => true, 'isExclusive' => false],
-            ['id' => 1, 'name' => 'Společný program', 'description' => null, 'isRequired' => false, 'isExclusive' => true],
+            ['id' => 2, 'name' => 'Dílny', 'description' => null, 'isRequired' => true],
+            ['id' => 1, 'name' => 'Společný program', 'description' => null, 'isRequired' => false],
         ])))->getSections();
 
-        self::assertTrue($sections[2]->required, 'the deprecated isExclusive is not read');
+        self::assertTrue($sections[2]->required);
         self::assertFalse($sections[1]->required);
         self::assertSame(['id' => 2, 'title' => 'Dílny', 'description' => null, 'required' => true], $sections[2]->toArray());
     }
@@ -278,7 +278,7 @@ final class KissjProgramProviderTest extends TestCase
     {
         foreach ([
             'missing' => [],
-            'only the deprecated flag' => ['isExclusive' => true],
+            'only the flag from before API 4.0.0' => ['isExclusive' => true],
             'null' => ['isRequired' => null],
             'a number' => ['isRequired' => 98765],
             'a string' => ['isRequired' => 'sentinelflag'],

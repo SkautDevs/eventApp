@@ -128,7 +128,7 @@ final class ChoiceBuilderTest extends TestCase
     {
         $blocks = self::build();
 
-        self::assertSame(['Vybrat z 2 programů', 'Nevybráno', 'Vybrat z 3 programů'], array_column($blocks, 'unpicked'));
+        self::assertSame(['Vybrat z nabídky 2 programů', 'Nevybráno', 'Vybrat z nabídky 3 programů'], array_column($blocks, 'unpicked'));
     }
 
     public function testAnUnpickedBlockOfOneSaysNevybrano(): void
@@ -148,9 +148,9 @@ final class ChoiceBuilderTest extends TestCase
     {
         $unpicked = static fn(string $now): array => array_column(self::build(now: $now), 'unpicked');
 
-        self::assertSame(['Vybrat z 2 programů', 'Nevybráno', 'Vybrat z 3 programů'], $unpicked('2027-05-20 09:29:59'));
-        self::assertSame(['Nevybráno', 'Nevybráno', 'Vybrat z 3 programů'], $unpicked('2027-05-20 09:30:00'));
-        self::assertSame(['Nevybráno', 'Nevybráno', 'Vybrat z 3 programů'], $unpicked('2027-05-20 15:59:59'));
+        self::assertSame(['Vybrat z nabídky 2 programů', 'Nevybráno', 'Vybrat z nabídky 3 programů'], $unpicked('2027-05-20 09:29:59'));
+        self::assertSame(['Nevybráno', 'Nevybráno', 'Vybrat z nabídky 3 programů'], $unpicked('2027-05-20 09:30:00'));
+        self::assertSame(['Nevybráno', 'Nevybráno', 'Vybrat z nabídky 3 programů'], $unpicked('2027-05-20 15:59:59'));
         self::assertSame(['Nevybráno', 'Nevybráno', 'Nevybráno'], $unpicked('2027-05-20 16:00:00'));
     }
 

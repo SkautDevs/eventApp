@@ -8,7 +8,7 @@ namespace App\Program;
  * Maps kissj's `sections` list onto Section objects — see
  * kissj's API 4.0.0. It lives apart from KissjProgramProvider because the stub's
  * fixtures/sections.json is that same list, so both providers map it identically (the
- * stub fills in an `isRequired` its file leaves out). Its deprecated `isExclusive` is not read.
+ * stub fills in an `isRequired` its file leaves out).
  */
 final class Sections
 {

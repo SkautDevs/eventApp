@@ -104,13 +104,12 @@ final class DemoMediaTest extends TestCase
         return $list;
     }
 
-    /** The converters write no `isRequired`, which the provider requires: every section gets one, and kissj's deprecated twin of it. */
+    /** The converters write no `isRequired`, which the provider requires: every section gets one. */
     public function testEverySectionSaysWhetherItIsRequired(): void
     {
         $sections = DemoMedia::apply(self::sectionedList(), ['requiredSections' => ['B']], 'x')['sections'];
         self::assertSame(['A' => false, 'B' => true], array_column($sections, 'isRequired', 'name'));
-        self::assertSame(['A' => false, 'B' => true], array_column($sections, 'isExclusive', 'name'));
-        self::assertSame(['id', 'name', 'description', 'isRequired', 'isExclusive'], array_keys($sections[0]));
+        self::assertSame(['id', 'name', 'description', 'isRequired'], array_keys($sections[0]));
 
         $plain = DemoMedia::apply(self::sectionedList(), [], 'x')['sections'];
         self::assertSame(['A' => false, 'B' => false], array_column($plain, 'isRequired', 'name'));

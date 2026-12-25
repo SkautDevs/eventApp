@@ -8,50 +8,43 @@
             "id": 1,
             "name": "Společný program",
             "description": null,
-            "isRequired": false,
-            "isExclusive": false
+            "isRequired": false
         },
         {
             "id": 2,
             "name": "V areálu",
             "description": null,
-            "isRequired": false,
-            "isExclusive": false
+            "isRequired": false
         },
         {
             "id": 3,
             "name": "VaPro",
             "description": null,
-            "isRequired": true,
-            "isExclusive": true
+            "isRequired": true
         },
         {
             "id": 4,
             "name": "VýRo",
             "description": null,
-            "isRequired": true,
-            "isExclusive": true
+            "isRequired": true
         },
         {
             "id": 5,
             "name": "Semináře",
             "description": null,
-            "isRequired": true,
-            "isExclusive": true
+            "isRequired": true
         },
         {
             "id": 6,
             "name": "RoPro",
             "description": null,
-            "isRequired": true,
-            "isExclusive": true
+            "isRequired": true
         },
         {
             "id": 7,
             "name": "Inspiromat",
             "description": null,
-            "isRequired": true,
-            "isExclusive": true
+            "isRequired": true
         }
     ],
     "places": [

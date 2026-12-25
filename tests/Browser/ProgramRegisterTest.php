@@ -1124,7 +1124,7 @@ final class ProgramRegisterTest extends BrowserTestCase
         self::waitFor('return document.querySelector(\'.sheet-body.is-open .sheet-footer form[action$="/prihlasit"] button:not([disabled])\') !== null;');
 
         self::assertSame(
-            ['button' => 'Zapsat program', 'focusInside' => true, 'line' => null, 'picked' => 'Vybrat z 2 programů', 'places' => 'Volno 1 z 2', 'sameDocument' => true, 'tagged' => []],
+            ['button' => 'Zapsat program', 'focusInside' => true, 'line' => null, 'picked' => 'Vybrat z nabídky 2 programů', 'places' => 'Volno 1 z 2', 'sameDocument' => true, 'tagged' => []],
             self::swapState(),
         );
     }

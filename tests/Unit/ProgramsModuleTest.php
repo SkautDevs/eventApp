@@ -307,7 +307,7 @@ final class ProgramsModuleTest extends TestCase
             until: 'do 12:30',
             start: '2027-06-03T09:30:00+02:00',
             end: '2027-06-03T12:30:00+02:00',
-            label: 'Vybrat z 2 programů',
+            label: 'Vybrat z nabídky 2 programů',
             href: '/x/programy/vyber#blok-202706030930',
         ), $merged[0]->items[1], 'before the programme that starts with it');
         self::assertSame(2, $merged[0]->items[2]->id);
@@ -369,7 +369,7 @@ final class ProgramsModuleTest extends TestCase
         self::assertSame(['9:00', '11:00'], array_column($gaps, 'time'));
         self::assertSame(['blok-202706030830', 'blok-202706030830'], array_column($gaps, 'blockKey'));
         self::assertSame(array_fill(0, 2, self::CHOICE . '#blok-202706030830'), array_column($gaps, 'href'));
-        self::assertSame(array_fill(0, 2, 'Vybrat z 3 programů'), array_column($gaps, 'label'));
+        self::assertSame(array_fill(0, 2, 'Vybrat z nabídky 3 programů'), array_column($gaps, 'label'));
     }
 
     /** What the reader may enrol in or holds is always shown to them, so a gap without a block to lead to is a bug, not data. */

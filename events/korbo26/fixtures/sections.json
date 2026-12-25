@@ -3,42 +3,36 @@
         "id": 1,
         "name": "Pohybová",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     },
     {
         "id": 2,
         "name": "Tvořivá",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     },
     {
         "id": 3,
         "name": "Kulturní",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     },
     {
         "id": 4,
         "name": "Přednáška",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     },
     {
         "id": 5,
         "name": "Debata",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     },
     {
         "id": 6,
         "name": "Jiné",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     }
 ]

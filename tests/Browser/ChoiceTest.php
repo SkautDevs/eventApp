@@ -63,7 +63,7 @@ final class ChoiceTest extends BrowserTestCase
         $picked = 'return document.querySelectorAll(".vb-picked")[1].textContent;';
         $several = (int) self::script('return document.querySelectorAll(".vb-block")[1].querySelectorAll(".vb-card").length;');
         self::assertGreaterThan(1, $several);
-        self::assertSame('Vybrat z ' . $several . ' programů', self::script($picked));
+        self::assertSame('Vybrat z nabídky ' . $several . ' programů', self::script($picked));
         $id = (int) self::script('return document.querySelector(".vb-block[open] .vb-card").dataset.key;');
         $name = self::script('return document.querySelector(".vb-block[open] .pl-open").textContent;');
 

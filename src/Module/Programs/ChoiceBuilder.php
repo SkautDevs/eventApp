@@ -69,12 +69,12 @@ final class ChoiceBuilder
         }, $blocks);
     }
 
-    /** `Vybrat z 3 programů`, the words of an unpicked block and of its gap on Moje; null for a block of one. */
+    /** `Vybrat z nabídky 3 programů`, the words of an unpicked block and of its gap on Moje; null for a block of one. */
     public static function pickFrom(Block $block): ?string
     {
         $count = count($block->programmes);
 
-        return $count > 1 ? sprintf('Vybrat z %d programů', $count) : null;
+        return $count > 1 ? sprintf('Vybrat z nabídky %d programů', $count) : null;
     }
 
     /** `Volno 8 z 30`, `Plno`, or null when the programme's occupancy is not known. */

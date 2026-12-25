@@ -213,7 +213,7 @@ final class ProgramListTest extends AppTestCase
             self::assertSame(1, preg_match('~<details class="vb-block" id="' . $block . '".*?</details>~s', $html, $onVyber), $block);
             $programmes = substr_count($onVyber[0], '<article class="vb-card"');
             self::assertGreaterThan(1, $programmes, $block);
-            self::assertSame('Vybrat z ' . $programmes . ' programů', $label);
+            self::assertSame('Vybrat z nabídky ' . $programmes . ' programů', $label);
             self::assertStringContainsString('>' . $label . '</span>', $onVyber[0], 'the words its block has on Výběr');
             self::assertMatchesRegularExpression('~<p class="pl-meta"[^>]*>do [^<]*\d:\d{2} · Nevybráno</p>~u', $gap);
             self::assertMatchesRegularExpression('~ data-start="2027-05-\d{2}T[^"]+" data-end="2027-05-\d{2}T[^"]+"~', $gap);
@@ -245,7 +245,7 @@ final class ProgramListTest extends AppTestCase
 
         preg_match_all('#<article class="pl-item[^"]*" data-key="([^"]+)"#', self::view($html, 'list'), $rows);
         self::assertSame(['1', '10', 'gap-blok-202705201230', 'gap-blok-202705201430'], $rows[1]);
-        self::assertSame(['Vybrat program', 'Vybrat z 3 programů'], array_values(array_map(self::gapLabel(...), self::gaps($html))));
+        self::assertSame(['Vybrat program', 'Vybrat z nabídky 3 programů'], array_values(array_map(self::gapLabel(...), self::gaps($html))));
     }
 
     public function testMojeHasNoGapsLoggedOut(): void
@@ -402,7 +402,7 @@ final class ProgramListTest extends AppTestCase
         foreach ($gaps as $gap) {
             self::assertSame('blok-202705200830', self::gapBlock($gap));
             self::assertSame('/blocks/programy/vyber#blok-202705200830', self::gapHref($gap));
-            self::assertSame('Vybrat z 7 programů', self::gapLabel($gap));
+            self::assertSame('Vybrat z nabídky 7 programů', self::gapLabel($gap));
         }
         self::assertSame(2, self::leftOnDomu($this->screen('/', provider: $provider)));
     }

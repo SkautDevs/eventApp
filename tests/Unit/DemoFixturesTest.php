@@ -69,7 +69,7 @@ final class DemoFixturesTest extends TestCase
         self::assertSame('places', $keys[$sections + 1] ?? null, 'places right after sections');
         foreach ($list['sections'] as $section) {
             self::assertIsBool($section['isRequired'] ?? null, 'section ' . $section['id']);
-            self::assertSame($section['isRequired'], $section['isExclusive'] ?? null, 'the deprecated twin of section ' . $section['id']);
+            self::assertArrayNotHasKey('isExclusive', $section, 'section ' . $section['id']);
         }
         foreach ($list['programmes'] as $programme) {
             self::assertArrayHasKey('isAutoenrolled', $programme, 'programme ' . $programme['id']);

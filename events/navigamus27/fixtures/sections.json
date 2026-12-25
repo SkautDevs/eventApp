@@ -3,7 +3,6 @@
         "id": 1,
         "name": "Doprovodný program",
         "description": null,
-        "isRequired": false,
-        "isExclusive": false
+        "isRequired": false
     }
 ]
